@@ -4,6 +4,8 @@
 
 Fight through nine escalating floors across three distinct dungeon biomes alongside your feline companion, dodge bullet-hell patterns, loot chests and merchants, and invest Soul Gems in the Sanctuary Hub to grow stronger after every run.
 
+> **Play Live Demo:** Try **IRONCRYPT** directly in your browser at **[https://ironcrypt.ai.studio/](https://ironcrypt.ai.studio/)**
+
 ---
 
 ## Screenshots
