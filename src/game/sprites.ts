@@ -1402,7 +1402,7 @@ export function preloadGameAssets(): void {
 
   // 7. Playable Multi-Actor 32-Bit Q-Style Chibi Hero Roster Sprites (3x2 on chroma magenta)
   // Generous maxW (36) with uniform maxH (32) guarantees wide hair/braids never shrink a hero's body height!
-  loadImage('/src/assets/images/sheet_qstyle_heroes_1797082501513.jpg')
+  loadImage('/src/assets/images/sheet_qstyle_heroes_armless_1797094008882.jpg')
     .then((img) => {
       sliceGridCell(img, 0, 0, 3, 2, 'hero_iron_knight', { maxW: 36, maxH: 32, stripShadow: false, stripInteriorMagenta: true });
       sliceGridCell(img, 1, 0, 3, 2, 'hero_blitz_striker', { maxW: 36, maxH: 32, stripShadow: false, stripInteriorMagenta: true });
