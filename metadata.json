@@ -1,0 +1,6 @@
+{
+  "name": "IRONCRYPT",
+  "description": "Retro pixel-art 2D roguelite dungeon shooter with procedurally generated levels, unique boss encounters, unlockable weapons, and permanent character upgrades.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
