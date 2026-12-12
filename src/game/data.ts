@@ -1,6 +1,170 @@
-import { BiomeId, BiomePalette, MetaProgress, UpgradeDef, UpgradeId, WeaponDef } from './types';
+import { BiomeId, BiomePalette, HeroDef, HeroId, MetaProgress, UpgradeDef, WeaponDef } from './types';
 
 export const TILE_SIZE = 32;
+
+export const HEROES: HeroDef[] = [
+  {
+    id: 'iron_knight',
+    name: 'Sir Rowan',
+    title: 'Iron Knight',
+    spriteKey: 'hero_iron_knight',
+    portraitKey: 'p_iron_knight',
+    accentColor: '#f59e0b',
+    skillName: 'Phantom Dash',
+    skillShort: 'DASH',
+    skillDesc: 'Invulnerable high-speed dodge burst leaving spectral cyan afterimages.',
+    skillCooldown: 1.45,
+    traitName: 'Ironclad Resolve',
+    traitDesc: '+1 Max Shield & faster shield recharge delay.',
+    appearanceNote: 'Plumed steel sallet helm, glowing amber visor slit, riveted iron plate.',
+    baseHp: 6,
+    baseShield: 6,
+    baseEnergy: 200,
+    baseSpeed: 164,
+    damageBonus: 0,
+    critBonus: 0,
+    energyRegenMult: 1.0,
+    dropBonus: 0,
+    shieldRegenBonus: 0.35,
+    secondaryWeaponId: 'butchers_knife',
+  },
+  {
+    id: 'blitz_striker',
+    name: 'Kaelen',
+    title: 'Blitz Striker',
+    spriteKey: 'hero_blitz_striker',
+    portraitKey: 'p_blitz_striker',
+    accentColor: '#38bdf8',
+    skillName: 'Haste Blitz',
+    skillShort: 'HASTE',
+    skillDesc: 'Chrono-dash forward and enter 3.2s Haste (+38% speed, +45% fire rate).',
+    skillCooldown: 4.5,
+    traitName: 'Swift Tempo',
+    traitDesc: '+12% Move Speed & +8% Critical Chance.',
+    appearanceNote: 'Spiky sun-blonde hair, bright sky-blue eyes, yellow-cobalt blitz tunic.',
+    baseHp: 6,
+    baseShield: 5,
+    baseEnergy: 210,
+    baseSpeed: 184,
+    damageBonus: 0,
+    critBonus: 8,
+    energyRegenMult: 1.05,
+    dropBonus: 0,
+    shieldRegenBonus: 0,
+    secondaryWeaponId: 'pulse_smg',
+  },
+  {
+    id: 'aeon_summoner',
+    name: 'Seraphina',
+    title: 'Spirit Summoner',
+    spriteKey: 'hero_aeon_summoner',
+    portraitKey: 'p_aeon_summoner',
+    accentColor: '#22d3ee',
+    skillName: 'Valefor Nova',
+    skillShort: 'AEON',
+    skillDesc: 'Clears nearby enemy bullets, restores +2 Shield & +25 Energy, and fires 6 homing spirit rays.',
+    skillCooldown: 5.8,
+    traitName: 'Fayth Blessing',
+    traitDesc: '+50 Max Energy & +30% Energy orb recovery.',
+    appearanceNote: 'Chestnut bob with silver hairpins, emerald & sapphire heterochromia eyes, floral kimono.',
+    baseHp: 5,
+    baseShield: 6,
+    baseEnergy: 250,
+    baseSpeed: 162,
+    damageBonus: 0.05,
+    critBonus: 5,
+    energyRegenMult: 1.3,
+    dropBonus: 0,
+    shieldRegenBonus: 0.15,
+    secondaryWeaponId: 'frost_lance',
+  },
+  {
+    id: 'crimson_ronin',
+    name: 'Vaelor',
+    title: 'Crimson Ronin',
+    spriteKey: 'hero_crimson_ronin',
+    portraitKey: 'p_crimson_ronin',
+    accentColor: '#ef4444',
+    skillName: 'Dragon Fang',
+    skillShort: 'FANG',
+    skillDesc: 'Seismic 360° crimson shockwave crushing nearby foes, erasing bullets & granting super-armor.',
+    skillCooldown: 5.0,
+    traitName: "Guardian's Might",
+    traitDesc: '+2 Max HP & +20% Weapon Damage.',
+    appearanceNote: 'Salt-and-pepper hair, round dark shades, scarred brow, high-collared crimson coat.',
+    baseHp: 8,
+    baseShield: 5,
+    baseEnergy: 185,
+    baseSpeed: 154,
+    damageBonus: 0.2,
+    critBonus: 4,
+    energyRegenMult: 0.95,
+    dropBonus: 0,
+    shieldRegenBonus: 0,
+    secondaryWeaponId: 'scattergun',
+  },
+  {
+    id: 'void_arcanist',
+    name: 'Nyxara',
+    title: 'Void Arcanist',
+    spriteKey: 'hero_void_arcanist',
+    portraitKey: 'p_void_arcanist',
+    accentColor: '#c084fc',
+    skillName: 'Tri-Element Fury',
+    skillShort: 'FURY',
+    skillDesc: 'Unleashes 9 homing Fire, Frost, and Lightning arcane orbs that chill, pierce, and explode.',
+    skillCooldown: 4.8,
+    traitName: 'Arcane Mastery',
+    traitDesc: '+15% Damage, +12% Crit Chance & +40 Max Energy.',
+    appearanceNote: 'Raven-black updo with gold hairsticks, piercing crimson eyes, fur-trimmed obsidian gown.',
+    baseHp: 5,
+    baseShield: 5,
+    baseEnergy: 240,
+    baseSpeed: 158,
+    damageBonus: 0.15,
+    critBonus: 12,
+    energyRegenMult: 1.15,
+    dropBonus: 0,
+    shieldRegenBonus: 0,
+    secondaryWeaponId: 'frost_lance',
+  },
+  {
+    id: 'al_bhed_tinker',
+    name: 'Lyra',
+    title: 'Machina Tinkerer',
+    spriteKey: 'hero_al_bhed_tinker',
+    portraitKey: 'p_al_bhed_tinker',
+    accentColor: '#4ade80',
+    skillName: 'Al Bhed Mix',
+    skillShort: 'MIX',
+    skillDesc: 'Agile backstep hop while hurling 3 alchemical shock-bombs (Fire blast, Frost slow & Poison cloud).',
+    skillCooldown: 4.2,
+    traitName: 'Machina Scavenger',
+    traitDesc: '+10% Move Speed & +35% Coin and Soul Gem drops.',
+    appearanceNote: 'Blonde twin braids, brass green-lens goggles, emerald spiral eyes, vibrant orange scarf.',
+    baseHp: 6,
+    baseShield: 4,
+    baseEnergy: 215,
+    baseSpeed: 180,
+    damageBonus: 0.05,
+    critBonus: 6,
+    energyRegenMult: 1.05,
+    dropBonus: 0.35,
+    shieldRegenBonus: 0,
+    secondaryWeaponId: 'venom_crossbow',
+  },
+];
+
+export const HERO_MAP: Record<HeroId, HeroDef> = Object.fromEntries(
+  HEROES.map((h) => [h.id, h])
+) as Record<HeroId, HeroDef>;
+
+export function getHeroDef(heroId?: HeroId | string): HeroDef {
+  if (heroId && heroId in HERO_MAP) {
+    return HERO_MAP[heroId as HeroId];
+  }
+  return HERO_MAP.iron_knight;
+}
 
 export const WEAPONS: WeaponDef[] = [
   {
@@ -13,7 +177,7 @@ export const WEAPONS: WeaponDef[] = [
     critChance: 10,
     spread: 4,
     fireRate: 3.6,
-    projectileSpeed: 460,
+    projectileSpeed: 470,
     projectiles: 1,
     color: '#ffd670',
     accentColor: '#ffffff',
@@ -32,7 +196,7 @@ export const WEAPONS: WeaponDef[] = [
     fireRate: 3.2,
     projectileSpeed: 0,
     projectiles: 1,
-    meleeRange: 54,
+    meleeRange: 56,
     color: '#e5e7eb',
     accentColor: '#f87171',
     unlockCost: 0,
@@ -47,8 +211,8 @@ export const WEAPONS: WeaponDef[] = [
     energyCost: 2,
     critChance: 12,
     spread: 26,
-    fireRate: 1.5,
-    projectileSpeed: 420,
+    fireRate: 1.55,
+    projectileSpeed: 430,
     projectiles: 5,
     color: '#fb923c',
     accentColor: '#fef08a',
@@ -65,7 +229,7 @@ export const WEAPONS: WeaponDef[] = [
     critChance: 8,
     spread: 11,
     fireRate: 9.5,
-    projectileSpeed: 480,
+    projectileSpeed: 490,
     projectiles: 1,
     color: '#facc15',
     accentColor: '#fef9c3',
@@ -81,8 +245,8 @@ export const WEAPONS: WeaponDef[] = [
     energyCost: 2,
     critChance: 25,
     spread: 2,
-    fireRate: 2.3,
-    projectileSpeed: 540,
+    fireRate: 2.35,
+    projectileSpeed: 550,
     projectiles: 1,
     pierce: 1,
     color: '#4ade80',
@@ -99,14 +263,14 @@ export const WEAPONS: WeaponDef[] = [
     energyCost: 3,
     critChance: 20,
     spread: 2,
-    fireRate: 2.0,
+    fireRate: 2.05,
     projectileSpeed: 560,
     projectiles: 1,
     pierce: 2,
     color: '#38bdf8',
     accentColor: '#e0f2fe',
     unlockCost: 150,
-    bossUnlock: 'Iron Warden',
+    bossUnlock: 'The Iron Warden',
     description: 'Piercing glacial spear-rifle that chills and slows enemies on impact.',
   },
   {
@@ -119,7 +283,7 @@ export const WEAPONS: WeaponDef[] = [
     critChance: 24,
     spread: 6,
     fireRate: 5.5,
-    projectileSpeed: 540,
+    projectileSpeed: 550,
     projectiles: 2,
     color: '#22d3ee',
     accentColor: '#ecfeff',
@@ -135,7 +299,7 @@ export const WEAPONS: WeaponDef[] = [
     energyCost: 4,
     critChance: 30,
     spread: 0,
-    fireRate: 1.25,
+    fireRate: 1.3,
     projectileSpeed: 0,
     projectiles: 1,
     pierce: 99,
@@ -155,9 +319,9 @@ export const WEAPONS: WeaponDef[] = [
     critChance: 15,
     spread: 3,
     fireRate: 1.05,
-    projectileSpeed: 370,
+    projectileSpeed: 380,
     projectiles: 1,
-    blastRadius: 72,
+    blastRadius: 74,
     color: '#f97316',
     accentColor: '#fef08a',
     unlockCost: 300,
@@ -172,8 +336,8 @@ export const WEAPONS: WeaponDef[] = [
     energyCost: 4,
     critChance: 28,
     spread: 24,
-    fireRate: 2.2,
-    projectileSpeed: 340,
+    fireRate: 2.25,
+    projectileSpeed: 350,
     projectiles: 3,
     color: '#fbbf24',
     accentColor: '#fffbeb',
@@ -255,40 +419,93 @@ export const BIOMES: Record<BiomeId, BiomePalette> = {
   catacombs: {
     id: 'catacombs',
     name: 'Stone Catacombs',
-    floorA: '#3d3f45',
-    floorB: '#36383e',
-    floorCrack: '#2b2d33',
-    wallTop: '#565963',
-    wallFace: '#2e3038',
-    wallBorder: '#1a1b20',
-    torchGlow: 'rgba(255, 168, 66, 0.22)',
+    floorA: '#3e424b',
+    floorB: '#363a42',
+    floorC: '#454a54',
+    floorCrack: '#24272e',
+    wallTop: '#5b616e',
+    wallTrim: '#727988',
+    wallFace: '#2e313a',
+    wallBorder: '#15171c',
+    veinColor: '#2c3038',
+    torchGlow: 'rgba(255, 166, 58, 0.25)',
     accent: '#f59e0b',
   },
   frost: {
     id: 'frost',
     name: 'Frost Crypt',
-    floorA: '#303f52',
-    floorB: '#2a3748',
-    floorCrack: '#1e2938',
-    wallTop: '#56728f',
-    wallFace: '#263547',
-    wallBorder: '#141e2b',
-    torchGlow: 'rgba(72, 206, 255, 0.22)',
+    floorA: '#2c4159',
+    floorB: '#25384d',
+    floorC: '#344c66',
+    floorCrack: '#172536',
+    wallTop: '#507294',
+    wallTrim: '#78a5cc',
+    wallFace: '#1f3145',
+    wallBorder: '#0f1a26',
+    veinColor: '#67d2ff',
+    torchGlow: 'rgba(56, 204, 255, 0.28)',
     accent: '#38bdf8',
   },
   citadel: {
     id: 'citadel',
     name: 'Obsidian Citadel',
-    floorA: '#382a2e',
-    floorB: '#302327',
-    floorCrack: '#24181c',
-    wallTop: '#5d4349',
-    wallFace: '#2d1e22',
-    wallBorder: '#180f12',
-    torchGlow: 'rgba(255, 88, 66, 0.24)',
+    floorA: '#3b282d',
+    floorB: '#312025',
+    floorC: '#442f35',
+    floorCrack: '#1d1115',
+    wallTop: '#5e3f47',
+    wallTrim: '#7c535d',
+    wallFace: '#291a1f',
+    wallBorder: '#140b0e',
+    veinColor: '#f97316',
+    torchGlow: 'rgba(255, 92, 58, 0.28)',
     accent: '#f43f5e',
   },
 };
+
+export interface BiomeShortcutDef {
+  biome: BiomeId;
+  name: string;
+  startFloorIndex: number;
+  floorRange: string;
+  bossName: string;
+  unlockHint: string;
+  startingCoins: number;
+  accentColor: string;
+}
+
+export const BIOME_SHORTCUTS: BiomeShortcutDef[] = [
+  {
+    biome: 'catacombs',
+    name: 'Stone Catacombs',
+    startFloorIndex: 0,
+    floorRange: '1-1 → 1-3',
+    bossName: 'THE IRON WARDEN',
+    unlockHint: 'Always unlocked',
+    startingCoins: 0,
+    accentColor: '#f59e0b',
+  },
+  {
+    biome: 'frost',
+    name: 'Frost Crypt',
+    startFloorIndex: 3,
+    floorRange: '2-1 → 2-3',
+    bossName: 'CRYO ARCHLICH',
+    unlockHint: 'Defeat The Iron Warden (Floor 1-3)',
+    startingCoins: 45,
+    accentColor: '#38bdf8',
+  },
+  {
+    biome: 'citadel',
+    name: 'Obsidian Citadel',
+    startFloorIndex: 6,
+    floorRange: '3-1 → 3-3',
+    bossName: 'CRIMSON OVERLORD',
+    unlockHint: 'Defeat Cryo Archlich (Floor 2-3)',
+    startingCoins: 90,
+    accentColor: '#f43f5e',
+  },
+];
 
 export interface StageConfig {
   floorIndex: number; // 0..8 (1-1 to 3-3)
@@ -340,10 +557,12 @@ export const STAGES: StageConfig[] = [
   },
 ];
 
-const STORAGE_KEY = 'ironcrypt_meta_v1';
+const STORAGE_KEY = 'ironcrypt_meta_v2';
+const LEGACY_STORAGE_KEY = 'ironcrypt_meta_v1';
 
 export const DEFAULT_META: MetaProgress = {
-  soulGems: 75, // starter gems so player can try an upgrade or save for a weapon
+  soulGems: 75,
+  selectedHero: 'iron_knight',
   upgrades: {
     vitality: 0,
     aegis: 0,
@@ -354,29 +573,53 @@ export const DEFAULT_META: MetaProgress = {
   },
   unlockedWeapons: ['rusty_revolver', 'butchers_knife'],
   equippedStarter: 'rusty_revolver',
+  unlockedBiomes: ['catacombs'],
   bestFloor: '1-1',
   bestFloorIndex: 0,
   totalRuns: 0,
   totalKills: 0,
   bossesDefeated: [],
+  autoAim: false,
 };
 
 export function loadMetaProgress(): MetaProgress {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
     if (!raw) return structuredClone(DEFAULT_META);
     const parsed = JSON.parse(raw) as Partial<MetaProgress>;
+    const unlockedBiomes: BiomeId[] = Array.isArray(parsed.unlockedBiomes)
+      ? Array.from(new Set<BiomeId>(['catacombs', ...parsed.unlockedBiomes]))
+      : ['catacombs'];
+
+    // Automatically grant biome shortcuts if matching bosses were already defeated
+    const defeated = Array.isArray(parsed.bossesDefeated) ? parsed.bossesDefeated : [];
+    if (defeated.includes('THE IRON WARDEN') && !unlockedBiomes.includes('frost')) {
+      unlockedBiomes.push('frost');
+    }
+    if (defeated.includes('CRYO ARCHLICH') && !unlockedBiomes.includes('citadel')) {
+      unlockedBiomes.push('citadel');
+    }
+
+    const validHero: HeroId =
+      parsed.selectedHero && parsed.selectedHero in HERO_MAP
+        ? parsed.selectedHero
+        : 'iron_knight';
+
     return {
       ...DEFAULT_META,
       ...parsed,
+      selectedHero: validHero,
       upgrades: {
         ...DEFAULT_META.upgrades,
         ...(parsed.upgrades || {}),
       },
-      unlockedWeapons: Array.isArray(parsed.unlockedWeapons) && parsed.unlockedWeapons.length > 0
-        ? Array.from(new Set(['rusty_revolver', 'butchers_knife', ...parsed.unlockedWeapons]))
-        : [...DEFAULT_META.unlockedWeapons],
-      bossesDefeated: Array.isArray(parsed.bossesDefeated) ? parsed.bossesDefeated : [],
+      unlockedWeapons:
+        Array.isArray(parsed.unlockedWeapons) && parsed.unlockedWeapons.length > 0
+          ? Array.from(new Set(['rusty_revolver', 'butchers_knife', ...parsed.unlockedWeapons]))
+          : [...DEFAULT_META.unlockedWeapons],
+      unlockedBiomes,
+      bossesDefeated: defeated,
+      autoAim: Boolean(parsed.autoAim),
     };
   } catch {
     return structuredClone(DEFAULT_META);
@@ -397,17 +640,19 @@ export function getUpgradeCost(def: UpgradeDef, currentRank: number): number {
 
 export function computePlayerStats(meta: MetaProgress) {
   const u = meta.upgrades;
+  const hero = getHeroDef(meta.selectedHero);
   return {
-    maxHp: 6 + u.vitality,
-    maxShield: 5 + u.aegis,
-    shieldRegenDelay: Math.max(1.8, 3.6 - u.aegis * 0.3),
-    shieldRegenRate: 1.0 + u.aegis * 0.25, // shields per second
-    maxEnergy: 200 + u.arcane * 35,
-    energyPickupBonus: 1 + u.arcane * 0.15,
-    moveSpeed: 162 * (1 + u.quickstep * 0.06),
-    dashCooldown: Math.max(0.75, 1.45 * (1 - u.quickstep * 0.1)),
-    damageMult: 1 + u.sharpshooter * 0.1,
-    critBonus: u.sharpshooter * 5,
-    dropMult: 1 + u.scavenger * 0.2,
+    hero,
+    maxHp: hero.baseHp + u.vitality,
+    maxShield: hero.baseShield + u.aegis,
+    shieldRegenDelay: Math.max(1.5, 3.6 - u.aegis * 0.3 - hero.shieldRegenBonus),
+    shieldRegenRate: 1.0 + u.aegis * 0.25 + hero.shieldRegenBonus * 0.6,
+    maxEnergy: hero.baseEnergy + u.arcane * 35,
+    energyPickupBonus: hero.energyRegenMult + u.arcane * 0.15,
+    moveSpeed: hero.baseSpeed * (1 + u.quickstep * 0.06),
+    dashCooldown: Math.max(0.75, hero.skillCooldown * (1 - u.quickstep * 0.1)),
+    damageMult: 1 + hero.damageBonus + u.sharpshooter * 0.1,
+    critBonus: hero.critBonus + u.sharpshooter * 5,
+    dropMult: 1 + hero.dropBonus + u.scavenger * 0.2,
   };
 }

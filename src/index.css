@@ -2,8 +2,8 @@
 
 @layer base {
   :root {
-    --font-pixel-display: 'Press Start 2P', monospace;
-    --font-pixel-ui: 'Silkscreen', monospace;
+    --font-pixel-display: 'Press Start 2P', 'PingFang SC', 'Microsoft YaHei', 'Hiragino Kaku Gothic ProN', 'Malgun Gothic', monospace, sans-serif;
+    --font-pixel-ui: 'Silkscreen', 'PingFang SC', 'Microsoft YaHei', 'Hiragino Kaku Gothic ProN', 'Malgun Gothic', monospace, sans-serif;
   }
 
   * {
@@ -39,41 +39,90 @@
 }
 
 .pixel-frame {
-  background-color: #2b2621;
-  border: 3px solid #14110f;
+  background: linear-gradient(180deg, #5a3e28 0%, #3d2a1b 55%, #2b1d13 100%);
+  border: 3px solid #120c08;
   box-shadow:
-    inset 0 0 0 2px #7a6852,
-    inset 0 0 0 4px #3c342c,
-    0 4px 0 rgba(0, 0, 0, 0.55);
+    inset 0 2px 0 #c99762,
+    inset 2px 0 0 #9f7042,
+    inset -2px 0 0 #6b4728,
+    inset 0 -2px 0 #4d321c,
+    inset 0 0 0 4px #2a1c12,
+    0 6px 14px rgba(0, 0, 0, 0.7),
+    0 3px 0 rgba(0, 0, 0, 0.75);
 }
 
 .pixel-frame-dark {
-  background-color: #1a1b22;
-  border: 3px solid #0d0e13;
+  background: linear-gradient(180deg, #242736 0%, #171923 60%, #11131b 100%);
+  border: 3px solid #090a0f;
   box-shadow:
-    inset 0 0 0 2px #4c5268,
-    inset 0 0 0 4px #252834,
-    0 4px 0 rgba(0, 0, 0, 0.65);
+    inset 0 2px 0 #5b637e,
+    inset 2px 0 0 #41485e,
+    inset -2px 0 0 #2b3040,
+    inset 0 -2px 0 #1f2330,
+    0 6px 14px rgba(0, 0, 0, 0.72),
+    0 3px 0 rgba(0, 0, 0, 0.78);
+}
+
+.weapon-slot-active {
+  background: radial-gradient(circle at 50% 35%, #4a3518 0%, #241b12 72%, #18120c 100%);
+  border: 3px solid #facc15;
+  box-shadow:
+    inset 0 2px 0 #fef08a,
+    inset 0 -2px 0 #a16207,
+    0 0 0 2px #140f0a,
+    0 0 18px rgba(250, 204, 21, 0.45),
+    0 5px 12px rgba(0, 0, 0, 0.75);
+}
+
+.weapon-slot-idle {
+  background: radial-gradient(circle at 50% 35%, #303547 0%, #1c1f2b 75%, #13151e 100%);
+  border: 3px solid #64748b;
+  box-shadow:
+    inset 0 2px 0 #94a3b8,
+    inset 0 -2px 0 #334155,
+    0 0 0 2px #0c0e14,
+    0 4px 10px rgba(0, 0, 0, 0.65);
+}
+
+.pixel-buff-slot {
+  background: linear-gradient(180deg, #1b171c 0%, #0f0d12 100%);
+  border: 2px solid #c99762;
+  box-shadow:
+    inset 0 0 0 1px #140d09,
+    0 0 0 2px #120c08,
+    0 3px 6px rgba(0, 0, 0, 0.7);
+}
+
+.pixel-bronze-badge {
+  background: linear-gradient(180deg, #68462c 0%, #4b311e 55%, #342114 100%);
+  border: 2px solid #120c08;
+  box-shadow:
+    inset 0 2px 0 #d5a36d,
+    inset 2px 0 0 #a97646,
+    inset -2px 0 0 #6e4828,
+    inset 0 -2px 0 #4d301a,
+    0 4px 10px rgba(0, 0, 0, 0.68);
 }
 
 .pixel-btn {
-  border: 3px solid #12100e;
+  border: 3px solid #120e0b;
   box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.22),
-    inset 0 -3px 0 rgba(0, 0, 0, 0.35),
-    0 3px 0 rgba(0, 0, 0, 0.55);
+    inset 0 2px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.42),
+    0 4px 8px rgba(0, 0, 0, 0.55),
+    0 2px 0 rgba(0, 0, 0, 0.65);
   transition: transform 100ms ease, filter 100ms ease;
 }
 
 .pixel-btn:hover:not(:disabled) {
-  filter: brightness(1.1);
+  filter: brightness(1.12);
 }
 
 .pixel-btn:active:not(:disabled) {
   transform: translateY(2px);
   box-shadow:
-    inset 0 2px 0 rgba(0, 0, 0, 0.25),
-    0 1px 0 rgba(0, 0, 0, 0.55);
+    inset 0 2px 0 rgba(0, 0, 0, 0.3),
+    0 1px 0 rgba(0, 0, 0, 0.65);
 }
 
 .pixel-scroll::-webkit-scrollbar {

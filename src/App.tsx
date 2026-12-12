@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GameHud } from './components/GameHud';
 import { HubModals } from './components/HubModals';
-import { PauseModal, RunSummaryModal } from './components/Overlays';
+import { FloorMapModal, PauseModal, RunSummaryModal } from './components/Overlays';
 import { TitleScreen } from './components/TitleScreen';
 import { audio } from './game/audio';
 import { loadMetaProgress, saveMetaProgress } from './game/data';
 import { GameEngine } from './game/engine';
-import { GameScreen, HudSnapshot, MetaProgress, RunSummary } from './game/types';
+import { subscribeLanguage } from './game/i18n';
+import { onAssetsLoaded, preloadGameAssets } from './game/sprites';
+import { GameScreen, HeroId, HubModalType, HudSnapshot, MetaProgress, RunSummary } from './game/types';
 
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -15,20 +17,54 @@ export default function App() {
   const [meta, setMeta] = useState<MetaProgress>(() => loadMetaProgress());
   const [screen, setScreen] = useState<GameScreen>('TITLE_MENU');
   const [hud, setHud] = useState<HudSnapshot | null>(null);
-  const [hubModal, setHubModal] = useState<'upgrades' | 'armory' | null>(null);
+  const [hubModal, setHubModal] = useState<HubModalType>(null);
+  const [mapOpen, setMapOpen] = useState<boolean>(false);
   const [runSummary, setRunSummary] = useState<RunSummary | null>(null);
-  const [muted, setMuted] = useState<boolean>(() => audio.isMuted());
+  const [sfxMuted, setSfxMuted] = useState<boolean>(() => audio.isSfxMuted());
+  const [musicMuted, setMusicMuted] = useState<boolean>(() => audio.isMusicMuted());
+  const [, setAssetsVersion] = useState<number>(0);
 
   const screenRef = useRef<GameScreen>(screen);
   screenRef.current = screen;
 
-  const hubModalRef = useRef<'upgrades' | 'armory' | null>(hubModal);
+  const hubModalRef = useRef<HubModalType>(hubModal);
   hubModalRef.current = hubModal;
+
+  const mapOpenRef = useRef<boolean>(mapOpen);
+  mapOpenRef.current = mapOpen;
+
+  const lastActiveScreenRef = useRef<'HUB' | 'PLAYING'>('PLAYING');
 
   const handleMetaUpdate = useCallback((next: MetaProgress) => {
     setMeta(next);
     saveMetaProgress(next);
     engineRef.current?.updateMeta(next);
+  }, []);
+
+  const handleSelectHero = useCallback(
+    (heroId: HeroId) => {
+      setMeta((prev) => {
+        const next: MetaProgress = { ...prev, selectedHero: heroId };
+        saveMetaProgress(next);
+        engineRef.current?.updateMeta(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  useEffect(() => {
+    preloadGameAssets();
+    const unsubAssets = onAssetsLoaded(() => {
+      setAssetsVersion((v) => v + 1);
+    });
+    const unsubLang = subscribeLanguage(() => {
+      engineRef.current?.refreshLanguage();
+    });
+    return () => {
+      unsubAssets();
+      unsubLang();
+    };
   }, []);
 
   useEffect(() => {
@@ -40,14 +76,29 @@ export default function App() {
         setHud(snapshot);
       },
       onOpenModal: (modal) => {
+        setMapOpen(false);
         setHubModal(modal);
         engine.setPaused(true);
       },
       onRunEnd: (summary) => {
+        setMapOpen(false);
+        setHubModal(null);
         setRunSummary(summary);
         setScreen(summary.victory ? 'VICTORY' : 'GAME_OVER');
       },
+      onToggleMap: () => {
+        if (screenRef.current !== 'PLAYING' || hubModalRef.current) return;
+        const nextOpen = !mapOpenRef.current;
+        setMapOpen(nextOpen);
+        engine.setPaused(nextOpen);
+        audio.uiClick();
+      },
       onTogglePause: () => {
+        if (mapOpenRef.current) {
+          setMapOpen(false);
+          engine.setPaused(false);
+          return;
+        }
         if (hubModalRef.current) {
           setHubModal(null);
           engine.setPaused(false);
@@ -55,11 +106,12 @@ export default function App() {
         }
         const cur = screenRef.current;
         if (cur === 'PLAYING' || cur === 'HUB') {
+          lastActiveScreenRef.current = cur;
           engine.setPaused(true);
           setScreen('PAUSED');
         } else if (cur === 'PAUSED') {
           engine.setPaused(false);
-          setScreen(hudModeFallback(engine));
+          setScreen(lastActiveScreenRef.current);
         }
       },
       onMetaUpdate: (nextMeta) => {
@@ -75,23 +127,27 @@ export default function App() {
     };
   }, []);
 
-  // Track last active playable screen so Resume restores HUB vs PLAYING accurately
-  const lastActiveScreenRef = useRef<'HUB' | 'PLAYING'>('PLAYING');
-
-  const hudModeFallback = (_engine: GameEngine): 'HUB' | 'PLAYING' => {
-    return lastActiveScreenRef.current;
-  };
-
-  const handleStartRun = useCallback(() => {
+  const handleStartRun = useCallback((startFloorIndex: number = 0, startingCoins: number = 0) => {
     setHubModal(null);
+    setMapOpen(false);
     setRunSummary(null);
     lastActiveScreenRef.current = 'PLAYING';
     setScreen('PLAYING');
-    engineRef.current?.startNewRun();
+    engineRef.current?.startNewRun(startFloorIndex, startingCoins);
   }, []);
+
+  const handleHubEnterCrypt = useCallback(() => {
+    if (meta.unlockedBiomes.length > 1) {
+      setHubModal('crypt_gate');
+      engineRef.current?.setPaused(true);
+    } else {
+      handleStartRun(0, 0);
+    }
+  }, [meta.unlockedBiomes.length, handleStartRun]);
 
   const handleEnterHub = useCallback(() => {
     setHubModal(null);
+    setMapOpen(false);
     setRunSummary(null);
     lastActiveScreenRef.current = 'HUB';
     setScreen('HUB');
@@ -100,6 +156,7 @@ export default function App() {
 
   const handleReturnTitle = useCallback(() => {
     setHubModal(null);
+    setMapOpen(false);
     setRunSummary(null);
     setScreen('TITLE_MENU');
     engineRef.current?.enterTitleMenu();
@@ -107,6 +164,7 @@ export default function App() {
 
   const handlePause = useCallback(() => {
     if (screen === 'PLAYING' || screen === 'HUB') {
+      setMapOpen(false);
       lastActiveScreenRef.current = screen;
       engineRef.current?.setPaused(true);
       setScreen('PAUSED');
@@ -118,7 +176,9 @@ export default function App() {
     setScreen(lastActiveScreenRef.current);
   }, []);
 
-  const handleOpenHubModal = useCallback((modal: 'upgrades' | 'armory') => {
+  const handleOpenHubModal = useCallback((modal: Exclude<HubModalType, null>) => {
+    audio.uiClick();
+    setMapOpen(false);
     setHubModal(modal);
     engineRef.current?.setPaused(true);
   }, []);
@@ -128,52 +188,92 @@ export default function App() {
     engineRef.current?.setPaused(false);
   }, []);
 
-  const handleToggleMute = useCallback(() => {
-    setMuted(audio.toggleMute());
+  const handleToggleMap = useCallback(() => {
+    if (screen !== 'PLAYING') return;
+    audio.uiClick();
+    setMapOpen((prev) => {
+      const next = !prev;
+      engineRef.current?.setPaused(next);
+      return next;
+    });
+  }, [screen]);
+
+  const handleToggleSfx = useCallback(() => {
+    setSfxMuted(audio.toggleSfxMute());
   }, []);
 
-  const hideCursor = (screen === 'PLAYING' || screen === 'HUB') && !hubModal;
+  const handleToggleMusic = useCallback(() => {
+    setMusicMuted(audio.toggleMusicMute());
+  }, []);
+
+  const handleToggleAutoAim = useCallback(() => {
+    engineRef.current?.toggleAutoAim();
+  }, []);
+
+  const hideCursor = (screen === 'PLAYING' || screen === 'HUB') && !hubModal && !mapOpen;
 
   return (
-    <main className="relative w-screen h-screen overflow-hidden bg-[#111217] select-none">
+    <main className="relative w-screen h-screen overflow-hidden bg-[#0f1015] select-none">
       {/* Isolated Canvas Container */}
       <div className={`w-full h-full ${hideCursor ? 'cursor-none' : 'cursor-default'}`}>
-        <canvas ref={canvasRef} className="block w-full h-full pixelated" />
+        <canvas ref={canvasRef} className="block w-full h-full" />
       </div>
 
       {/* Title Screen */}
       {screen === 'TITLE_MENU' && (
-        <TitleScreen meta={meta} onStartRun={handleStartRun} onEnterHub={handleEnterHub} />
+        <TitleScreen
+          meta={meta}
+          onSelectHero={handleSelectHero}
+          onStartRun={() => handleStartRun(0, 0)}
+          onEnterHub={handleEnterHub}
+        />
       )}
 
       {/* Active HUD */}
       {hud && screen !== 'TITLE_MENU' && (
         <GameHud
           hud={hud}
-          muted={muted}
-          onToggleMute={handleToggleMute}
+          sfxMuted={sfxMuted}
+          musicMuted={musicMuted}
+          onToggleSfx={handleToggleSfx}
+          onToggleMusic={handleToggleMusic}
+          onToggleAutoAim={handleToggleAutoAim}
+          onToggleMap={handleToggleMap}
           onPause={handlePause}
           onSwapWeapon={(idx) => engineRef.current?.swapWeapon(idx)}
           onOpenModal={handleOpenHubModal}
-          onEnterDungeon={handleStartRun}
+          onEnterDungeon={handleHubEnterCrypt}
           onInteract={() => engineRef.current?.triggerInteract()}
+          onTriggerSkill={() => engineRef.current?.triggerSkill()}
         />
       )}
 
-      {/* Sanctuary Hub Modals (Upgrades / Armory) */}
+      {/* Full-Screen Interactive Floor Map */}
+      {mapOpen && hud && screen === 'PLAYING' && (
+        <FloorMapModal hud={hud} onClose={handleToggleMap} />
+      )}
+
+      {/* Sanctuary Hub Modals (Upgrades / Armory / Chronicle / Crypt Gate) */}
       <HubModals
         activeModal={hubModal}
         meta={meta}
         onClose={handleCloseHubModal}
         onUpdateMeta={handleMetaUpdate}
+        onStartBiomeRun={handleStartRun}
       />
 
       {/* Pause Modal */}
-      {screen === 'PAUSED' && !hubModal && (
+      {screen === 'PAUSED' && !hubModal && !mapOpen && (
         <PauseModal
           mode={lastActiveScreenRef.current}
+          autoAim={meta.autoAim}
+          musicMuted={musicMuted}
+          sfxMuted={sfxMuted}
+          onToggleAutoAim={handleToggleAutoAim}
+          onToggleMusic={handleToggleMusic}
+          onToggleSfx={handleToggleSfx}
           onResume={handleResume}
-          onRestart={handleStartRun}
+          onRestart={() => handleStartRun(0, 0)}
           onReturnHub={handleEnterHub}
           onReturnTitle={handleReturnTitle}
         />
@@ -183,7 +283,7 @@ export default function App() {
       {(screen === 'VICTORY' || screen === 'GAME_OVER') && runSummary && (
         <RunSummaryModal
           summary={runSummary}
-          onPlayAgain={handleStartRun}
+          onPlayAgain={() => handleStartRun(0, 0)}
           onReturnHub={handleEnterHub}
         />
       )}

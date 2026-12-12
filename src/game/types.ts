@@ -22,7 +22,7 @@ export interface WeaponDef {
   color: string;
   accentColor: string;
   unlockCost: number; // 0 = unlocked by default, >0 = Soul Gems
-  bossUnlock?: string; // optional boss name hint
+  bossUnlock?: string;
   description: string;
 }
 
@@ -38,45 +38,85 @@ export interface UpgradeDef {
   effectPerRank: string;
 }
 
+export type BiomeId = 'catacombs' | 'frost' | 'citadel';
+
+export type HeroId =
+  | 'iron_knight'
+  | 'blitz_striker'
+  | 'aeon_summoner'
+  | 'crimson_ronin'
+  | 'void_arcanist'
+  | 'al_bhed_tinker';
+
+export interface HeroDef {
+  id: HeroId;
+  name: string;
+  title: string;
+  spriteKey: string;
+  portraitKey: string;
+  accentColor: string;
+  skillName: string;
+  skillShort: string;
+  skillDesc: string;
+  skillCooldown: number;
+  traitName: string;
+  traitDesc: string;
+  appearanceNote: string;
+  baseHp: number;
+  baseShield: number;
+  baseEnergy: number;
+  baseSpeed: number;
+  damageBonus: number;
+  critBonus: number;
+  energyRegenMult: number;
+  dropBonus: number;
+  shieldRegenBonus: number;
+  secondaryWeaponId: string;
+}
+
 export interface MetaProgress {
   soulGems: number;
+  selectedHero: HeroId;
   upgrades: Record<UpgradeId, number>;
   unlockedWeapons: string[];
   equippedStarter: string;
+  unlockedBiomes: BiomeId[];
   bestFloor: string;
   bestFloorIndex: number;
   totalRuns: number;
   totalKills: number;
   bossesDefeated: string[];
+  autoAim: boolean;
 }
-
-export type BiomeId = 'catacombs' | 'frost' | 'citadel';
 
 export interface BiomePalette {
   id: BiomeId;
   name: string;
   floorA: string;
   floorB: string;
+  floorC: string;
   floorCrack: string;
   wallTop: string;
+  wallTrim: string;
   wallFace: string;
   wallBorder: string;
+  veinColor: string;
   torchGlow: string;
   accent: string;
 }
 
 export type RoomType = 'start' | 'combat' | 'treasure' | 'merchant' | 'portal' | 'boss';
 
-export type TileType = 0 | 1 | 2 | 3; // 0 = void, 1 = floor, 2 = wall, 3 = wood floor (hub)
+export type TileType = 0 | 1 | 2 | 3; // 0 = void, 1 = stone floor, 2 = wall, 3 = wood floor (hub)
 
 export interface RoomDef {
   id: number;
   gx: number;
   gy: number;
-  tx: number; // top-left tile x
-  ty: number; // top-left tile y
-  tw: number; // width in tiles
-  th: number; // height in tiles
+  tx: number;
+  ty: number;
+  tw: number;
+  th: number;
   type: RoomType;
   cleared: boolean;
   discovered: boolean;
@@ -86,10 +126,40 @@ export interface RoomDef {
   maxWaves: number;
   doors: Array<{ x: number; y: number; horizontal: boolean }>;
   torches: Array<{ x: number; y: number }>;
-  connections: number[]; // connected room ids
+  connections: number[];
 }
 
-export type PropType = 'crate' | 'barrel_red' | 'barrel_green' | 'pillar' | 'banner' | 'anvil' | 'armory' | 'portal_hub' | 'chest' | 'chest_open' | 'portal_exit';
+export type PropType =
+  | 'crate'
+  | 'pot'
+  | 'barrel_red'
+  | 'barrel_green'
+  | 'pillar'
+  | 'anvil'
+  | 'forge'
+  | 'armory'
+  | 'scroll_desk'
+  | 'small_desk'
+  | 'side_table'
+  | 'tool_bin'
+  | 'storage_chest'
+  | 'wood_chest_tall'
+  | 'dummy'
+  | 'merchant_npc'
+  | 'ice_crystal'
+  | 'lava_brazier'
+  | 'portal_hub'
+  | 'chest'
+  | 'chest_open'
+  | 'portal_exit';
+
+export type PropInteractAction =
+  | 'upgrades'
+  | 'armory'
+  | 'chronicle'
+  | 'enter_dungeon'
+  | 'open_chest'
+  | 'next_floor';
 
 export interface WorldProp {
   id: number;
@@ -104,9 +174,10 @@ export interface WorldProp {
   destructible: boolean;
   hitFlash: number;
   label?: string;
-  interactAction?: 'upgrades' | 'armory' | 'enter_dungeon' | 'open_chest' | 'next_floor';
+  interactAction?: PropInteractAction;
   roomId?: number;
   opened?: boolean;
+  isDummy?: boolean;
 }
 
 export type EnemyType =
@@ -148,6 +219,10 @@ export interface EnemyEntity {
   poisonTimer: number;
   poisonTick: number;
   animTime: number;
+  walkPhase?: number;
+  moveBlend?: number;
+  attackAnim?: number;
+  prevStepSign?: number;
   roomId: number;
   enraged: boolean;
   bossPhase2Triggered?: boolean;
@@ -156,7 +231,7 @@ export interface EnemyEntity {
 export interface Projectile {
   id: number;
   fromPlayer: boolean;
-  kind: WeaponKind | 'enemy_orb' | 'enemy_needle' | 'enemy_fire';
+  kind: WeaponKind | 'enemy_orb' | 'enemy_needle' | 'enemy_fire' | 'enemy_ice_scythe';
   x: number;
   y: number;
   vx: number;
@@ -171,6 +246,10 @@ export interface Projectile {
   pierceLeft: number;
   blastRadius: number;
   homing?: boolean;
+  spin?: number;
+  curveRate?: number;
+  curveDecay?: number;
+  trail?: Array<{ x: number; y: number }>;
   hitIds: Set<number>;
 }
 
@@ -272,6 +351,13 @@ export interface BossHudInfo {
   enraged: boolean;
 }
 
+export interface BossIntroInfo {
+  bossType: 'boss_warden' | 'boss_archlich' | 'boss_overlord';
+  name: string;
+  subtitle: string;
+  accentColor: string;
+}
+
 export interface RunSummary {
   victory: boolean;
   floorLabel: string;
@@ -283,29 +369,47 @@ export interface RunSummary {
   timeSeconds: number;
   weaponsUsed: string[];
   newlyUnlockedWeapons: string[];
+  newlyUnlockedBiomes: string[];
 }
+
+export type HubModalType = 'upgrades' | 'armory' | 'chronicle' | 'crypt_gate' | 'heroes' | null;
 
 export interface HudSnapshot {
   mode: 'TITLE_MENU' | 'HUB' | 'PLAYING';
+  heroId: HeroId;
+  heroName: string;
+  heroTitle: string;
+  heroAccent: string;
+  skillName: string;
+  skillShort: string;
+  skillActiveRatio: number;
   hp: number;
   maxHp: number;
   shield: number;
   maxShield: number;
   energy: number;
   maxEnergy: number;
-  dashCooldownRatio: number; // 0 = ready, 1 = full cd
+  dashCooldownRatio: number;
   coins: number;
   runGems: number;
   totalGems: number;
   floorLabel: string;
+  floorIndex: number;
   biomeName: string;
+  roomStatus: 'SAFE' | 'DANGER' | 'BOSS';
+  autoAim: boolean;
   weapons: WeaponDef[];
   activeWeaponIdx: number;
   minimap: MinimapRoom[];
+  clearedRooms: number;
+  totalRooms: number;
   groundWeapon: GroundWeaponInspect | null;
   interactPrompt: InteractPrompt | null;
   boss: BossHudInfo | null;
+  bossIntro: BossIntroInfo | null;
   bannerText: string | null;
   bannerSubtext: string | null;
   kills: number;
+  dayNumber: number;
+  activeBuffs: Array<{ id: string; label: string; color: string; icon: 'sword' | 'shield' | 'coin' | 'bolt' }>;
 }

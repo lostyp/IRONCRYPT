@@ -1,8 +1,17 @@
 import React from 'react';
-import { RunSummary } from '../game/types';
+import { audio } from '../game/audio';
+import { LANGUAGES, useI18n } from '../game/i18n';
+import { HudSnapshot, RunSummary } from '../game/types';
+import { MinimapGrid } from './GameHud';
 
 interface PauseModalProps {
   mode: 'HUB' | 'PLAYING';
+  autoAim: boolean;
+  musicMuted: boolean;
+  sfxMuted: boolean;
+  onToggleAutoAim: () => void;
+  onToggleMusic: () => void;
+  onToggleSfx: () => void;
   onResume: () => void;
   onRestart: () => void;
   onReturnHub: () => void;
@@ -11,22 +20,89 @@ interface PauseModalProps {
 
 export const PauseModal: React.FC<PauseModalProps> = ({
   mode,
+  autoAim,
+  musicMuted,
+  sfxMuted,
+  onToggleAutoAim,
+  onToggleMusic,
+  onToggleSfx,
   onResume,
   onRestart,
   onReturnHub,
   onReturnTitle,
 }) => {
+  const { lang, setLang, t } = useI18n();
+
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/75 p-4">
-      <div className="pixel-frame w-full max-w-sm p-6 flex flex-col items-center gap-5">
-        <h2 className="font-pixel-display text-lg text-[#fde047] tracking-wider">PAUSED</h2>
+      <div className="pixel-frame w-full max-w-sm p-6 flex flex-col items-center gap-4">
+        <h2 className="font-pixel-display text-lg text-[#fde047] tracking-wider">{t('pause.title')}</h2>
 
-        <div className="w-full flex flex-col gap-3">
+        {/* Quick Settings Row */}
+        <div className="w-full grid grid-cols-3 gap-2">
+          <button
+            onClick={onToggleAutoAim}
+            className={`pixel-btn py-2 text-[9px] font-pixel-display cursor-pointer ${
+              autoAim ? 'bg-[#0369a1] text-white' : 'bg-[#252834] text-[#94a3b8]'
+            }`}
+          >
+            {autoAim ? t('pause.autoAim') : t('pause.manual')}
+          </button>
+          <button
+            onClick={onToggleMusic}
+            className={`pixel-btn py-2 text-[9px] font-pixel-display cursor-pointer ${
+              !musicMuted ? 'bg-[#3c342c] text-[#fde047]' : 'bg-[#252834] text-[#94a3b8]'
+            }`}
+          >
+            {musicMuted ? t('pause.bgmOff') : t('pause.bgmOn')}
+          </button>
+          <button
+            onClick={onToggleSfx}
+            className={`pixel-btn py-2 text-[9px] font-pixel-display cursor-pointer ${
+              !sfxMuted ? 'bg-[#3c342c] text-[#f8fafc]' : 'bg-[#252834] text-[#94a3b8]'
+            }`}
+          >
+            {sfxMuted ? t('pause.sfxOff') : t('pause.sfxOn')}
+          </button>
+        </div>
+
+        {/* Language Selector Row */}
+        <div className="w-full flex flex-col gap-1.5">
+          <span className="text-[9px] font-pixel-display text-[#cbd5e1] text-center tracking-wider">
+            {t('pause.language')}
+          </span>
+          <div className="grid grid-cols-5 gap-1">
+            {LANGUAGES.map((opt) => {
+              const active = opt.code === lang;
+              return (
+                <button
+                  key={opt.code}
+                  type="button"
+                  onClick={() => {
+                    audio.uiClick();
+                    setLang(opt.code);
+                  }}
+                  aria-pressed={active}
+                  title={opt.label}
+                  className={`pixel-btn py-1.5 text-[9px] font-pixel-ui cursor-pointer whitespace-nowrap ${
+                    active
+                      ? 'bg-[#d97706] text-[#14110f] font-bold'
+                      : 'bg-[#1f222e] hover:bg-[#2d3244] text-[#cbd5e1]'
+                  }`}
+                >
+                  {opt.short}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="w-full flex flex-col gap-2.5">
           <button
             onClick={onResume}
             className="pixel-btn w-full bg-[#d97706] hover:bg-[#f59e0b] text-[#14110f] font-pixel-display text-xs py-3 cursor-pointer"
           >
-            Resume
+            {t('pause.resume')}
           </button>
 
           {mode === 'PLAYING' && (
@@ -35,13 +111,13 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                 onClick={onRestart}
                 className="pixel-btn w-full bg-[#2b303c] hover:bg-[#3a4152] text-[#f8fafc] font-pixel-display text-xs py-3 cursor-pointer"
               >
-                Restart Run
+                {t('pause.restart')}
               </button>
               <button
                 onClick={onReturnHub}
                 className="pixel-btn w-full bg-[#2b303c] hover:bg-[#3a4152] text-[#7dd3fc] font-pixel-display text-xs py-3 cursor-pointer"
               >
-                Sanctuary Hub
+                {t('pause.sanctuaryHub')}
               </button>
             </>
           )}
@@ -50,13 +126,90 @@ export const PauseModal: React.FC<PauseModalProps> = ({
             onClick={onReturnTitle}
             className="pixel-btn w-full bg-[#1f212a] hover:bg-[#2d303d] text-[#94a3b8] font-pixel-display text-xs py-3 cursor-pointer"
           >
-            Title Screen
+            {t('pause.titleScreen')}
           </button>
         </div>
 
         <p className="text-[11px] text-[#94a3b8] text-center">
-          WASD Move · Mouse Shoot · Space Dash · Q Swap · E Interact
+          {t('pause.controls')}
         </p>
+      </div>
+    </div>
+  );
+};
+
+interface FloorMapModalProps {
+  hud: HudSnapshot;
+  onClose: () => void;
+}
+
+export const FloorMapModal: React.FC<FloorMapModalProps> = ({ hud, onClose }) => {
+  const { t, tf } = useI18n();
+
+  return (
+    <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/80 p-4">
+      <div className="pixel-frame w-full max-w-lg p-5 flex flex-col gap-4">
+        <div className="flex items-center justify-between border-b-2 border-[#14110f] pb-3">
+          <div>
+            <h2 className="font-pixel-display text-sm text-[#fde047]">
+              {tf('map.header', { floor: hud.floorLabel, biome: hud.biomeName.toUpperCase() })}
+            </h2>
+            <p className="text-xs text-[#94a3b8] mt-1 tabular-nums">
+              {tf('map.stats', { cleared: hud.clearedRooms, total: hud.totalRooms, kills: hud.kills })}
+            </p>
+          </div>
+          <button
+            onClick={onClose}
+            className="pixel-btn bg-[#475569] hover:bg-[#64748b] text-white font-pixel-display text-[10px] px-3 py-2 cursor-pointer"
+          >
+            {t('modal.closeMap')}
+          </button>
+        </div>
+
+        {/* Enlarged Interactive Blueprint */}
+        <div className="bg-[#121319] border-2 border-[#2a2d3a] py-8 px-4 flex items-center justify-center min-h-[220px]">
+          <MinimapGrid rooms={hud.minimap} scale={2.1} />
+        </div>
+
+        {/* Non-Hue-Only Room Legend */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-[10px] font-pixel-ui text-[#cbd5e1]">
+          <div className="flex items-center gap-2">
+            <span className="w-4 h-4 bg-white text-[#0f1117] font-pixel-display text-[8px] flex items-center justify-center border border-[#0f1117]">
+              P
+            </span>
+            <span>{t('map.legend.current')}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="w-4 h-4 bg-[#4ade80] text-[#0f1117] font-pixel-display text-[8px] flex items-center justify-center border border-[#0f1117]">
+              S
+            </span>
+            <span>{t('map.legend.start')}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="w-4 h-4 bg-[#f59e0b] text-[#0f1117] font-pixel-display text-[8px] flex items-center justify-center border border-[#0f1117]">
+              T
+            </span>
+            <span>{t('map.legend.treasure')}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="w-4 h-4 bg-[#a855f7] text-[#0f1117] font-pixel-display text-[8px] flex items-center justify-center border border-[#0f1117]">
+              $
+            </span>
+            <span>{t('map.legend.merchant')}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="w-4 h-4 bg-[#38bdf8] text-[#0f1117] font-pixel-display text-[8px] flex items-center justify-center border border-[#0f1117]">
+              E
+            </span>
+            <span>{t('map.legend.portal')}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="w-4 h-4 bg-[#ef4444] text-[#0f1117] font-pixel-display text-[8px] flex items-center justify-center border border-[#0f1117]">
+              B
+            </span>
+            <span>{t('map.legend.boss')}</span>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -73,6 +226,7 @@ export const RunSummaryModal: React.FC<RunSummaryModalProps> = ({
   onPlayAgain,
   onReturnHub,
 }) => {
+  const { t, tf } = useI18n();
   const mins = Math.floor(summary.timeSeconds / 60);
   const secs = summary.timeSeconds % 60;
   const timeStr = `${mins}:${secs.toString().padStart(2, '0')}`;
@@ -87,54 +241,62 @@ export const RunSummaryModal: React.FC<RunSummaryModalProps> = ({
               summary.victory ? 'text-[#fde047]' : 'text-[#ef4444]'
             }`}
           >
-            {summary.victory ? 'CRYPT CONQUERED' : 'FALLEN IN BATTLE'}
+            {summary.victory ? t('summary.victory') : t('summary.defeat')}
           </h2>
           <p className="text-xs text-[#cbd5e1] mt-2">
             {summary.victory
-              ? 'The Crimson Overlord has fallen. The Iron Crypt is yours.'
-              : `Defeated on Floor ${summary.floorLabel}. Spend Soul Gems in the Sanctuary to grow stronger.`}
+              ? t('summary.victoryDesc')
+              : tf('summary.defeatDesc', { floor: summary.floorLabel })}
           </p>
         </div>
 
-        {/* Quantitative Run Stats */}
         <div className="bg-[#181920] border-2 border-[#101116] p-4 flex flex-col gap-2.5 text-xs tabular-nums">
           <div className="flex justify-between">
-            <span className="text-[#94a3b8]">Floor Reached</span>
+            <span className="text-[#94a3b8]">{t('summary.floorReached')}</span>
             <span className="font-pixel-display text-[#f8fafc]">{summary.floorLabel}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-[#94a3b8]">Enemies Defeated</span>
+            <span className="text-[#94a3b8]">{t('summary.enemiesDefeated')}</span>
             <span className="font-pixel-display text-[#f8fafc]">{summary.kills}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-[#94a3b8]">Bosses Slain</span>
+            <span className="text-[#94a3b8]">{t('summary.bossesSlain')}</span>
             <span className="font-pixel-display text-[#fb923c]">{summary.bossesSlain}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-[#94a3b8]">Run Duration</span>
+            <span className="text-[#94a3b8]">{t('summary.runDuration')}</span>
             <span className="font-pixel-display text-[#f8fafc]">{timeStr}</span>
           </div>
           <div className="border-t border-[#2c2f3d] my-1" />
           <div className="flex justify-between">
-            <span className="text-[#7dd3fc]">Soul Gems Collected</span>
+            <span className="text-[#7dd3fc]">{t('summary.gemsCollected')}</span>
             <span className="font-pixel-display text-[#38bdf8]">+{summary.gemsEarned}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-[#7dd3fc]">Completion Bonus</span>
+            <span className="text-[#7dd3fc]">{t('summary.completionBonus')}</span>
             <span className="font-pixel-display text-[#38bdf8]">+{summary.bonusGems}</span>
           </div>
           <div className="flex justify-between pt-1">
-            <span className="text-[#f8fafc] font-bold">Total Soul Gems Kept</span>
+            <span className="text-[#f8fafc] font-bold">{t('summary.totalGemsKept')}</span>
             <span className="font-pixel-display text-sm text-[#fde047]">+{totalGems}</span>
           </div>
         </div>
 
-        {summary.newlyUnlockedWeapons.length > 0 && (
-          <div className="bg-[#1e2620] border-2 border-[#14532d] px-3.5 py-2.5 text-center">
-            <div className="font-pixel-display text-[10px] text-[#4ade80]">ARMORY UNLOCKED</div>
-            <div className="text-xs text-[#f8fafc] mt-1">
-              {summary.newlyUnlockedWeapons.join(' · ')}
+        {(summary.newlyUnlockedWeapons.length > 0 || summary.newlyUnlockedBiomes.length > 0) && (
+          <div className="bg-[#1e2620] border-2 border-[#14532d] px-3.5 py-2.5 text-center flex flex-col gap-1">
+            <div className="font-pixel-display text-[10px] text-[#4ade80]">
+              {t('summary.permanentUnlocks')}
             </div>
+            {summary.newlyUnlockedWeapons.length > 0 && (
+              <div className="text-xs text-[#f8fafc]">
+                {tf('summary.weapons', { list: summary.newlyUnlockedWeapons.join(' · ') })}
+              </div>
+            )}
+            {summary.newlyUnlockedBiomes.length > 0 && (
+              <div className="text-xs text-[#7dd3fc]">
+                {tf('summary.shortcuts', { list: summary.newlyUnlockedBiomes.join(' · ') })}
+              </div>
+            )}
           </div>
         )}
 
@@ -143,13 +305,13 @@ export const RunSummaryModal: React.FC<RunSummaryModalProps> = ({
             onClick={onPlayAgain}
             className="pixel-btn flex-1 bg-[#d97706] hover:bg-[#f59e0b] text-[#14110f] font-pixel-display text-xs py-3 whitespace-nowrap cursor-pointer"
           >
-            Play Again
+            {t('summary.playAgain')}
           </button>
           <button
             onClick={onReturnHub}
             className="pixel-btn flex-1 bg-[#0284c7] hover:bg-[#0ea5e9] text-white font-pixel-display text-xs py-3 whitespace-nowrap cursor-pointer"
           >
-            Sanctuary Upgrades
+            {t('summary.sanctuaryUpgrades')}
           </button>
         </div>
       </div>

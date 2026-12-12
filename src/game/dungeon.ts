@@ -2,8 +2,8 @@ import { BIOMES, STAGES, TILE_SIZE, WEAPONS } from './data';
 import { BiomePalette, PickupItem, RoomDef, RoomType, TileType, WorldProp } from './types';
 
 export interface GeneratedFloor {
-  width: number; // tiles
-  height: number; // tiles
+  width: number;
+  height: number;
   tiles: TileType[][];
   rooms: RoomDef[];
   props: WorldProp[];
@@ -64,22 +64,28 @@ function surroundWithWalls(tiles: TileType[][]) {
 }
 
 export function buildHubWorld(): GeneratedFloor {
-  const width = 26;
-  const height = 18;
+  const width = 19;
+  const height = 14;
   const tiles = createEmptyGrid(width, height);
-  carveRect(tiles, 3, 3, 20, 12, 3); // warm wooden sanctuary floor
-  // Small northern stone alcove for dungeon gate
-  carveRect(tiles, 11, 2, 4, 2, 1);
+  // Warm horizontal oak wooden floor across compact Sanctuary hall (tx 2..16 = 15 tiles wide, ty 4..10 = 7 tiles tall)
+  carveRect(tiles, 2, 4, 15, 7, 3);
+  // Southern wooden plank corridor exit centered under the hall (tx 8..10 = 3 tiles wide, ty 11..12)
+  carveRect(tiles, 8, 11, 3, 2, 3);
   surroundWithWalls(tiles);
+  // Clean 2-tile-tall beveled gray-brick north wall across the entire Sanctuary top edge (ty 2..3)
+  for (let tx = 1; tx <= 17; tx++) {
+    tiles[2][tx] = 2;
+    tiles[3][tx] = 2;
+  }
 
   const hubRoom: RoomDef = {
     id: 0,
     gx: 0,
     gy: 0,
-    tx: 3,
-    ty: 3,
-    tw: 20,
-    th: 12,
+    tx: 2,
+    ty: 4,
+    tw: 15,
+    th: 7,
     type: 'start',
     cleared: true,
     discovered: true,
@@ -89,39 +95,69 @@ export function buildHubWorld(): GeneratedFloor {
     maxWaves: 0,
     doors: [],
     torches: [
-      { x: 4 * TILE_SIZE, y: 3 * TILE_SIZE + 8 },
-      { x: 9 * TILE_SIZE, y: 3 * TILE_SIZE + 8 },
-      { x: 17 * TILE_SIZE, y: 3 * TILE_SIZE + 8 },
-      { x: 22 * TILE_SIZE, y: 3 * TILE_SIZE + 8 },
-      { x: 4 * TILE_SIZE, y: 14 * TILE_SIZE },
-      { x: 22 * TILE_SIZE, y: 14 * TILE_SIZE },
+      // North brick wall torches directly above small desk & upper storage chest
+      { x: 6.7 * TILE_SIZE, y: 3.12 * TILE_SIZE },
+      { x: 12.0 * TILE_SIZE, y: 3.12 * TILE_SIZE },
+      // West & East side-wall torches at mid-room height
+      { x: 2.08 * TILE_SIZE, y: 7.2 * TILE_SIZE },
+      { x: 16.92 * TILE_SIZE, y: 7.2 * TILE_SIZE },
     ],
     connections: [],
   };
 
   const props: WorldProp[] = [
+    // Center-North: Tall Glowing Norse-Rune Stone Portal Arch
     {
       id: nextPropId++,
       type: 'portal_hub',
-      x: 13 * TILE_SIZE,
-      y: 3 * TILE_SIZE - 4,
-      w: 64,
-      h: 36,
+      x: 9.5 * TILE_SIZE,
+      y: 4.05 * TILE_SIZE,
+      w: 96,
+      h: 44,
       hp: 999,
       maxHp: 999,
       solid: false,
       destructible: false,
       hitFlash: 0,
-      label: 'ENTER DUNGEON',
+      label: 'CRYPT GATE',
       interactAction: 'enter_dungeon',
     },
+    // Upper-Left Wall: Blazing Stone Forge Hearth
+    {
+      id: nextPropId++,
+      type: 'forge',
+      x: 3.18 * TILE_SIZE,
+      y: 4.48 * TILE_SIZE,
+      w: 62,
+      h: 34,
+      hp: 999,
+      maxHp: 999,
+      solid: true,
+      destructible: false,
+      hitFlash: 0,
+    },
+    // Directly right of Forge: Stone & Iron Blacksmith Tool Bin
+    {
+      id: nextPropId++,
+      type: 'tool_bin',
+      x: 4.78 * TILE_SIZE,
+      y: 4.55 * TILE_SIZE,
+      w: 32,
+      h: 26,
+      hp: 999,
+      maxHp: 999,
+      solid: true,
+      destructible: false,
+      hitFlash: 0,
+    },
+    // Mid-Left: Prominent Glowing Golden Upgrade Anvil on Stone Plinth
     {
       id: nextPropId++,
       type: 'anvil',
-      x: 7 * TILE_SIZE,
-      y: 6 * TILE_SIZE + 12,
-      w: 32,
-      h: 26,
+      x: 4.35 * TILE_SIZE,
+      y: 7.1 * TILE_SIZE,
+      w: 52,
+      h: 36,
       hp: 999,
       maxHp: 999,
       solid: true,
@@ -130,13 +166,42 @@ export function buildHubWorld(): GeneratedFloor {
       label: 'UPGRADE ANVIL',
       interactAction: 'upgrades',
     },
+    // Left of Portal Arch: Small Wooden Study Desk with Curled Parchment
+    {
+      id: nextPropId++,
+      type: 'small_desk',
+      x: 6.72 * TILE_SIZE,
+      y: 4.62 * TILE_SIZE,
+      w: 40,
+      h: 26,
+      hp: 999,
+      maxHp: 999,
+      solid: true,
+      destructible: false,
+      hitFlash: 0,
+    },
+    // Right of Portal Arch: Locked Iron Strongbox Chest
+    {
+      id: nextPropId++,
+      type: 'storage_chest',
+      x: 11.95 * TILE_SIZE,
+      y: 4.62 * TILE_SIZE,
+      w: 36,
+      h: 24,
+      hp: 999,
+      maxHp: 999,
+      solid: true,
+      destructible: false,
+      hitFlash: 0,
+    },
+    // Upper-Right Wall: Wide Wooden Weapon Armory Rack (sword, axe, shield, bow, quiver)
     {
       id: nextPropId++,
       type: 'armory',
-      x: 19 * TILE_SIZE,
-      y: 6 * TILE_SIZE + 12,
-      w: 36,
-      h: 28,
+      x: 14.85 * TILE_SIZE,
+      y: 4.68 * TILE_SIZE,
+      w: 112,
+      h: 30,
       hp: 999,
       maxHp: 999,
       solid: true,
@@ -145,44 +210,76 @@ export function buildHubWorld(): GeneratedFloor {
       label: 'WEAPON ARMORY',
       interactAction: 'armory',
     },
-    // Decorative sanctuary crates & barrels along corners
+    // Bottom-Left Corner: Paired Wooden Chests (tall arched-lid trunk + forward strongbox)
     {
       id: nextPropId++,
-      type: 'crate',
-      x: 4.5 * TILE_SIZE,
-      y: 12.5 * TILE_SIZE,
-      w: 28,
-      h: 28,
-      hp: 25,
-      maxHp: 25,
+      type: 'wood_chest_tall',
+      x: 2.62 * TILE_SIZE,
+      y: 9.88 * TILE_SIZE,
+      w: 30,
+      h: 40,
+      hp: 999,
+      maxHp: 999,
       solid: true,
-      destructible: true,
+      destructible: false,
       hitFlash: 0,
     },
     {
       id: nextPropId++,
-      type: 'crate',
-      x: 5.5 * TILE_SIZE,
-      y: 13.2 * TILE_SIZE,
-      w: 28,
-      h: 28,
-      hp: 25,
-      maxHp: 25,
+      type: 'storage_chest',
+      x: 3.98 * TILE_SIZE,
+      y: 10.18 * TILE_SIZE,
+      w: 36,
+      h: 24,
+      hp: 999,
+      maxHp: 999,
+      solid: true,
+      destructible: false,
+      hitFlash: 0,
+    },
+    // Lower-Left Bay: Compact Interactive Weapon Testing Dummy
+    {
+      id: nextPropId++,
+      type: 'dummy',
+      x: 5.55 * TILE_SIZE,
+      y: 10.05 * TILE_SIZE,
+      w: 24,
+      h: 24,
+      hp: 99999,
+      maxHp: 99999,
       solid: true,
       destructible: true,
       hitFlash: 0,
+      label: 'TEST DUMMY',
+      isDummy: true,
+    },
+    // Bottom-Right Corner: Horizontal Scroll Chronicle Desk + Vertical Parchment Side Table
+    {
+      id: nextPropId++,
+      type: 'scroll_desk',
+      x: 14.32 * TILE_SIZE,
+      y: 10.18 * TILE_SIZE,
+      w: 52,
+      h: 26,
+      hp: 999,
+      maxHp: 999,
+      solid: true,
+      destructible: false,
+      hitFlash: 0,
+      label: 'CHRONICLE',
+      interactAction: 'chronicle',
     },
     {
       id: nextPropId++,
-      type: 'crate',
-      x: 21 * TILE_SIZE,
-      y: 12.6 * TILE_SIZE,
-      w: 28,
-      h: 28,
-      hp: 25,
-      maxHp: 25,
+      type: 'side_table',
+      x: 16.3 * TILE_SIZE,
+      y: 9.3 * TILE_SIZE,
+      w: 26,
+      h: 62,
+      hp: 999,
+      maxHp: 999,
       solid: true,
-      destructible: true,
+      destructible: false,
       hitFlash: 0,
     },
   ];
@@ -194,8 +291,8 @@ export function buildHubWorld(): GeneratedFloor {
     rooms: [hubRoom],
     props,
     pickups: [],
-    spawnX: 13 * TILE_SIZE,
-    spawnY: 9.5 * TILE_SIZE,
+    spawnX: 9.05 * TILE_SIZE,
+    spawnY: 6.95 * TILE_SIZE,
     biome: BIOMES.catacombs,
     stageLabel: 'SANCTUARY',
     isBossStage: false,
@@ -207,8 +304,7 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
   const stage = STAGES[Math.min(floorIndex, STAGES.length - 1)];
   const biome = BIOMES[stage.biome];
 
-  // Grid of rooms (up to 5x5 cell graph)
-  const cellSpan = 20; // tile spacing between room centers
+  const cellSpan = 20;
   const gridCells = new Map<string, { gx: number; gy: number; id: number; dist: number; connections: number[] }>();
 
   const key = (gx: number, gy: number) => `${gx},${gy}`;
@@ -219,12 +315,11 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
     [-1, 0],
   ];
 
-  // Seed start room at (2, 2)
   gridCells.set(key(2, 2), { gx: 2, gy: 2, id: 0, dist: 0, connections: [] });
   const cellList = [gridCells.get(key(2, 2))!];
 
   let attempts = 0;
-  while (cellList.length < stage.roomCount && attempts < 200) {
+  while (cellList.length < stage.roomCount && attempts < 220) {
     attempts++;
     const base = cellList[randInt(0, cellList.length - 1)];
     const [dx, dy] = dirs[randInt(0, 3)];
@@ -246,14 +341,11 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
     cellList.push(newCell);
   }
 
-  // Assign room types
-  // Farthest room -> Boss or Portal
   const sortedByDist = [...cellList].filter((c) => c.id !== 0).sort((a, b) => b.dist - a.dist);
   const endCell = sortedByDist[0];
   const treasureCell = sortedByDist.length > 2 ? sortedByDist[1] : null;
   const merchantCell = sortedByDist.length > 3 ? sortedByDist[2] : null;
 
-  // Normalize grid bounds
   const minGx = Math.min(...cellList.map((c) => c.gx));
   const maxGx = Math.max(...cellList.map((c) => c.gx));
   const minGy = Math.min(...cellList.map((c) => c.gy));
@@ -295,15 +387,11 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
 
     carveRect(tiles, tx, ty, tw, th, 1);
 
-    const torches = [
-      { x: (tx + 1) * TILE_SIZE, y: (ty + 0.5) * TILE_SIZE },
-      { x: (tx + tw - 1) * TILE_SIZE, y: (ty + 0.5) * TILE_SIZE },
-      { x: (tx + 1) * TILE_SIZE, y: (ty + th - 0.5) * TILE_SIZE },
-      { x: (tx + tw - 1) * TILE_SIZE, y: (ty + th - 0.5) * TILE_SIZE },
-    ];
+    const torches: Array<{ x: number; y: number }> = [];
 
     const cleared = type === 'start' || type === 'treasure' || type === 'merchant';
-    const maxWaves = type === 'boss' ? 1 : type === 'portal' ? 1 : type === 'combat' ? (floorIndex >= 3 ? 2 : randInt(1, 2)) : 0;
+    const maxWaves =
+      type === 'boss' ? 1 : type === 'portal' ? 1 : type === 'combat' ? (floorIndex >= 3 ? 2 : randInt(1, 2)) : 0;
 
     rooms.push({
       id: cell.id,
@@ -326,14 +414,12 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
     });
   }
 
-  // Mark rooms adjacent to start as discovered on minimap
   const startRoom = rooms[0];
   for (const cid of startRoom.connections) {
     const r = rooms.find((rm) => rm.id === cid);
     if (r) r.discovered = true;
   }
 
-  // Carve corridors & record doors
   const carvedPairs = new Set<string>();
   for (const room of rooms) {
     for (const cid of room.connections) {
@@ -344,11 +430,8 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
       const other = rooms.find((r) => r.id === cid)!;
       const rcx = room.tx + Math.floor(room.tw / 2);
       const rcy = room.ty + Math.floor(room.th / 2);
-      const ocx = other.tx + Math.floor(other.tw / 2);
-      const ocy = other.ty + Math.floor(other.th / 2);
 
       if (room.gx !== other.gx) {
-        // Horizontal corridor
         const left = room.gx < other.gx ? room : other;
         const right = room.gx < other.gx ? other : room;
         const startX = left.tx + left.tw;
@@ -359,7 +442,6 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
         left.doors.push({ x: (left.tx + left.tw) * TILE_SIZE, y: (midY + 0.5) * TILE_SIZE, horizontal: false });
         right.doors.push({ x: right.tx * TILE_SIZE, y: (midY + 0.5) * TILE_SIZE, horizontal: false });
       } else {
-        // Vertical corridor
         const top = room.gy < other.gy ? room : other;
         const bottom = room.gy < other.gy ? other : room;
         const startY = top.ty + top.th;
@@ -375,14 +457,67 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
 
   surroundWithWalls(tiles);
 
-  // Populate room props & specials
+  // Mount wall torches strictly onto solid brick wall tiles (never floating on floors or blocking doorways)
+  const tryAddWallTorch = (room: RoomDef, tileX: number, tileY: number, worldX: number, worldY: number) => {
+    if (tileY >= 0 && tileY < mapH && tileX >= 0 && tileX < mapW && tiles[tileY][tileX] === 2) {
+      room.torches.push({ x: worldX, y: worldY });
+    }
+  };
+  for (const room of rooms) {
+    const northRow = room.ty - 1;
+    const westCol = room.tx - 1;
+    const eastCol = room.tx + room.tw;
+
+    // North wall torches (2 on regular rooms, 3-4 on boss arenas)
+    tryAddWallTorch(room, room.tx + 2, northRow, (room.tx + 2.5) * TILE_SIZE, (northRow + 0.58) * TILE_SIZE);
+    tryAddWallTorch(room, room.tx + room.tw - 3, northRow, (room.tx + room.tw - 2.5) * TILE_SIZE, (northRow + 0.58) * TILE_SIZE);
+
+    // Side wall torches (upper and lower flanks, avoiding middle doorway)
+    tryAddWallTorch(room, westCol, room.ty + 2, (westCol + 0.68) * TILE_SIZE, (room.ty + 2.4) * TILE_SIZE);
+    tryAddWallTorch(room, eastCol, room.ty + 2, (eastCol + 0.32) * TILE_SIZE, (room.ty + 2.4) * TILE_SIZE);
+    tryAddWallTorch(room, westCol, room.ty + room.th - 3, (westCol + 0.68) * TILE_SIZE, (room.ty + room.th - 2.6) * TILE_SIZE);
+    tryAddWallTorch(room, eastCol, room.ty + room.th - 3, (eastCol + 0.32) * TILE_SIZE, (room.ty + room.th - 2.6) * TILE_SIZE);
+  }
+
   const weaponPool = WEAPONS.filter((w) => w.id !== 'rusty_revolver');
 
   for (const room of rooms) {
     const centerX = (room.tx + room.tw / 2) * TILE_SIZE;
     const centerY = (room.ty + room.th / 2) * TILE_SIZE;
 
-    if (room.type === 'treasure') {
+    if (room.type === 'start') {
+      // Decorative breakable clay pots in start room corners
+      props.push(
+        {
+          id: nextPropId++,
+          type: 'pot',
+          x: (room.tx + 1.5) * TILE_SIZE,
+          y: (room.ty + 1.5) * TILE_SIZE,
+          w: 22,
+          h: 22,
+          hp: 10,
+          maxHp: 10,
+          solid: true,
+          destructible: true,
+          hitFlash: 0,
+          roomId: room.id,
+        },
+        {
+          id: nextPropId++,
+          type: 'pot',
+          x: (room.tx + room.tw - 1.5) * TILE_SIZE,
+          y: (room.ty + room.th - 1.5) * TILE_SIZE,
+          w: 22,
+          h: 22,
+          hp: 10,
+          maxHp: 10,
+          solid: true,
+          destructible: true,
+          hitFlash: 0,
+          roomId: room.id,
+        }
+      );
+    } else if (room.type === 'treasure') {
       props.push({
         id: nextPropId++,
         type: 'chest',
@@ -401,7 +536,23 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
         opened: false,
       });
     } else if (room.type === 'merchant') {
-      // Three shop items lined neatly
+      // Animated hooded Merchant NPC above wares
+      props.push({
+        id: nextPropId++,
+        type: 'merchant_npc',
+        x: centerX,
+        y: centerY - 46,
+        w: 28,
+        h: 26,
+        hp: 9999,
+        maxHp: 9999,
+        solid: true,
+        destructible: false,
+        hitFlash: 0,
+        label: 'CRYPT MERCHANT',
+        roomId: room.id,
+      });
+
       const rarePool = weaponPool.filter((w) => unlockedWeapons.includes(w.id) || w.rarity !== 'legendary');
       const shopWeapon = rarePool[randInt(0, rarePool.length - 1)] || WEAPONS[2];
       const priceMult = 1 + Math.floor(floorIndex / 3) * 0.35;
@@ -411,7 +562,7 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
           id: nextPickupId++,
           type: 'shop_heal',
           x: centerX - 72,
-          y: centerY,
+          y: centerY + 6,
           vx: 0,
           vy: 0,
           value: 3,
@@ -423,7 +574,7 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
           id: nextPickupId++,
           type: 'shop_energy',
           x: centerX,
-          y: centerY,
+          y: centerY + 6,
           vx: 0,
           vy: 0,
           value: 120,
@@ -435,28 +586,32 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
           id: nextPickupId++,
           type: 'shop_weapon',
           x: centerX + 72,
-          y: centerY,
+          y: centerY + 6,
           vx: 0,
           vy: 0,
           value: 1,
           weaponId: shopWeapon.id,
-          price: Math.round((shopWeapon.rarity === 'epic' ? 52 : shopWeapon.rarity === 'legendary' ? 75 : 34) * priceMult),
+          price: Math.round(
+            (shopWeapon.rarity === 'epic' ? 52 : shopWeapon.rarity === 'legendary' ? 75 : 34) * priceMult
+          ),
           bobOffset: 3,
           life: 99999,
         }
       );
     } else if (room.type === 'combat' || room.type === 'portal') {
-      // Tactical cover layouts keeping doorways unobstructed
       const pattern = randInt(0, 3);
       if (pattern === 0) {
-        // 4 corner crate clusters + explosive barrel
-        const offsets = [
-          [-3.2, -2.2],
-          [3.2, -2.2],
-          [-3.2, 2.2],
-          [3.2, 2.2],
+        // Screenshot 1 iconic layout: corner crate stacks, paired red explosive barrels & clay pots
+        const crates = [
+          [-4.8, -3.2],
+          [4.2, -3.2],
+          [5.1, -3.2],
+          [5.1, -2.2],
+          [-5.1, 2.2],
+          [-5.1, 3.2],
+          [-4.2, 3.2],
         ];
-        for (const [ox, oy] of offsets) {
+        for (const [ox, oy] of crates) {
           props.push({
             id: nextPropId++,
             type: 'crate',
@@ -472,22 +627,93 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
             roomId: room.id,
           });
         }
-        props.push({
-          id: nextPropId++,
-          type: Math.random() < 0.65 ? 'barrel_red' : 'barrel_green',
-          x: centerX,
-          y: centerY - 2 * TILE_SIZE,
-          w: 26,
-          h: 26,
-          hp: 15,
-          maxHp: 15,
-          solid: true,
-          destructible: true,
-          hitFlash: 0,
-          roomId: room.id,
-        });
+        props.push(
+          {
+            id: nextPropId++,
+            type: 'barrel_red',
+            x: centerX + 3.1 * TILE_SIZE,
+            y: centerY - 3.2 * TILE_SIZE,
+            w: 26,
+            h: 26,
+            hp: 15,
+            maxHp: 15,
+            solid: true,
+            destructible: true,
+            hitFlash: 0,
+            roomId: room.id,
+          },
+          {
+            id: nextPropId++,
+            type: 'barrel_red',
+            x: centerX - 3.0 * TILE_SIZE,
+            y: centerY + 3.4 * TILE_SIZE,
+            w: 26,
+            h: 26,
+            hp: 15,
+            maxHp: 15,
+            solid: true,
+            destructible: true,
+            hitFlash: 0,
+            roomId: room.id,
+          },
+          {
+            id: nextPropId++,
+            type: 'barrel_red',
+            x: centerX - 2.0 * TILE_SIZE,
+            y: centerY + 3.4 * TILE_SIZE,
+            w: 26,
+            h: 26,
+            hp: 15,
+            maxHp: 15,
+            solid: true,
+            destructible: true,
+            hitFlash: 0,
+            roomId: room.id,
+          },
+          {
+            id: nextPropId++,
+            type: 'pot',
+            x: centerX - 5.2 * TILE_SIZE,
+            y: centerY - 1.2 * TILE_SIZE,
+            w: 22,
+            h: 22,
+            hp: 10,
+            maxHp: 10,
+            solid: true,
+            destructible: true,
+            hitFlash: 0,
+            roomId: room.id,
+          },
+          {
+            id: nextPropId++,
+            type: 'pot',
+            x: centerX + 5.0 * TILE_SIZE,
+            y: centerY + 3.0 * TILE_SIZE,
+            w: 22,
+            h: 22,
+            hp: 10,
+            maxHp: 10,
+            solid: true,
+            destructible: true,
+            hitFlash: 0,
+            roomId: room.id,
+          },
+          {
+            id: nextPropId++,
+            type: 'pot',
+            x: centerX + 4.1 * TILE_SIZE,
+            y: centerY + 3.4 * TILE_SIZE,
+            w: 22,
+            h: 22,
+            hp: 10,
+            maxHp: 10,
+            solid: true,
+            destructible: true,
+            hitFlash: 0,
+            roomId: room.id,
+          }
+        );
       } else if (pattern === 1) {
-        // Twin stone pillars + crates
         props.push(
           {
             id: nextPropId++,
@@ -547,7 +773,6 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
           }
         );
       } else if (pattern === 2) {
-        // Crate L-blocks mimicking Soul Knight room layout
         const crates = [
           [-2.5, -2],
           [-1.5, -2],
@@ -587,13 +812,12 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
           roomId: room.id,
         });
       } else {
-        // Center diamond pillars with outer explosive barrels
         props.push(
           {
             id: nextPropId++,
             type: 'crate',
-            x: centerX - 1.5 * TILE_SIZE,
-            y: centerY - 1.5 * TILE_SIZE,
+            x: centerX - 1.6 * TILE_SIZE,
+            y: centerY - 1.6 * TILE_SIZE,
             w: 28,
             h: 28,
             hp: 20,
@@ -606,12 +830,26 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
           {
             id: nextPropId++,
             type: 'crate',
-            x: centerX + 1.5 * TILE_SIZE,
-            y: centerY + 1.5 * TILE_SIZE,
+            x: centerX + 1.6 * TILE_SIZE,
+            y: centerY + 1.6 * TILE_SIZE,
             w: 28,
             h: 28,
             hp: 20,
             maxHp: 20,
+            solid: true,
+            destructible: true,
+            hitFlash: 0,
+            roomId: room.id,
+          },
+          {
+            id: nextPropId++,
+            type: 'pot',
+            x: centerX - 1.6 * TILE_SIZE,
+            y: centerY + 1.8 * TILE_SIZE,
+            w: 22,
+            h: 22,
+            hp: 10,
+            maxHp: 10,
             solid: true,
             destructible: true,
             hitFlash: 0,
@@ -621,7 +859,7 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
             id: nextPropId++,
             type: 'barrel_red',
             x: centerX + 1.8 * TILE_SIZE,
-            y: centerY - 1.5 * TILE_SIZE,
+            y: centerY - 1.6 * TILE_SIZE,
             w: 26,
             h: 26,
             hp: 15,
@@ -634,13 +872,21 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
         );
       }
     } else if (room.type === 'boss') {
-      // 4 sturdy stone pillars in Boss Arena for tactical cover
-      const offsets = [
-        [-4, -3],
-        [4, -3],
-        [-4, 3],
-        [4, 3],
-      ];
+      // 4 symmetrical carved biome pillars (framed cleanly like README Screenshot 2!)
+      const offsets =
+        stage.biome === 'frost'
+          ? [
+              [-3.8, -2.5],
+              [3.8, -2.5],
+              [-5.2, 2.8],
+              [5.2, 2.8],
+            ]
+          : [
+              [-4, -3],
+              [4, -3],
+              [-4, 3],
+              [4, 3],
+            ];
       for (const [ox, oy] of offsets) {
         props.push({
           id: nextPropId++,
@@ -653,6 +899,31 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
           maxHp: 9999,
           solid: true,
           destructible: false,
+          hitFlash: 0,
+          roomId: room.id,
+        });
+      }
+
+      const cornerDecor =
+        stage.biome === 'frost' ? 'ice_crystal' : stage.biome === 'citadel' ? 'lava_brazier' : 'pot';
+      const decorOffsets = [
+        [-6, -4.5],
+        [6, -4.5],
+        [-6, 4.5],
+        [6, 4.5],
+      ];
+      for (const [ox, oy] of decorOffsets) {
+        props.push({
+          id: nextPropId++,
+          type: cornerDecor,
+          x: centerX + ox * TILE_SIZE,
+          y: centerY + oy * TILE_SIZE,
+          w: 24,
+          h: 24,
+          hp: cornerDecor === 'pot' ? 10 : 9999,
+          maxHp: cornerDecor === 'pot' ? 10 : 9999,
+          solid: true,
+          destructible: cornerDecor === 'pot',
           hitFlash: 0,
           roomId: room.id,
         });
