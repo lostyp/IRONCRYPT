@@ -1,5 +1,11 @@
 export type GameScreen = 'TITLE_MENU' | 'HUB' | 'PLAYING' | 'PAUSED' | 'VICTORY' | 'GAME_OVER';
 
+import type { EndingId, StoryFlags } from './story/types';
+
+// Re-export for downstream modules (data.ts, engine, UI) so story types stay
+// single-sourced in story/types.ts (bigger's M1 contract).
+export type { EndingId, StoryFlags, StoryBossId } from './story/types';
+
 export type WeaponRarity = 'common' | 'rare' | 'epic' | 'legendary';
 
 export type WeaponKind = 'bullet' | 'spread' | 'melee' | 'laser' | 'rocket' | 'homing' | 'poison' | 'cryo';
@@ -75,6 +81,7 @@ export interface HeroDef {
 }
 
 export interface MetaProgress {
+  schemaVersion: number; // 3 since the story/progression update
   soulGems: number;
   selectedHero: HeroId;
   upgrades: Record<UpgradeId, number>;
@@ -87,6 +94,15 @@ export interface MetaProgress {
   totalKills: number;
   bossesDefeated: string[];
   autoAim: boolean;
+  /** Cumulative playtime in seconds (10h/20h acceptance metric, docs §5.2). */
+  totalPlaySeconds: number;
+  /* ---- story / progression (meta v3) ---- */
+  storyFlags: StoryFlags;
+  seenScripts: string[];
+  seenEndings: EndingId[];
+  codexUnlocked: string[];
+  heroQuestStage: Record<HeroId, number>; // 0..3 per hero
+  oathLevel: number; // 0..5
 }
 
 export interface BiomePalette {
@@ -105,7 +121,7 @@ export interface BiomePalette {
   accent: string;
 }
 
-export type RoomType = 'start' | 'combat' | 'treasure' | 'merchant' | 'portal' | 'boss';
+export type RoomType = 'start' | 'combat' | 'treasure' | 'merchant' | 'portal' | 'boss' | 'event';
 
 export type TileType = 0 | 1 | 2 | 3; // 0 = void, 1 = stone floor, 2 = wall, 3 = wood floor (hub)
 

@@ -1,0 +1,72 @@
+/**
+ * IRONCRYPT — typed game event bus (M1 architecture contract, bigger).
+ *
+ * A tiny strongly-typed pub/sub with NO DOM dependency: the engine emits
+ * gameplay events (floor entered, boss defeated, …), and React-side systems
+ * (StoryManager now; achievements, relic hooks, replay later) subscribe.
+ *
+ * Deliberately framework-free so a future swap to a richer bus (e.g. for
+ * multiplayer/replay) keeps call sites unchanged.
+ */
+
+export interface GameEventMap {
+  /** A dungeon floor was entered (context: floor id like '1-1', act index). */
+  'floor:entered': { floorId: string; act: number };
+  /** A room was entered (room type from dungeon.ts, incl. 'event'). */
+  'room:entered': { roomId: number; type: string; floorId: string };
+  /** A boss intro cinematic point was reached (boss room entered, pre-fight). */
+  'boss:intro': { bossKey: string; floorId: string };
+  /** A boss was defeated (bossKey = canonical bossesDefeated entry). */
+  'boss:defeated': { bossKey: string };
+  /** A hub/world prop was interacted with (scroll_desk, anvil, armory …). */
+  'prop:interacted': { propId: string };
+  /** A run ended (victory or game over). */
+  'run:ended': { victory: boolean; floorId: string; durationSeconds: number };
+  /** Returned to the Sanctuary hub (after a run / from title). */
+  'hub:entered': null;
+  /** A story script started / finished (StoryManager → UI/analytics). */
+  'story:started': { scriptId: string };
+  'story:ended': { scriptId: string; skipped: boolean };
+  /** A story flag was applied (beacon choice, pact, fragment pickups …). */
+  'flag:set': { key: string; value: boolean | string };
+}
+
+type Handler<K extends keyof GameEventMap> = (payload: GameEventMap[K]) => void;
+
+export class TypedEventBus<M extends object> {
+  private handlers = new Map<keyof M, Set<(payload: never) => void>>();
+
+  on<K extends keyof M>(event: K, handler: (payload: M[K]) => void): () => void {
+    let set = this.handlers.get(event);
+    if (!set) {
+      set = new Set();
+      this.handlers.set(event, set);
+    }
+    set.add(handler as (payload: never) => void);
+    return () => this.off(event, handler);
+  }
+
+  off<K extends keyof M>(event: K, handler: (payload: M[K]) => void): void {
+    this.handlers.get(event)?.delete(handler as (payload: never) => void);
+  }
+
+  emit<K extends keyof M>(event: K, payload: M[K]): void {
+    const set = this.handlers.get(event);
+    if (!set) return;
+    for (const handler of set) {
+      try {
+        (handler as (p: M[K]) => void)(payload);
+      } catch (err) {
+        // A listener must never break the emit loop (engine keeps running).
+        console.error(`[gameBus] listener error on "${String(event)}"`, err);
+      }
+    }
+  }
+
+  clear(): void {
+    this.handlers.clear();
+  }
+}
+
+/** Shared application-wide bus (engine → story/UI systems). */
+export const gameBus = new TypedEventBus<GameEventMap>();

@@ -1,4 +1,15 @@
-import { BiomeId, BiomePalette, HeroDef, HeroId, MetaProgress, UpgradeDef, WeaponDef } from './types';
+import {
+  BiomeId,
+  BiomePalette,
+  EndingId,
+  HeroDef,
+  HeroId,
+  MetaProgress,
+  UpgradeDef,
+  WeaponDef,
+} from './types';
+import { DEFAULT_STORY_FLAGS } from './story/types';
+import { storage } from './storage/saveStore';
 
 export const TILE_SIZE = 32;
 
@@ -557,10 +568,13 @@ export const STAGES: StageConfig[] = [
   },
 ];
 
-const STORAGE_KEY = 'ironcrypt_meta_v2';
-const LEGACY_STORAGE_KEY = 'ironcrypt_meta_v1';
+const STORAGE_KEY = 'ironcrypt_meta_v3';
+/** Cascade: unreadable/missing v3 falls back to v2, then v1 (older saves migrate up). */
+const LEGACY_STORAGE_KEYS = ['ironcrypt_meta_v2', 'ironcrypt_meta_v1'] as const;
+const SCHEMA_VERSION = 3;
 
 export const DEFAULT_META: MetaProgress = {
+  schemaVersion: SCHEMA_VERSION,
   soulGems: 75,
   selectedHero: 'iron_knight',
   upgrades: {
@@ -580,11 +594,72 @@ export const DEFAULT_META: MetaProgress = {
   totalKills: 0,
   bossesDefeated: [],
   autoAim: false,
+  totalPlaySeconds: 0,
+  storyFlags: { ...DEFAULT_STORY_FLAGS, fragments: [] },
+  seenScripts: [],
+  seenEndings: [],
+  codexUnlocked: [],
+  heroQuestStage: {
+    iron_knight: 0,
+    blitz_striker: 0,
+    aeon_summoner: 0,
+    crimson_ronin: 0,
+    void_arcanist: 0,
+    al_bhed_tinker: 0,
+  },
+  oathLevel: 0,
 };
+
+const HERO_IDS: HeroId[] = [
+  'iron_knight',
+  'blitz_striker',
+  'aeon_summoner',
+  'crimson_ronin',
+  'void_arcanist',
+  'al_bhed_tinker',
+];
+
+/**
+ * Normalize story fields coming from a v1/v2 (pre-story) save or a partial v3.
+ * v1/v2 saves carry none of these — every field gets its neutral default so
+ * old progress (gems, upgrades, bosses) is preserved without loss.
+ */
+export function normalizeStoryFields(parsed: Partial<MetaProgress>): Pick<
+  MetaProgress,
+  'storyFlags' | 'seenScripts' | 'seenEndings' | 'codexUnlocked' | 'heroQuestStage' | 'oathLevel'
+> {
+  const f = (parsed.storyFlags || {}) as Partial<MetaProgress['storyFlags']>;
+  const stageSrc = parsed.heroQuestStage || ({} as Record<HeroId, number>);
+  const heroQuestStage = {} as Record<HeroId, number>;
+  for (const id of HERO_IDS) {
+    const v = Number(stageSrc[id]);
+    heroQuestStage[id] = Number.isFinite(v) ? Math.min(3, Math.max(0, Math.round(v))) : 0;
+  }
+  const oath = Number(parsed.oathLevel);
+  const validEndings: EndingId[] = ['hero', 'tragic', 'redemption', 'abyss'];
+  return {
+    storyFlags: {
+      ...DEFAULT_STORY_FLAGS,
+      ...f,
+      fragments: Array.isArray(f.fragments) ? f.fragments.filter((x) => typeof x === 'string') : [],
+    },
+    seenScripts: Array.isArray(parsed.seenScripts)
+      ? parsed.seenScripts.filter((x) => typeof x === 'string')
+      : [],
+    seenEndings: Array.isArray(parsed.seenEndings)
+      ? parsed.seenEndings.filter((x): x is EndingId => validEndings.includes(x as EndingId))
+      : [],
+    codexUnlocked: Array.isArray(parsed.codexUnlocked)
+      ? parsed.codexUnlocked.filter((x) => typeof x === 'string')
+      : [],
+    heroQuestStage,
+    oathLevel: Number.isFinite(oath) ? Math.min(5, Math.max(0, Math.round(oath))) : 0,
+  };
+}
 
 export function loadMetaProgress(): MetaProgress {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
+    const raw = storage.getItem(STORAGE_KEY) || LEGACY_STORAGE_KEYS.map((k) => storage.getItem(k)).find(Boolean);
     if (!raw) return structuredClone(DEFAULT_META);
     const parsed = JSON.parse(raw) as Partial<MetaProgress>;
     const unlockedBiomes: BiomeId[] = Array.isArray(parsed.unlockedBiomes)
@@ -620,6 +695,8 @@ export function loadMetaProgress(): MetaProgress {
       unlockedBiomes,
       bossesDefeated: defeated,
       autoAim: Boolean(parsed.autoAim),
+      totalPlaySeconds: Math.max(0, Number(parsed.totalPlaySeconds) || 0),
+      ...normalizeStoryFields(parsed),
     };
   } catch {
     return structuredClone(DEFAULT_META);
@@ -628,7 +705,7 @@ export function loadMetaProgress(): MetaProgress {
 
 export function saveMetaProgress(meta: MetaProgress): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(meta));
+    storage.setItem(STORAGE_KEY, JSON.stringify({ ...meta, schemaVersion: SCHEMA_VERSION }));
   } catch {
     // Ignore storage quota errors
   }

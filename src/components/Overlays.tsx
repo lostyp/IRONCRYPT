@@ -16,6 +16,7 @@ interface PauseModalProps {
   onRestart: () => void;
   onReturnHub: () => void;
   onReturnTitle: () => void;
+  onOpenCodex: () => void;
 }
 
 export const PauseModal: React.FC<PauseModalProps> = ({
@@ -28,6 +29,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   onToggleSfx,
   onResume,
   onRestart,
+  onOpenCodex,
   onReturnHub,
   onReturnTitle,
 }) => {
@@ -37,6 +39,14 @@ export const PauseModal: React.FC<PauseModalProps> = ({
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/75 p-4">
       <div className="pixel-frame w-full max-w-sm p-6 flex flex-col items-center gap-4">
         <h2 className="font-pixel-display text-lg text-[#fde047] tracking-wider">{t('pause.title')}</h2>
+
+        {/* Codex / Archive */}
+        <button
+          onClick={onOpenCodex}
+          className="pixel-btn w-full py-2 text-[10px] font-pixel-display cursor-pointer bg-[#2c2418] text-[#e2c9a0]"
+        >
+          Codex · 档案
+        </button>
 
         {/* Quick Settings Row */}
         <div className="w-full grid grid-cols-3 gap-2">

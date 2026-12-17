@@ -4,6 +4,7 @@ import { BIOME_SHORTCUTS, getUpgradeCost, HEROES, RARITY_COLORS, UPGRADES, WEAPO
 import { BossKey, useI18n } from '../game/i18n';
 import { getEntityIconDataUrl, getHeroPortraitDataUrl, getWeaponIconDataUrl } from '../game/sprites';
 import { HeroId, HubModalType, MetaProgress, UpgradeId } from '../game/types';
+import { CodexModal } from './CodexModal';
 
 interface HubModalsProps {
   activeModal: HubModalType;
@@ -26,7 +27,7 @@ export const HubModals: React.FC<HubModalsProps> = ({
   onUpdateMeta,
   onStartBiomeRun,
 }) => {
-  const { t, tf, tHero, tWeapon, tUpgrade, tBiome, tBoss, tBossByName, tRarity, tWeaponKind } = useI18n();
+  const { t, tf, tHero, tWeapon, tUpgrade, tBiome, tBoss, tBossByName, tRarity, tWeaponKind, lang } = useI18n();
   if (!activeModal) return null;
 
   const handleBuyUpgrade = (id: UpgradeId) => {
@@ -278,73 +279,7 @@ export const HubModals: React.FC<HubModalsProps> = ({
           )}
 
           {activeModal === 'chronicle' && (
-            <div className="flex flex-col gap-5">
-              {/* Lifetime Summary Row */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">
-                <div className="bg-[#1b1c24] border-2 border-[#101116] p-3">
-                  <div className="text-[10px] text-[#94a3b8]">{t('modal.chronicle.bestFloor')}</div>
-                  <div className="font-pixel-display text-sm text-[#fde047] mt-1.5">{meta.bestFloor}</div>
-                </div>
-                <div className="bg-[#1b1c24] border-2 border-[#101116] p-3">
-                  <div className="text-[10px] text-[#94a3b8]">{t('modal.chronicle.totalRuns')}</div>
-                  <div className="font-pixel-display text-sm text-[#f8fafc] mt-1.5">{meta.totalRuns}</div>
-                </div>
-                <div className="bg-[#1b1c24] border-2 border-[#101116] p-3">
-                  <div className="text-[10px] text-[#94a3b8]">{t('modal.chronicle.foesSlain')}</div>
-                  <div className="font-pixel-display text-sm text-[#fb923c] mt-1.5">{meta.totalKills}</div>
-                </div>
-                <div className="bg-[#1b1c24] border-2 border-[#101116] p-3">
-                  <div className="text-[10px] text-[#94a3b8]">{t('modal.chronicle.armory')}</div>
-                  <div className="font-pixel-display text-sm text-[#38bdf8] mt-1.5">
-                    {meta.unlockedWeapons.length}/10
-                  </div>
-                </div>
-              </div>
-
-              {/* Boss Bestiary */}
-              <div>
-                <h3 className="font-pixel-display text-xs text-[#cbd5e1] mb-3">
-                  {t('modal.chronicle.guardians')}
-                </h3>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-                  {BOSS_BESTIARY.map((boss) => {
-                    const slain = meta.bossesDefeated.includes(boss.canonicalName);
-                    const bLoc = tBoss(boss.key);
-                    return (
-                      <div
-                        key={boss.key}
-                        className="bg-[#1b1c24] border-2 border-[#101116] p-3.5 flex flex-col items-center text-center gap-2.5"
-                      >
-                        <div className="bg-[#121319] border border-[#2c3040] p-3 w-full flex items-center justify-center">
-                          <img
-                            src={getEntityIconDataUrl(boss.key)}
-                            alt={bLoc.name}
-                            className={`w-16 h-16 pixelated object-contain ${
-                              slain ? '' : 'opacity-45 grayscale'
-                            }`}
-                          />
-                        </div>
-                        <div
-                          className="font-pixel-display text-[10px]"
-                          style={{ color: slain ? boss.accent : '#94a3b8' }}
-                        >
-                          {bLoc.name}
-                        </div>
-                        <div className="text-[11px] text-[#94a3b8]">{bLoc.biomeLine}</div>
-                        <div className="text-[11px] text-[#cbd5e1] leading-snug">{bLoc.reward}</div>
-                        <div
-                          className={`text-[10px] font-pixel-display mt-auto pt-1 ${
-                            slain ? 'text-[#4ade80]' : 'text-[#64748b]'
-                          }`}
-                        >
-                          {slain ? t('modal.chronicle.defeated') : t('modal.chronicle.undiscovered')}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
+            <CodexModal meta={meta} lang={lang} onClose={onClose} />
           )}
 
           {activeModal === 'crypt_gate' && (

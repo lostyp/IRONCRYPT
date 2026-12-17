@@ -1,16 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { CodexModal } from './components/CodexModal';
 import { GameHud } from './components/GameHud';
 import { HubModals } from './components/HubModals';
 import { FloorMapModal, PauseModal, RunSummaryModal } from './components/Overlays';
+import { StoryOverlay } from './components/StoryOverlay';
 import { TitleScreen } from './components/TitleScreen';
 import { audio } from './game/audio';
 import { loadMetaProgress, saveMetaProgress } from './game/data';
 import { GameEngine } from './game/engine';
-import { subscribeLanguage } from './game/i18n';
+import { gameBus } from './game/events/gameBus';
+import { subscribeLanguage, useI18n } from './game/i18n';
+import { StoryManager, type StoryRuntimeState } from './game/story/storyManager';
 import { onAssetsLoaded, preloadGameAssets } from './game/sprites';
 import { GameScreen, HeroId, HubModalType, HudSnapshot, MetaProgress, RunSummary } from './game/types';
 
 export default function App() {
+  const { lang } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<GameEngine | null>(null);
 
@@ -23,6 +28,17 @@ export default function App() {
   const [sfxMuted, setSfxMuted] = useState<boolean>(() => audio.isSfxMuted());
   const [musicMuted, setMusicMuted] = useState<boolean>(() => audio.isMusicMuted());
   const [, setAssetsVersion] = useState<number>(0);
+  const [storyState, setStoryState] = useState<StoryRuntimeState>(() => ({
+    activeScript: null,
+    lineIndex: 0,
+    phase: 'idle',
+    history: [],
+    selectedChoice: 0,
+  }));
+
+  const metaRef = useRef<MetaProgress>(meta);
+  metaRef.current = meta;
+  const storyManagerRef = useRef<StoryManager | null>(null);
 
   const screenRef = useRef<GameScreen>(screen);
   screenRef.current = screen;
@@ -36,6 +52,7 @@ export default function App() {
   const lastActiveScreenRef = useRef<'HUB' | 'PLAYING'>('PLAYING');
 
   const handleMetaUpdate = useCallback((next: MetaProgress) => {
+    metaRef.current = next; // sync BEFORE React re-renders (StoryManager reads it)
     setMeta(next);
     saveMetaProgress(next);
     engineRef.current?.updateMeta(next);
@@ -45,6 +62,7 @@ export default function App() {
     (heroId: HeroId) => {
       setMeta((prev) => {
         const next: MetaProgress = { ...prev, selectedHero: heroId };
+        metaRef.current = next;
         saveMetaProgress(next);
         engineRef.current?.updateMeta(next);
         return next;
@@ -78,7 +96,7 @@ export default function App() {
       onOpenModal: (modal) => {
         setMapOpen(false);
         setHubModal(modal);
-        engine.setPaused(true);
+        engine.pushPause('modal');
       },
       onRunEnd: (summary) => {
         setMapOpen(false);
@@ -90,44 +108,74 @@ export default function App() {
         if (screenRef.current !== 'PLAYING' || hubModalRef.current) return;
         const nextOpen = !mapOpenRef.current;
         setMapOpen(nextOpen);
-        engine.setPaused(nextOpen);
+        if (nextOpen) engine.pushPause('map');
+        else engine.popPause('map');
         audio.uiClick();
       },
       onTogglePause: () => {
         if (mapOpenRef.current) {
           setMapOpen(false);
-          engine.setPaused(false);
+          engine.popPause('map');
           return;
         }
         if (hubModalRef.current) {
           setHubModal(null);
-          engine.setPaused(false);
+          engine.popPause('modal');
           return;
         }
         const cur = screenRef.current;
         if (cur === 'PLAYING' || cur === 'HUB') {
           lastActiveScreenRef.current = cur;
-          engine.setPaused(true);
+          engine.pushPause('pause');
           setScreen('PAUSED');
         } else if (cur === 'PAUSED') {
-          engine.setPaused(false);
+          engine.popPause('pause');
           setScreen(lastActiveScreenRef.current);
         }
       },
       onMetaUpdate: (nextMeta) => {
+        metaRef.current = nextMeta;
         setMeta(nextMeta);
         saveMetaProgress(nextMeta);
       },
     });
 
     engineRef.current = engine;
+
+    // Story runtime (M1): subscribes to gameBus, drives StoryOverlay.
+    const storyManager = new StoryManager({
+      getMeta: () => metaRef.current,
+      commitMeta: (next) => {
+        // StoryManager works on a structural subset; getMeta() always returns
+        // the full MetaProgress, so this cast is sound.
+        const full = next as MetaProgress;
+        metaRef.current = full; // sync BEFORE React re-renders — finish() reads it right after choose()
+        setMeta(full);
+        saveMetaProgress(full);
+        engineRef.current?.updateMeta(full);
+      },
+      requirePause: (pause) => {
+        if (pause) engineRef.current?.pushPause('story');
+        else engineRef.current?.popPause('story');
+      },
+      lang: 'zh',
+    });
+    storyManager.bindBus(gameBus, { requirePause: (p) => p ? engineRef.current?.pushPause('story') : engineRef.current?.popPause('story') });
+    const unsubStory = storyManager.subscribe(setStoryState);
+    storyManagerRef.current = storyManager;
+
     return () => {
+      unsubStory();
+      gameBus.clear();
       engine.destroy();
       engineRef.current = null;
     };
   }, []);
 
   const handleStartRun = useCallback((startFloorIndex: number = 0, startingCoins: number = 0) => {
+    // Prologue fires first; the act-1 intro arrives via floor:entered during
+    // startNewRun and is queued by StoryManager until the prologue finishes.
+    storyManagerRef.current?.maybeTrigger('prologue');
     setHubModal(null);
     setMapOpen(false);
     setRunSummary(null);
@@ -139,7 +187,7 @@ export default function App() {
   const handleHubEnterCrypt = useCallback(() => {
     if (meta.unlockedBiomes.length > 1) {
       setHubModal('crypt_gate');
-      engineRef.current?.setPaused(true);
+      engineRef.current?.pushPause('modal');
     } else {
       handleStartRun(0, 0);
     }
@@ -166,13 +214,13 @@ export default function App() {
     if (screen === 'PLAYING' || screen === 'HUB') {
       setMapOpen(false);
       lastActiveScreenRef.current = screen;
-      engineRef.current?.setPaused(true);
+      engineRef.current?.pushPause('pause');
       setScreen('PAUSED');
     }
   }, [screen]);
 
   const handleResume = useCallback(() => {
-    engineRef.current?.setPaused(false);
+    engineRef.current?.popPause('pause');
     setScreen(lastActiveScreenRef.current);
   }, []);
 
@@ -180,12 +228,12 @@ export default function App() {
     audio.uiClick();
     setMapOpen(false);
     setHubModal(modal);
-    engineRef.current?.setPaused(true);
+    engineRef.current?.pushPause('modal');
   }, []);
 
   const handleCloseHubModal = useCallback(() => {
     setHubModal(null);
-    engineRef.current?.setPaused(false);
+    engineRef.current?.popPause('modal');
   }, []);
 
   const handleToggleMap = useCallback(() => {
@@ -193,7 +241,8 @@ export default function App() {
     audio.uiClick();
     setMapOpen((prev) => {
       const next = !prev;
-      engineRef.current?.setPaused(next);
+      if (next) engineRef.current?.pushPause('map');
+      else engineRef.current?.popPause('map');
       return next;
     });
   }, [screen]);
@@ -210,7 +259,7 @@ export default function App() {
     engineRef.current?.toggleAutoAim();
   }, []);
 
-  const hideCursor = (screen === 'PLAYING' || screen === 'HUB') && !hubModal && !mapOpen;
+  const hideCursor = (screen === 'PLAYING' || screen === 'HUB') && !hubModal && !mapOpen && !storyState.activeScript;
 
   return (
     <main className="relative w-screen h-screen overflow-hidden bg-[#0f1015] select-none">
@@ -273,6 +322,7 @@ export default function App() {
           onToggleMusic={handleToggleMusic}
           onToggleSfx={handleToggleSfx}
           onResume={handleResume}
+          onOpenCodex={() => setHubModal('chronicle')}
           onRestart={() => handleStartRun(0, 0)}
           onReturnHub={handleEnterHub}
           onReturnTitle={handleReturnTitle}
@@ -285,6 +335,19 @@ export default function App() {
           summary={runSummary}
           onPlayAgain={() => handleStartRun(0, 0)}
           onReturnHub={handleEnterHub}
+        />
+      )}
+
+      {/* Story cutscene overlay (M1) — topmost layer */}
+      {storyState.activeScript && (
+        <StoryOverlay
+          state={storyState}
+          lang={lang}
+          heroId={meta.selectedHero}
+          onAdvance={() => storyManagerRef.current?.advance()}
+          onSkip={() => storyManagerRef.current?.skip()}
+          onChoose={(c) => storyManagerRef.current?.choose(c)}
+          onMoveChoice={(d) => storyManagerRef.current?.moveChoice(d)}
         />
       )}
     </main>

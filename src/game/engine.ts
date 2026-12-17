@@ -46,6 +46,7 @@ import {
   WeaponDef,
   WorldProp,
 } from './types';
+import { gameBus } from './events/gameBus';
 
 export interface EngineCallbacks {
   onHudUpdate: (snapshot: HudSnapshot) => void;
@@ -133,7 +134,7 @@ export class GameEngine {
   private rafId: number = 0;
   private lastTime: number = 0;
   private hudTimer: number = 0;
-  private paused: boolean = false;
+  /* legacy single-flag replaced by pauseReasons stack (see isPaused) */
   private mode: 'TITLE_MENU' | 'HUB' | 'PLAYING' = 'TITLE_MENU';
 
   private floor!: GeneratedFloor;
@@ -335,13 +336,47 @@ export class GameEngine {
     this.emitHud();
   }
 
-  public setPaused(p: boolean) {
-    this.paused = p;
-    audio.setPaused(p);
-    if (p) {
+  /** Named pause stack (M1): 'story' | 'modal' | 'map' | 'pause' … — prevents
+   *  StoryOverlay / FloorMap / HubModal / PauseModal from clobbering each other. */
+  private pauseReasons = new Set<string>();
+
+  public get isPaused(): boolean {
+    return this.pauseReasons.size > 0;
+  }
+
+  private applyPauseState(): void {
+    const paused = this.pauseReasons.size > 0;
+    audio.setPaused(paused);
+    if (paused) {
       this.heldKeys.clear();
       this.mouseDown = false;
     }
+  }
+
+  /** Suspend simulation for a named reason (idempotent per reason). */
+  public pushPause(reason: string): void {
+    this.pauseReasons.add(reason);
+    this.applyPauseState();
+  }
+
+  /** Resume simulation once the named reason is gone. */
+  public popPause(reason: string): void {
+    this.pauseReasons.delete(reason);
+    this.applyPauseState();
+  }
+
+  /** Clear transient pauses but keep 'story' (run restart / hub transitions). */
+  private clearTransientPauses(): void {
+    for (const r of this.pauseReasons) {
+      if (r !== 'story') this.pauseReasons.delete(r);
+    }
+    this.applyPauseState();
+  }
+
+  /** Back-compat boolean API (pause modal). Reason: 'modal'. */
+  public setPaused(p: boolean) {
+    if (p) this.pushPause('modal');
+    else this.popPause('modal');
   }
 
   public toggleAutoAim() {
@@ -363,24 +398,23 @@ export class GameEngine {
   }
 
   public enterTitleMenu() {
-    this.paused = false;
-    audio.setPaused(false);
+    this.pauseReasons.clear();
+    this.applyPauseState();
     audio.setMusicTrack('sanctuary');
     this.loadHub('TITLE_MENU');
   }
 
   public enterHub() {
     audio.unlock();
-    this.paused = false;
-    audio.setPaused(false);
+    this.clearTransientPauses();
     audio.setMusicTrack('sanctuary');
+    gameBus.emit('hub:entered', null);
     this.loadHub('HUB');
   }
 
   public startNewRun(startFloorIndex: number = 0, startingCoins: number = 0) {
     audio.unlock();
-    this.paused = false;
-    audio.setPaused(false);
+    this.clearTransientPauses();
     this.mode = 'PLAYING';
     this.floorIndex = startFloorIndex;
     this.runCoins = startingCoins;
@@ -449,12 +483,12 @@ export class GameEngine {
   }
 
   public triggerInteract() {
-    if (this.paused || this.mode === 'TITLE_MENU') return;
+    if (this.isPaused || this.mode === 'TITLE_MENU') return;
     this.handleInteract();
   }
 
   public triggerSkill() {
-    if (this.paused || this.mode === 'TITLE_MENU') return;
+    if (this.isPaused || this.mode === 'TITLE_MENU') return;
     this.tryDash();
   }
 
@@ -523,6 +557,11 @@ export class GameEngine {
     this.bossIntro = null;
     this.bossIntroTimer = 0;
     audio.setMusicTrack('dungeon');
+
+    gameBus.emit('floor:entered', {
+      floorId: this.floorIdOf(index),
+      act: Math.floor(index / 3) + 1,
+    });
 
     this.player.x = this.floor.spawnX;
     this.player.y = this.floor.spawnY;
@@ -628,13 +667,13 @@ export class GameEngine {
       return;
     }
 
-    if (code === 'KeyM' && this.mode === 'PLAYING') {
+    if (code === 'KeyM' && this.mode === 'PLAYING' && !this.isPaused) {
       e.preventDefault();
       this.callbacks.onToggleMap();
       return;
     }
 
-    if (this.paused || this.mode === 'TITLE_MENU') return;
+    if (this.isPaused || this.mode === 'TITLE_MENU') return;
 
     if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
       e.preventDefault();
@@ -670,7 +709,7 @@ export class GameEngine {
 
   private handleMouseDown(e: MouseEvent) {
     audio.unlock();
-    if (e.button === 0 && !this.paused && this.mode !== 'TITLE_MENU') {
+    if (e.button === 0 && !this.isPaused && this.mode !== 'TITLE_MENU') {
       this.mouseDown = true;
     }
   }
@@ -682,7 +721,7 @@ export class GameEngine {
   }
 
   private handleWheel() {
-    if (!this.paused && this.mode !== 'TITLE_MENU') {
+    if (!this.isPaused && this.mode !== 'TITLE_MENU') {
       this.swapWeapon();
     }
   }
@@ -1093,7 +1132,7 @@ export class GameEngine {
     this.lastTime = now;
     const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
 
-    if (!this.paused) {
+    if (!this.isPaused) {
       this.update(dt);
     }
     this.render();
@@ -1784,6 +1823,11 @@ export class GameEngine {
     if (!currentRoom.visited) {
       currentRoom.visited = true;
       currentRoom.discovered = true;
+      gameBus.emit('room:entered', {
+        roomId: currentRoom.id,
+        type: currentRoom.type,
+        floorId: this.floorIdOf(this.floorIndex),
+      });
       for (const cid of currentRoom.connections) {
         const adj = this.floor.rooms.find((r) => r.id === cid);
         if (adj) adj.discovered = true;
@@ -1805,6 +1849,7 @@ export class GameEngine {
           audio.bossIntro();
           audio.setMusicTrack('boss');
           const bType = this.floor.bossType || 'boss_warden';
+          gameBus.emit('boss:intro', { bossKey: bType, floorId: this.floorIdOf(this.floorIndex) });
           const bLoc = tBoss(bType);
           this.bossIntro = {
             bossType: bType,
@@ -2904,6 +2949,7 @@ export class GameEngine {
 
       const bossesSet = new Set(this.meta.bossesDefeated);
       bossesSet.add(e.name);
+      gameBus.emit('boss:defeated', { bossKey: e.type });
       const weaponSet = new Set(this.meta.unlockedWeapons);
       const biomeSet = new Set<BiomeId>(this.meta.unlockedBiomes);
 
@@ -2986,9 +3032,19 @@ export class GameEngine {
     }
   }
 
+  /** Floor id in 'act-level' form (docs §2.2): index 0 → '1-1', 8 → '3-3'. */
+  private floorIdOf(index: number): string {
+    return `${Math.floor(index / 3) + 1}-${(index % 3) + 1}`;
+  }
+
   private finishRun(victory: boolean) {
-    this.paused = true;
+    this.pushPause('run-ended');
     audio.setMusicTrack('sanctuary');
+    gameBus.emit('run:ended', {
+      victory,
+      floorId: this.floorIdOf(this.floorIndex),
+      durationSeconds: Math.round(this.runTime),
+    });
     const bonusGems = victory ? 120 : 15 + this.floorIndex * 12 + this.runBossesSlain * 25;
     const totalAddedGems = this.runGems + bonusGems;
 
@@ -2996,6 +3052,7 @@ export class GameEngine {
       ...this.meta,
       soulGems: this.meta.soulGems + totalAddedGems,
       totalKills: this.meta.totalKills + this.runKills,
+      totalPlaySeconds: (this.meta.totalPlaySeconds || 0) + Math.round(this.runTime),
     };
     this.meta = updatedMeta;
     this.callbacks.onMetaUpdate(updatedMeta);
@@ -3356,7 +3413,7 @@ export class GameEngine {
     // 4. Subtle Cinematic Vignette & Crosshair
     this.renderVignette(ctx, cw, ch);
 
-    if (this.mode !== 'TITLE_MENU' && !this.paused) {
+    if (this.mode !== 'TITLE_MENU' && !this.isPaused) {
       this.renderCrosshair(ctx);
     }
   }

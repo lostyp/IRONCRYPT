@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { audio } from '../game/audio';
-import { getHeroDef, HEROES } from '../game/data';
+import { getHeroDef, HEROES, WEAPONS } from '../game/data';
 import { LANGUAGES, useI18n } from '../game/i18n';
 import { getHeroPortraitDataUrl } from '../game/sprites';
 import { HeroId, MetaProgress } from '../game/types';
@@ -59,7 +59,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           <span aria-hidden="true" className="text-[#64748b]">·</span>
           <span>{tf('title.heroesCount', { count: HEROES.length, total: HEROES.length })}</span>
           <span aria-hidden="true" className="text-[#64748b]">·</span>
-          <span>{tf('title.weaponsCount', { count: meta.unlockedWeapons.length, total: 10 })}</span>
+          <span>{tf('title.weaponsCount', { count: meta.unlockedWeapons.length, total: WEAPONS.length })}</span>
         </div>
 
         <div className="flex items-center gap-1" role="group" aria-label={t('pause.language')}>
