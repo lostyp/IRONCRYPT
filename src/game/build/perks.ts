@@ -1,0 +1,326 @@
+/**
+ * IRONCRYPT — 30 floor-clear perks, 3-choose-1 on room/floor transitions (M2).
+ * Data from docs/M2_RELICS_AND_PERKS.md v1.1 §3 (jackey; v1.1 swapped in the
+ * four mechanics-rewrite perks and nerfed field_repair to 1 stack).
+ */
+
+import type { PerkDef } from './types';
+
+export const PERKS: PerkDef[] = [
+  /* --------------------------- Attack / crit (10) ------------------------- */
+  {
+    id: 'perk_keen_sight',
+    name: { zh: '锐利目光', en: 'Keen Sight' },
+    desc: { zh: '暴击率 +8%。', en: '+8% crit chance.' },
+    tags: ['crit'],
+    maxStacks: 3,
+    modifiers: [{ stat: 'critChance', op: 'add', value: 8 }],
+    iconKey: 'perk_keen_sight',
+  },
+  {
+    id: 'perk_heavy_rounds',
+    name: { zh: '重击弹药', en: 'Heavy Rounds' },
+    desc: { zh: '武器伤害 +15%。', en: '+15% weapon damage.' },
+    tags: ['crit'],
+    maxStacks: 3,
+    modifiers: [{ stat: 'damage', op: 'mul', value: 0.15 }],
+    iconKey: 'perk_heavy_rounds',
+  },
+  {
+    id: 'perk_rapid_fire',
+    name: { zh: '高速击发', en: 'Rapid Fire' },
+    desc: { zh: '射速 +12%。', en: '+12% fire rate.' },
+    tags: ['crit'],
+    maxStacks: 3,
+    modifiers: [{ stat: 'fireRate', op: 'mul', value: 0.12 }],
+    iconKey: 'perk_rapid_fire',
+  },
+  {
+    id: 'perk_piercing_round',
+    name: { zh: '穿甲弹头', en: 'Piercing Round' },
+    desc: { zh: '子弹穿透 +1。', en: '+1 pierce.' },
+    tags: ['crit'],
+    maxStacks: 2,
+    modifiers: [{ stat: 'pierce', op: 'add', value: 1 }],
+    iconKey: 'perk_piercing_round',
+  },
+  {
+    id: 'perk_bullet_bounce',
+    name: { zh: '墙体弹射', en: 'Ricochet Walls' },
+    desc: {
+      zh: '子弹撞墙反弹 1 次（反弹后伤害 -30%）。彻底改变窄廊与散弹打法。',
+      en: 'Projectiles bounce off walls once (bounced shots deal -30% damage). Reworks corridors & scatter play.',
+    },
+    tags: ['crit'],
+    maxStacks: 1,
+    triggers: [{ hook: 'on_hit', effect: 'bullet_bounce', params: { bounces: 1, dmgMul: 0.7 } }],
+    iconKey: 'perk_bullet_bounce',
+  },
+  {
+    id: 'perk_killing_rhythm',
+    name: { zh: '致命节奏', en: 'Killing Rhythm' },
+    desc: { zh: '暴击后 3 秒内射速 +15%。', en: '+15% fire rate for 3s after a crit.' },
+    tags: ['crit'],
+    maxStacks: 2,
+    triggers: [{ hook: 'on_crit', effect: 'crit_frenzy', params: { duration: 3, fireRate: 0.15 } }],
+    iconKey: 'perk_killing_rhythm',
+  },
+  {
+    id: 'perk_critical_surge',
+    name: { zh: '暴击回能', en: 'Critical Surge' },
+    desc: { zh: '暴击回复 2 点能量（0.3 秒内置冷却）。', en: 'Crits restore 2 energy (0.3s internal cooldown).' },
+    tags: ['crit'],
+    maxStacks: 2,
+    triggers: [{ hook: 'on_crit', effect: 'crit_energy', params: { energy: 2, icd: 0.3 } }],
+    iconKey: 'perk_critical_surge',
+  },
+  {
+    id: 'perk_barrage_expansion',
+    name: { zh: '弹幕扩容', en: 'Barrage Expansion' },
+    desc: { zh: 'bullet/spread 武器弹丸数 +1，散布 +10%。', en: '+1 projectile for bullet/spread (spread +10%).' },
+    tags: ['crit'],
+    maxStacks: 1,
+    modifiers: [{ stat: 'projectiles', op: 'add', value: 1 }],
+    iconKey: 'perk_barrage_expansion',
+  },
+  {
+    id: 'perk_explosive_tips',
+    name: { zh: '爆裂弹头', en: 'Explosive Tips' },
+    desc: { zh: '子弹命中时 15% 概率产生 32px 小爆炸（40% 伤害）。', en: '15% chance on hit: 32px blast (40% damage).' },
+    tags: ['crit'],
+    maxStacks: 2,
+    triggers: [{ hook: 'on_hit', effect: 'explosive_tips', params: { chance: 0.15, radius: 32, dmgPct: 0.4 } }],
+    iconKey: 'perk_explosive_tips',
+  },
+  {
+    id: 'perk_melee_deflect',
+    name: { zh: '近战弹反', en: 'Blade Deflect' },
+    desc: {
+      zh: '近战挥砍可反弹/斩碎敌方弹幕。与刀系武器瞬间产生质变。',
+      en: 'Melee swings deflect/shatter enemy projectiles. Transforms blade weapons.',
+    },
+    tags: ['crit'],
+    maxStacks: 1,
+    triggers: [{ hook: 'on_hit', effect: 'melee_deflect', params: {} }],
+    iconKey: 'perk_melee_deflect',
+  },
+
+  /* -------------------------- Status / resist (7) ------------------------- */
+  {
+    id: 'perk_frost_coating',
+    name: { zh: '寒霜涂层', en: 'Frost Coating' },
+    desc: { zh: '所有攻击施加 1 秒 12% 减速（冰冷）；冰系武器效果 +15%。', en: 'All attacks apply 1s of 12% chill; cryo weapons +15%.' },
+    tags: ['status'],
+    maxStacks: 2,
+    triggers: [{ hook: 'on_hit', effect: 'apply_chill', params: { duration: 1, slow: 0.12 } }],
+    iconKey: 'perk_frost_coating',
+  },
+  {
+    id: 'perk_venom_coating',
+    name: { zh: '剧毒涂层', en: 'Venom Coating' },
+    desc: { zh: '所有攻击施加 3 秒中毒（2 点/秒）；毒系武器效果 +15%。', en: 'All attacks apply 3s poison (2/s); poison weapons +15%.' },
+    tags: ['status'],
+    maxStacks: 2,
+    triggers: [{ hook: 'on_hit', effect: 'apply_poison', params: { duration: 3, dps: 2 } }],
+    iconKey: 'perk_venom_coating',
+  },
+  {
+    id: 'perk_deep_chill',
+    name: { zh: '深寒', en: 'Deep Chill' },
+    desc: { zh: '冰冷/减速强度 +8%，异常状态持续时间 +25%。', en: 'Chill strength +8%, status duration +25%.' },
+    tags: ['status'],
+    maxStacks: 2,
+    modifiers: [
+      { stat: 'statusDuration', op: 'mul', value: 0.25 },
+    ],
+    triggers: [{ hook: 'on_hit', effect: 'chill_strength', params: { add: 0.08 } }],
+    iconKey: 'perk_deep_chill',
+  },
+  {
+    id: 'perk_corrosive_spread',
+    name: { zh: '腐蚀扩散', en: 'Corrosive Spread' },
+    desc: { zh: '中毒敌人死亡时向 40px 内敌人扩散中毒。', en: 'Poisoned enemies spread poison within 40px on death.' },
+    tags: ['status'],
+    maxStacks: 1,
+    triggers: [{ hook: 'on_kill', effect: 'poison_spread', params: { radius: 40, pct: 1 } }],
+    iconKey: 'perk_corrosive_spread',
+  },
+  {
+    id: 'perk_shatter_shards',
+    name: { zh: '冰晶爆裂', en: 'Shatter Shards' },
+    desc: { zh: '击杀冰冷/冻结敌人时产生 70px 冰爆（30% 伤害）。', en: 'Killing chilled/frozen enemies: 70px ice burst (30% damage).' },
+    tags: ['status'],
+    maxStacks: 2,
+    triggers: [{ hook: 'on_kill', effect: 'ice_shatter', params: { radius: 70, dmgPct: 0.3 } }],
+    iconKey: 'perk_shatter_shards',
+  },
+  {
+    id: 'perk_venom_harvest',
+    name: { zh: '蚀毒收割', en: 'Venom Harvest' },
+    desc: { zh: '对中毒目标伤害 +12%；击杀中毒敌人回复 1 点能量。', en: '+12% damage to poisoned targets; killing them restores 1 energy.' },
+    tags: ['status'],
+    maxStacks: 2,
+    triggers: [{ hook: 'on_kill', effect: 'kill_energy', params: { energy: 1, requirePoisoned: 1 } }],
+    iconKey: 'perk_venom_harvest',
+  },
+  {
+    id: 'perk_hazard_ward',
+    name: { zh: '深渊抗性', en: 'Abyssal Ward' },
+    desc: {
+      zh: '免疫地面毒雾与冰冻/减速；对中毒或冰冷状态的敌人伤害 +15%。',
+      en: 'Immune to ground poison clouds and chill/slow; +15% damage to chilled or poisoned enemies.',
+    },
+    tags: ['status'],
+    maxStacks: 1,
+    triggers: [
+      { hook: 'on_hit', effect: 'hazard_ward', params: { dmgPct: 0.15 } },
+    ],
+    iconKey: 'perk_hazard_ward',
+  },
+
+  /* --------------------------- Shield / survival (8) ---------------------- */
+  {
+    id: 'perk_reinforced_aegis',
+    name: { zh: '加固护盾', en: 'Reinforced Aegis' },
+    desc: { zh: '最大护盾 +1，护盾回复 +12%。', en: '+1 max shield, +12% shield regen.' },
+    tags: ['shield'],
+    maxStacks: 3,
+    modifiers: [
+      { stat: 'maxShield', op: 'add', value: 1 },
+      { stat: 'shieldRegen', op: 'mul', value: 0.12 },
+    ],
+    iconKey: 'perk_reinforced_aegis',
+  },
+  {
+    id: 'perk_quick_recharge',
+    name: { zh: '快速充能', en: 'Quick Recharge' },
+    desc: { zh: '护盾开始回复的延迟 -20%。', en: 'Shield regen delay -20%.' },
+    tags: ['shield'],
+    maxStacks: 2,
+    modifiers: [{ stat: 'shieldDelay', op: 'mul', value: -0.2 }],
+    iconKey: 'perk_quick_recharge',
+  },
+  {
+    id: 'perk_thorned_plate',
+    name: { zh: '荆棘护甲', en: 'Thorned Plate' },
+    desc: {
+      zh: '反弹 15% 所受弹幕/近战伤害（单次 ≤ maxShield×30）；接触反伤 = 武器基础伤害 ×30%/秒。',
+      en: 'Reflect 15% of projectile/melee damage taken (≤ maxShield×30); contact reflect = 30% of weapon base dmg / sec.',
+    },
+    tags: ['shield'],
+    maxStacks: 2,
+    triggers: [{ hook: 'on_player_damaged', effect: 'thorns', params: { pct: 0.15, contactDpsPct: 0.3 } }],
+    iconKey: 'perk_thorned_plate',
+  },
+  {
+    id: 'perk_shield_burst',
+    name: { zh: '护盾冲击', en: 'Shield Burst' },
+    desc: { zh: '护盾破裂时释放 120px 冲击波（120% 武器伤害），冷却 8 秒。', en: 'On shield break: 120px shockwave (120% weapon damage), 8s cooldown.' },
+    tags: ['shield'],
+    maxStacks: 1,
+    triggers: [{ hook: 'on_shield_break', effect: 'shockwave', params: { radius: 120, dmgPct: 1.2, cd: 8 } }],
+    iconKey: 'perk_shield_burst',
+  },
+  {
+    id: 'perk_shield_gate',
+    name: { zh: '铁壁蓝盾', en: 'Aegis Gate' },
+    desc: {
+      zh: '护盾破裂时溢出伤害不再穿透到生命值，并给予 0.6 秒无敌。',
+      en: 'On shield break, overflow damage no longer pierces into HP and you gain 0.6s invulnerability.',
+    },
+    tags: ['shield'],
+    maxStacks: 1,
+    triggers: [{ hook: 'on_shield_break', effect: 'aegis_gate', params: { invuln: 0.6 } }],
+    iconKey: 'perk_shield_gate',
+  },
+  {
+    id: 'perk_emergency_barrier',
+    name: { zh: '应急护盾', en: 'Emergency Barrier' },
+    desc: {
+      zh: '每局一次：致命伤害时保留 1 点生命 + 1.5 秒无敌（优先于不死鸟余烬触发）。',
+      en: 'Once per run: survive fatal damage with 1 HP + 1.5s invulnerability (triggers before Phoenix Ember).',
+    },
+    tags: ['util'],
+    maxStacks: 1,
+    triggers: [{ hook: 'on_fatal', effect: 'revive', params: { healTo: 1, invuln: 1.5, priority: 1 } }],
+    iconKey: 'perk_emergency_barrier',
+  },
+  {
+    id: 'perk_vital_plating',
+    name: { zh: '生命加固', en: 'Vital Plating' },
+    desc: { zh: '最大生命 +1。', en: '+1 max HP.' },
+    tags: ['util'],
+    maxStacks: 3,
+    modifiers: [{ stat: 'maxHp', op: 'add', value: 1 }],
+    iconKey: 'perk_vital_plating',
+  },
+  {
+    id: 'perk_field_repair',
+    name: { zh: '战地修整', en: 'Field Repair' },
+    desc: {
+      zh: '最多 1 层：每清理 2 个战斗房回复 1 点生命（空房/事件房不计）。',
+      en: '1 stack: every 2 combat rooms cleared restores 1 HP (empty/event rooms excluded).',
+    },
+    tags: ['util'],
+    maxStacks: 1,
+    triggers: [{ hook: 'on_room_clear', effect: 'field_repair', params: { roomsPerHeal: 2, heal: 1 } }],
+    iconKey: 'perk_field_repair',
+  },
+
+  /* --------------------------- Skill / summon (5) ------------------------- */
+  {
+    id: 'perk_cold_focus',
+    name: { zh: '凝神专注', en: 'Cold Focus' },
+    desc: { zh: '主动技能冷却 -12%（受 ≤55% 缩减上限约束）。', en: '-12% skill cooldown (capped at 55% reduction).' },
+    tags: ['summon'],
+    maxStacks: 3,
+    modifiers: [{ stat: 'skillCooldown', op: 'add', value: -0.12 }],
+    iconKey: 'perk_cold_focus',
+  },
+  {
+    id: 'perk_skill_amp',
+    name: { zh: '技能增幅', en: 'Skill Amplifier' },
+    desc: { zh: '主动技能效果（伤害/持续）+20%。', en: '+20% skill power (damage/duration).' },
+    tags: ['summon'],
+    maxStacks: 2,
+    modifiers: [{ stat: 'skillPower', op: 'mul', value: 0.2 }],
+    iconKey: 'perk_skill_amp',
+  },
+  {
+    id: 'perk_soul_link',
+    name: { zh: '灵魂链接', en: 'Soul Link' },
+    desc: { zh: '煤球/召唤物伤害 +30%。', en: '+30% pet/summon damage.' },
+    tags: ['summon'],
+    maxStacks: 2,
+    modifiers: [{ stat: 'petDamage', op: 'mul', value: 0.3 }],
+    iconKey: 'perk_soul_link',
+  },
+  {
+    id: 'perk_energy_well',
+    name: { zh: '能量扩容', en: 'Energy Well' },
+    desc: { zh: '最大能量 +25；能量碎片回复 +20%。', en: '+25 max energy; energy pickup +20%.' },
+    tags: ['summon'],
+    maxStacks: 2,
+    modifiers: [{ stat: 'maxEnergy', op: 'add', value: 25 }],
+    iconKey: 'perk_energy_well',
+  },
+  {
+    id: 'perk_vital_siphon',
+    name: { zh: '生命汲取', en: 'Vital Siphon' },
+    desc: { zh: '暴击击杀回复 1 点生命（每房间最多 3 次）。', en: 'Crit kills restore 1 HP (max 3 per room).' },
+    tags: ['util'],
+    maxStacks: 2,
+    triggers: [
+      { hook: 'on_kill', effect: 'crit_kill_heal', params: { heal: 1, perRoom: 3 } },
+    ],
+    iconKey: 'perk_vital_siphon',
+  },
+];
+
+export const PERK_BY_ID: Record<string, PerkDef> = PERKS.reduce(
+  (acc, p) => {
+    acc[p.id] = p;
+    return acc;
+  },
+  {} as Record<string, PerkDef>,
+);
