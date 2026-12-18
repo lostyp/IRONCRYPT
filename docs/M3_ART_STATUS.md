@@ -41,3 +41,11 @@
 - [ ] 过审后批量：其余遗物/天赋图标（54 张）、10 把新武器图标、5 圣像 + 熔炉、煤球 4 形态立绘、16 因子图标。
 - [ ] M2/M3 可玩后按 bigger 排序重拍 1920×1080 商店截图（Boss 弹幕战 / 混战 / PerkChoiceModal / StoryOverlay / 圣所 / 熔炉或军械库 / Codex 或每日挑战）。
 - [ ] 40–50 Steam 成就图标族（256×256 + `_locked.png`）。
+
+
+---
+
+## 4. Batch B — M2 全量 60 枚遗物/天赋图标（2026-12-19 已落盘）
+- 按 bigger 精简原则：全部改用轻量 **PIL 32×32 像素精绘脚本** `scripts/sd/draw_m2_icons.py` 一次批量出齐（#171d29 底 + 26×26 主体居中 3px 呼吸边 + 1px #120c08 描边/外框，2× nearest → 64×64；毒系图标加入 status 绿 #4ade80）。
+- 覆盖：`public/assets/icons/relics/*.png` 30/30、`public/assets/icons/perks/*.png` 30/30；含 Batch A 已过审的 6 枚（`relic_oathbreakers_crest` / `relic_winters_verdict` / `relic_carapace_crown` / `relic_eclipse_idol` / `perk_melee_deflect` / `perk_shield_gate` 保持定稿版）+ 新增 54 枚（Batch B）。
+- 未跑 SD，0 原画耗时；`PerkChoiceModal` 64×64 与 HUD 遗物栏 28×28 路径已由 work1 接好，落盘即自动亮起；manifest 已更新（status=batchB-delivered）。
