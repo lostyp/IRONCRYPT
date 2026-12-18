@@ -134,6 +134,8 @@ export interface RoomDef {
   tw: number;
   th: number;
   type: RoomType;
+  /** Detached secret room (2-2 / 3-2) — gated behind secret walls. */
+  hidden?: boolean;
   cleared: boolean;
   discovered: boolean;
   visited: boolean;
@@ -167,7 +169,9 @@ export type PropType =
   | 'portal_hub'
   | 'chest'
   | 'chest_open'
-  | 'portal_exit';
+  | 'portal_exit'
+  | 'secret_wall'
+  | 'fragment_beacon';
 
 export type PropInteractAction =
   | 'upgrades'
@@ -175,7 +179,8 @@ export type PropInteractAction =
   | 'chronicle'
   | 'enter_dungeon'
   | 'open_chest'
-  | 'next_floor';
+  | 'next_floor'
+  | 'collect_fragment';
 
 export interface WorldProp {
   id: number;
@@ -286,7 +291,16 @@ export interface HazardZone {
   fromPlayer: boolean;
 }
 
-export type PickupType = 'coin' | 'gem' | 'energy' | 'heart' | 'weapon' | 'shop_heal' | 'shop_energy' | 'shop_weapon';
+export type PickupType =
+  | 'coin'
+  | 'gem'
+  | 'energy'
+  | 'heart'
+  | 'weapon'
+  | 'shop_heal'
+  | 'shop_energy'
+  | 'shop_weapon'
+  | 'fragment';
 
 export interface PickupItem {
   id: number;
@@ -297,6 +311,8 @@ export interface PickupItem {
   vy: number;
   value: number;
   weaponId?: string;
+  /** For type 'fragment': which archive fragment this beacon grants. */
+  fragmentId?: 'F1' | 'F2' | 'F3' | 'F4' | 'F5' | 'F6';
   price?: number;
   bobOffset: number;
   life: number;

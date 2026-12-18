@@ -1,5 +1,14 @@
+import type { FragmentId } from './story/fragments';
 import { BIOMES, STAGES, TILE_SIZE, WEAPONS } from './data';
 import { BiomePalette, PickupItem, RoomDef, RoomType, TileType, WorldProp } from './types';
+
+export interface FragmentPoint {
+  id: 'F1' | 'F2' | 'F3' | 'F4' | 'F5' | 'F6';
+  x: number;
+  y: number;
+  roomId: number;
+  collected?: boolean;
+}
 
 export interface GeneratedFloor {
   width: number;
@@ -8,6 +17,8 @@ export interface GeneratedFloor {
   rooms: RoomDef[];
   props: WorldProp[];
   pickups: PickupItem[];
+  /** Story archive fragment interact points on this floor. */
+  fragmentPoints: FragmentPoint[];
   spawnX: number;
   spawnY: number;
   biome: BiomePalette;
@@ -289,6 +300,7 @@ export function buildHubWorld(): GeneratedFloor {
     height,
     tiles,
     rooms: [hubRoom],
+    fragmentPoints: [],
     props,
     pickups: [],
     spawnX: 9.05 * TILE_SIZE,
@@ -358,7 +370,10 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
   const rooms: RoomDef[] = [];
   const props: WorldProp[] = [];
   const pickups: PickupItem[] = [];
+  const fragmentPoints: FragmentPoint[] = [];
+  let hiddenRoom: RoomDef | null = null;
 
+  const eventCandidates: number[] = [];
   for (const cell of cellList) {
     let type: RoomType = 'combat';
     if (cell.id === 0) type = 'start';
@@ -388,6 +403,10 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
     carveRect(tiles, tx, ty, tw, th, 1);
 
     const torches: Array<{ x: number; y: number }> = [];
+
+    // M2: one event room per floor — a mid-list combat room converted to a
+    // safe story encounter (no waves). F3 fragment lives in the 2-1 event room.
+    if (type === 'combat') eventCandidates.push(cell.id);
 
     const cleared = type === 'start' || type === 'treasure' || type === 'merchant';
     const maxWaves =
@@ -421,6 +440,99 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
   }
 
   const carvedPairs = new Set<string>();
+  /* ---- M2: event room conversion (1 per floor) ---- */
+  if (eventCandidates.length > 0) {
+    const chosen = eventCandidates[Math.floor(eventCandidates.length / 2)];
+    const evRoom = rooms.find((r) => r.id === chosen);
+    if (evRoom) {
+      evRoom.type = 'event';
+      evRoom.cleared = true;
+      evRoom.maxWaves = 0;
+    }
+  }
+
+  /* ---- M2: hidden rooms + secret walls (2-2 = floorIndex 4, 3-2 = 7) ---- */
+  const HIDDEN_FLOORS: Record<number, true> = { 4: true, 7: true };
+  if (HIDDEN_FLOORS[floorIndex]) {
+    const anchor = rooms.reduce((a, b) => (b.tx < a.tx ? b : a), rooms[0]);
+    const hw = 11;
+    const hh = 9;
+    const htx = anchor.tx - hw - 8;
+    const hty = anchor.ty;
+    carveRect(tiles, htx, hty, hw, hh, 1);
+    const corridorY = anchor.ty + Math.floor(anchor.th / 2) - 1;
+    const corridorStartX = htx + hw;
+    const corridorW = anchor.tx - corridorStartX;
+    if (corridorW > 0) carveRect(tiles, corridorStartX, corridorY, corridorW, 3, 1);
+    hiddenRoom = {
+      id: 9000 + floorIndex,
+      gx: 0,
+      gy: 0,
+      tx: htx,
+      ty: hty,
+      tw: hw,
+      th: hh,
+      type: 'treasure',
+      hidden: true,
+      cleared: true,
+      discovered: false,
+      visited: false,
+      active: false,
+      wave: 0,
+      maxWaves: 0,
+      doors: [],
+      torches: [],
+      connections: [anchor.id],
+    };
+    rooms.push(hiddenRoom);
+    // secret walls sealing the corridor mouth (removed when unlock condition met)
+    for (let i = 0; i < 3; i++) {
+      props.push({
+        id: nextPropId++,
+        type: 'secret_wall',
+        x: (anchor.tx - 1) * TILE_SIZE,
+        y: (corridorY + i) * TILE_SIZE,
+        w: 32,
+        h: 32,
+        hp: 9999,
+        maxHp: 9999,
+        solid: true,
+        destructible: false,
+        hitFlash: 0,
+        roomId: anchor.id,
+      });
+    }
+  }
+
+  /* ---- M2: archive fragment points (docs §4) ---- */
+  const FRAG_BY_FLOOR: Record<number, FragmentId> = { 0: 'F1', 2: 'F2', 3: 'F3', 4: 'F4', 6: 'F5', 7: 'F6' };
+  const fragId = FRAG_BY_FLOOR[floorIndex];
+  if (fragId) {
+    const centerOf = (r: RoomDef) => ({
+      x: (r.tx + r.tw / 2) * TILE_SIZE,
+      y: (r.ty + r.th / 2) * TILE_SIZE,
+    });
+    let spot: { x: number; y: number; roomId: number } | null = null;
+    if (floorIndex === 0) {
+      const r = rooms.find((rr) => rr.type === 'combat') || rooms[rooms.length - 1];
+      spot = { ...centerOf(r), roomId: r.id };
+    } else if (floorIndex === 2) {
+      const r = rooms.find((rr) => rr.type === 'boss') || rooms[1];
+      spot = { x: (r.tx + r.tw / 2) * TILE_SIZE, y: (r.ty + r.th / 2) * TILE_SIZE, roomId: r.id };
+    } else if (floorIndex === 3) {
+      const r = rooms.find((rr) => rr.type === 'event') || rooms[1];
+      spot = { ...centerOf(r), roomId: r.id };
+    } else if (floorIndex === 4 && hiddenRoom) {
+      spot = { ...centerOf(hiddenRoom), roomId: hiddenRoom.id };
+    } else if (floorIndex === 6) {
+      const r = rooms.find((rr) => rr.type === 'event') || rooms[1];
+      spot = { ...centerOf(r), roomId: r.id };
+    } else if (floorIndex === 7 && hiddenRoom) {
+      spot = { ...centerOf(hiddenRoom), roomId: hiddenRoom.id };
+    }
+    if (spot) fragmentPoints.push({ id: fragId, ...spot });
+  }
+
   for (const room of rooms) {
     for (const cid of room.connections) {
       const pairKey = room.id < cid ? `${room.id}-${cid}` : `${cid}-${room.id}`;
@@ -938,6 +1050,7 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
     rooms,
     props,
     pickups,
+    fragmentPoints,
     spawnX: (startRoom.tx + startRoom.tw / 2) * TILE_SIZE,
     spawnY: (startRoom.ty + startRoom.th / 2) * TILE_SIZE,
     biome,

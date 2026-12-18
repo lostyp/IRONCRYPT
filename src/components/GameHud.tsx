@@ -1,6 +1,14 @@
 import React from 'react';
 import { audio } from '../game/audio';
 import { RARITY_COLORS } from '../game/data';
+
+/* M2 UI 定稿: relic-bar rarity palette (bigger) */
+const RELIC_RARITY_COLORS: Record<string, string> = {
+  common: '#94a3b8',
+  rare: '#38bdf8',
+  epic: '#f59e0b',
+  legendary: '#f43f5e',
+};
 import { LANGUAGES, useI18n } from '../game/i18n';
 import { getEntityIconDataUrl, getHeroPortraitDataUrl, getWeaponIconDataUrl } from '../game/sprites';
 import { HubModalType, HudSnapshot } from '../game/types';
@@ -693,27 +701,58 @@ export const GameHud: React.FC<GameHudProps> = ({
           )}
         </div>
 
-        {/* M2: Relic bar (draft §5 — rarity-colored, tooltip name+desc, +N overflow) */}
+        {/* M2 relic bar (M2 UI 定稿): bottom-left above the skill bar — 28×28
+            .pixelated icons with rarity borders, hover tooltip, +N overflow */}
         {hud.relics.length > 0 && (
-          <div className="flex items-center gap-1 pointer-events-auto" data-relic-bar>
-            {hud.relics.slice(0, 8).map((r) => {
-              const color = RARITY_COLORS[r.rarity] || '#94a3b8';
-              return (
-                <div
-                  key={r.id}
-                  title={`${r.name}${r.stacks > 1 ? ` ×${r.stacks}` : ''} — ${r.desc}`}
-                  className="w-6 h-6 flex items-center justify-center border-2 bg-[#14100c]"
-                  style={{ borderColor: color }}
-                >
-                  <span className="text-[9px] font-pixel-display" style={{ color }}>
-                    {r.name.slice(0, 1)}
-                  </span>
-                </div>
-              );
-            })}
-            {hud.relics.length > 8 && (
-              <span className="text-[9px] font-pixel-display text-[#94a3b8]">+{hud.relics.length - 8}</span>
-            )}
+          <div className="absolute left-4 bottom-[96px] flex flex-col items-start gap-1 pointer-events-auto">
+            <div className="flex items-center gap-1.5">
+              {hud.relics.slice(0, 6).map((r) => {
+                const color = RELIC_RARITY_COLORS[r.rarity] || '#94a3b8';
+                const rarityLabel =
+                  r.rarity === 'legendary' ? '传说' : r.rarity === 'epic' ? '史诗' : r.rarity === 'rare' ? '稀有' : '普通';
+                return (
+                  <div key={r.id} className="relative group">
+                    <div
+                      className="w-7 h-7 flex items-center justify-center border-2 bg-[#14100c] overflow-hidden"
+                      style={{ borderColor: color }}
+                    >
+                      <img
+                        src={`assets/icons/relics/${r.id}.png`}
+                        alt={r.name}
+                        className="w-full h-full object-cover pixelated"
+                        onError={(ev) => {
+                          const el = ev.target as HTMLImageElement;
+                          el.style.display = 'none';
+                          el.nextElementSibling?.classList.remove('hidden');
+                        }}
+                      />
+                      <span
+                        className={`hidden text-[10px] font-pixel-display`}
+                        style={{ color }}
+                      >
+                        {r.name.slice(0, 1)}
+                      </span>
+                    </div>
+                    {/* hover tooltip — dark bronze */}
+                    <div className="hidden group-hover:block absolute bottom-full mb-2 left-1/2 -translate-x-1/2 z-30 w-52 pixel-frame-dark px-3 py-2">
+                      <div className="font-pixel-display text-[10px] text-[#e2c9a0]">
+                        {r.name}
+                        {r.stacks > 1 ? ` ×${r.stacks}` : ''}
+                      </div>
+                      <div className="text-[8px] font-pixel-display mt-0.5" style={{ color }}>
+                        {rarityLabel}
+                      </div>
+                      <p className="text-[9px] text-[#cbd5e1] mt-1 leading-relaxed">{r.desc}</p>
+                    </div>
+                  </div>
+                );
+              })}
+              {hud.relics.length > 6 && (
+                <span className="w-7 h-7 flex items-center justify-center text-[10px] font-pixel-display text-[#94a3b8] bg-[#14100c] border-2 border-[#2c3040]">
+                  +{hud.relics.length - 6}
+                </span>
+              )}
+            </div>
           </div>
         )}
 

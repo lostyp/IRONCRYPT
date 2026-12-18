@@ -216,6 +216,7 @@ const UI_STRINGS = {
     'summary.sanctuaryUpgrades': 'Sanctuary Upgrades',
 
     'banner.hubTitle': 'SANCTUARY HUB',
+    'banner.fragmentFound': 'ARCHIVE FRAGMENT RECOVERED',
     'banner.hubSubtitle': 'Forge upgrades, test weapons, or enter the Crypt Gate',
     'banner.floorTitle': 'FLOOR {floor}',
     'banner.bossConquered': 'BOSS CONQUERED',
@@ -395,6 +396,7 @@ const UI_STRINGS = {
     'summary.sanctuaryUpgrades': '前往圣殿升级',
 
     'banner.hubTitle': '圣殿大厅',
+    'banner.fragmentFound': '档案碎片已收集',
     'banner.hubSubtitle': '强化装备、测试武器，或踏入符文传送门',
     'banner.floorTitle': '第 {floor} 层',
     'banner.bossConquered': '首领已击败',
@@ -574,6 +576,7 @@ const UI_STRINGS = {
     'summary.sanctuaryUpgrades': '聖域で強化',
 
     'banner.hubTitle': '聖域ハブ',
+    'banner.fragmentFound': 'アーカイブ断片を回収',
     'banner.hubSubtitle': '装備を鍛え、試し撃ちをして地下墓所の門へ挑もう',
     'banner.floorTitle': '階層 {floor}',
     'banner.bossConquered': 'ボス撃破！',
@@ -753,6 +756,7 @@ const UI_STRINGS = {
     'summary.sanctuaryUpgrades': '성역 강화로',
 
     'banner.hubTitle': '성역 허브',
+    'banner.fragmentFound': '아카이브 파편 획득',
     'banner.hubSubtitle': '장비를 강화하고 무기를 시험한 뒤 지하묘지 문으로 향하세요',
     'banner.floorTitle': '{floor}층',
     'banner.bossConquered': '보스 처치!',
@@ -932,6 +936,7 @@ const UI_STRINGS = {
     'summary.sanctuaryUpgrades': 'Mejoras del Santuario',
 
     'banner.hubTitle': 'SANTUARIO',
+    'banner.fragmentFound': 'FRAGMENTO DE ARCHIVO RECUPERADO',
     'banner.hubSubtitle': 'Forja mejoras, prueba armas o cruza el Portal de la Cripta',
     'banner.floorTitle': 'PISO {floor}',
     'banner.bossConquered': 'JEFE DERROTADO',

@@ -21,6 +21,7 @@ import {
   BUILD_CAPS,
   type BuildHookKey,
   type BuildModifier,
+  type BuildTag,
   type PerkDef,
   type RelicDef,
   type RelicRarity,
@@ -63,7 +64,7 @@ export interface DamageTargetCtx {
 }
 
 export interface PerkOffer {
-  choices: PerkDef[];
+  choices: Array<PerkDef & { currentStacks: number }>;
   source: 'floor' | 'boss';
 }
 
@@ -78,6 +79,7 @@ export interface RelicBarEntry {
   name: string;
   desc: string;
   rarity: RelicRarity;
+  tag: BuildTag;
   stacks: number;
 }
 
@@ -564,7 +566,7 @@ export class BuildManager {
     const weightOf = (p: PerkDef): number =>
       (p.weight || 1) + p.tags.reduce((a, tg) => a + (tagWeight.get(tg) || 0), 0);
 
-    const picked: PerkDef[] = [];
+    const picked: Array<PerkDef & { currentStacks: number }> = [];
     const rest = [...pool];
     while (picked.length < 3 && rest.length > 0) {
       const total = rest.reduce((a, p) => a + weightOf(p), 0);
@@ -575,18 +577,19 @@ export class BuildManager {
         if (roll <= 0) break;
       }
       idx = Math.min(idx, rest.length - 1);
-      picked.push(rest[idx]);
+      const def = rest[idx];
+      picked.push({ ...def, currentStacks: this.perkStacks.get(def.id) || 0 });
       rest.splice(idx, 1);
     }
 
     // First offer of the run: guarantee ≥1 defensive/sustain option.
     if (this.perkCount() === 0 && !picked.some((p) => p.tags.includes('shield') || p.tags.includes('util'))) {
       const defensive = pool.filter(
-        (p) => (p.tags.includes('shield') || p.tags.includes('util')) && !picked.includes(p),
+        (p) => (p.tags.includes('shield') || p.tags.includes('util')) && !picked.some((q) => q.id === p.id),
       );
       if (defensive.length > 0) {
         const swap = defensive[Math.floor(rng() * defensive.length)];
-        picked[picked.length - 1] = swap;
+        picked[picked.length - 1] = { ...swap, currentStacks: this.perkStacks.get(swap.id) || 0 };
       }
     }
 
@@ -693,7 +696,14 @@ export class BuildManager {
       const s = this.relicStacks.get(def.id) || 0;
       if (s > 0) {
         const loc = lang === 'zh' ? 'zh' : 'en';
-        out.push({ id: def.id, name: def.name[loc], desc: def.desc[loc], rarity: def.rarity, stacks: s });
+        out.push({
+          id: def.id,
+          name: def.name[loc],
+          desc: def.desc[loc],
+          rarity: def.rarity,
+          tag: def.tags[0],
+          stacks: s,
+        });
       }
     }
     return out;

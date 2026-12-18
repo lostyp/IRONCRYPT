@@ -8,7 +8,7 @@ import {
   UpgradeDef,
   WeaponDef,
 } from './types';
-import { DEFAULT_STORY_FLAGS } from './story/types';
+import { DEFAULT_STORY_FLAGS, type StoryFlags } from './story/types';
 import { storage } from './storage/saveStore';
 import type { ResolvedBuildStats } from './build/types';
 
@@ -596,7 +596,7 @@ export const DEFAULT_META: MetaProgress = {
   bossesDefeated: [],
   autoAim: false,
   totalPlaySeconds: 0,
-  storyFlags: { ...DEFAULT_STORY_FLAGS, fragments: [] },
+  storyFlags: { ...DEFAULT_STORY_FLAGS, fragments: [], clues: [] },
   seenScripts: [],
   seenEndings: [],
   codexUnlocked: [],
@@ -643,6 +643,9 @@ export function normalizeStoryFields(parsed: Partial<MetaProgress>): Pick<
       ...DEFAULT_STORY_FLAGS,
       ...f,
       fragments: Array.isArray(f.fragments) ? f.fragments.filter((x) => typeof x === 'string') : [],
+      clues: Array.isArray((f as Partial<StoryFlags>).clues)
+        ? (f as StoryFlags).clues.filter((x) => typeof x === 'string')
+        : [],
     },
     seenScripts: Array.isArray(parsed.seenScripts)
       ? parsed.seenScripts.filter((x) => typeof x === 'string')

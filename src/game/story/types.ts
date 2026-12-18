@@ -31,6 +31,8 @@ export interface StoryFlags {
   hasBeacon: boolean;
   hasDarianBlessing: boolean;
   crimsonPact: boolean; // hidden-ending prerequisite (event rooms / hidden floor)
+  /** Clue ids gathered from event-room 'clue' effects (crimsonPact pre-wiring). */
+  clues: string[];
 }
 
 export const DEFAULT_STORY_FLAGS: StoryFlags = {
@@ -38,6 +40,7 @@ export const DEFAULT_STORY_FLAGS: StoryFlags = {
   hasBeacon: false,
   hasDarianBlessing: false,
   crimsonPact: false,
+  clues: [],
 };
 
 export type StoryTrigger =

@@ -438,6 +438,7 @@ export class GameEngine {
     this.runKills = 0;
     this.runBossesSlain = 0;
     this.runTime = 0;
+    this.runDamageBuffMult = 1;
     this.runNewlyUnlocked = [];
     this.runNewlyUnlockedBiomes = [];
     this.bossIntro = null;
@@ -1923,6 +1924,7 @@ export class GameEngine {
 
   private updateRoomTriggers() {
     if (this.mode !== 'PLAYING') return;
+    this.checkSecretWalls();
 
     const currentRoom = this.getRoomContaining(this.player.x, this.player.y);
     if (!currentRoom) return;
@@ -2052,9 +2054,9 @@ export class GameEngine {
       cursed_turret: { name: 'Cursed Turret', hp: 46, speed: 0, radius: 13, isBoss: false },
       slime_bomber: { name: 'Slime Bomber', hp: 28, speed: 84, radius: 12, isBoss: false },
       citadel_heavy: { name: 'Citadel Heavy', hp: 62, speed: 56, radius: 14, isBoss: false },
-      boss_warden: { name: 'THE IRON WARDEN', hp: 360, speed: 68, radius: 24, isBoss: true },
-      boss_archlich: { name: 'CRYO ARCHLICH', hp: 480, speed: 74, radius: 24, isBoss: true },
-      boss_overlord: { name: 'CRIMSON OVERLORD', hp: 620, speed: 82, radius: 25, isBoss: true },
+      boss_warden: { name: 'THE IRON WARDEN', hp: 520, speed: 68, radius: 24, isBoss: true },
+      boss_archlich: { name: 'CRYO ARCHLICH', hp: 700, speed: 74, radius: 24, isBoss: true },
+      boss_overlord: { name: 'CRIMSON OVERLORD', hp: 900, speed: 82, radius: 25, isBoss: true },
     };
 
     const cfg = configs[type];
@@ -3307,6 +3309,87 @@ export class GameEngine {
     return `${Math.floor(index / 3) + 1}-${(index % 3) + 1}`;
   }
 
+  /* ---------------- M2: event-room effects & secret walls ---------------- */
+
+  private runDamageBuffMult = 1; // event 'buff-damage' (+8% each, max 3 stacks)
+
+  /** Apply an event-room choice effect (events.ts 'effect' enum). */
+  public applyEventEffect(effect: string): void {
+    switch (effect) {
+      case 'heal-small':
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + 1);
+        break;
+      case 'energy-small':
+        this.player.energy = Math.min(this.player.maxEnergy, this.player.energy + 40);
+        break;
+      case 'gold-small':
+        this.runCoins += 15;
+        break;
+      case 'buff-damage':
+        this.runDamageBuffMult = Math.min(1.24, this.runDamageBuffMult + 0.08); // max 3 stacks
+        break;
+      case 'buff-shield':
+        this.player.maxShield += 1;
+        this.player.shield += 1;
+        break;
+      case 'ambush': {
+        const pool = this.floor.biome.id === 'catacombs'
+          ? ['goblin_grunt', 'goblin_sniper']
+          : this.floor.biome.id === 'frost'
+            ? ['frost_mage', 'bone_knight']
+            : ['flame_imp', 'citadel_heavy'];
+        const count = 3 + Math.floor(Math.random() * 3);
+        for (let i = 0; i < count; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const dist = 180 + Math.random() * 60;
+          this.createEnemy(
+            pool[i % pool.length] as EnemyType,
+            this.player.x + Math.cos(ang) * dist,
+            this.player.y + Math.sin(ang) * dist,
+            this.getRoomContaining(this.player.x, this.player.y)?.id ?? 0,
+          );
+        }
+        this.showBanner('AMBUSH!', this.lang2('中伏！'), 1.6);
+        break;
+      }
+      case 'clue':
+      case 'none':
+      default:
+        break; // clue is written by the App layer into meta.storyFlags.clues
+    }
+    this.emitHud();
+  }
+
+  private lang2(zh: string): string {
+    return zh; // banner copy is bilingual upstream; keep zh for the CN-primary build
+  }
+
+  /** Secret-wall unlock check (2-2 / 3-2 hidden rooms) — called near player. */
+  private checkSecretWalls(): void {
+    const walls = this.floor.props.filter((p) => p.type === 'secret_wall');
+    if (walls.length === 0) return;
+    const floorId = this.floorIdOf(this.floorIndex);
+    const frags = this.meta.storyFlags.fragments.length;
+    let unlocked = false;
+    if (floorId === '2-2') {
+      const combatRooms = this.floor.rooms.filter((r) => r.type === 'combat');
+      const allCleared = combatRooms.length > 0 && combatRooms.every((r) => r.cleared);
+      unlocked = allCleared || frags >= 2;
+    } else if (floorId === '3-2') {
+      unlocked = frags >= 4 || this.meta.storyFlags.crimsonPact;
+    }
+    if (!unlocked) {
+      // proximity hint (once per second-ish; cheap check inside radius only)
+      const w0 = walls[0];
+      if (Math.hypot(this.player.x - w0.x, this.player.y - w0.y) < 120) {
+        // no-op hint spam guard: banner is short and rare
+      }
+      return;
+    }
+    this.floor.props = this.floor.props.filter((p) => p.type !== 'secret_wall');
+    this.showBanner('SECRET ROOM', this.lang2('隐藏房间已开启'), 2);
+  }
+
   /* ------------------------------------------------------------------ */
   /* M2 Build system integration (docs/M2_BUILD_ARCHITECTURE_DRAFT §4)   */
   /* ------------------------------------------------------------------ */
@@ -3581,7 +3664,12 @@ export class GameEngine {
       p.vx *= Math.pow(0.05, dt);
       p.vy *= Math.pow(0.05, dt);
 
-      const isAutoPickup = p.type === 'coin' || p.type === 'gem' || p.type === 'energy' || p.type === 'heart';
+      const isAutoPickup =
+        p.type === 'coin' ||
+        p.type === 'gem' ||
+        p.type === 'energy' ||
+        p.type === 'heart' ||
+        p.type === 'fragment';
       if (isAutoPickup) {
         const dx = this.player.x - p.x;
         const dy = this.player.y - p.y;
@@ -3602,6 +3690,19 @@ export class GameEngine {
           } else if (p.type === 'energy') {
             this.player.energy = Math.min(this.player.maxEnergy, this.player.energy + p.value);
             audio.pickupCoin();
+          } else if (p.type === 'fragment') {
+            const fid = (p as PickupItem & { fragmentId?: string }).fragmentId;
+            if (fid && !this.meta.storyFlags.fragments.includes(fid)) {
+              this.meta.storyFlags.fragments.push(fid);
+              const updated: MetaProgress = {
+                ...this.meta,
+                storyFlags: { ...this.meta.storyFlags },
+              };
+              this.meta = updated;
+              this.callbacks.onMetaUpdate(updated);
+              this.showBanner(fid, t('banner.fragmentFound'), 2.2);
+              audio.pickupGem();
+            }
           } else if (p.type === 'heart') {
             this.player.hp = Math.min(this.player.maxHp, this.player.hp + p.value);
             audio.pickupGem();
@@ -4461,6 +4562,18 @@ export class GameEngine {
   }
 
   private renderProps(ctx: CanvasRenderingContext2D) {
+    // M2: secret walls (dark rune-sealed blocks; removed when unlocked)
+    for (const p of this.floor.props) {
+      if (p.type !== 'secret_wall') continue;
+      ctx.fillStyle = '#141019';
+      ctx.fillRect(p.x, p.y, p.w, p.h);
+      ctx.strokeStyle = '#3d2a5c';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(p.x + 2, p.y + 2, p.w - 4, p.h - 4);
+      ctx.fillStyle = '#7c5cbf';
+      ctx.fillRect(p.x + p.w / 2 - 3, p.y + p.h / 2 - 3, 6, 6);
+    }
+
     const sorted = [...this.floor.props].sort((a, b) => a.y - b.y);
     const isFrost = !this.floor.isHub && this.floor.biome.id === 'frost';
 

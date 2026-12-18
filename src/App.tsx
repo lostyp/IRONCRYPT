@@ -10,6 +10,8 @@ import { audio } from './game/audio';
 import { loadMetaProgress, saveMetaProgress } from './game/data';
 import { GameEngine } from './game/engine';
 import { gameBus } from './game/events/gameBus';
+import { EventOverlay } from './components/EventOverlay';
+import { EVENTS_BY_ACT, type StoryEventChoice, type StoryEventDef } from './game/story/events';
 import { subscribeLanguage, useI18n } from './game/i18n';
 import { StoryManager, type StoryRuntimeState } from './game/story/storyManager';
 import { onAssetsLoaded, preloadGameAssets } from './game/sprites';
@@ -43,6 +45,9 @@ export default function App() {
   const metaRef = useRef<MetaProgress>(meta);
   metaRef.current = meta;
   const storyManagerRef = useRef<StoryManager | null>(null);
+  const storyStateRef = useRef<StoryRuntimeState>(storyState);
+  storyStateRef.current = storyState;
+  const [activeEvent, setActiveEvent] = useState<StoryEventDef | null>(null);
 
   const screenRef = useRef<GameScreen>(screen);
   screenRef.current = screen;
@@ -167,6 +172,21 @@ export default function App() {
     storyManager.bindBus(gameBus, { requirePause: (p) => p ? engineRef.current?.pushPause('story') : engineRef.current?.popPause('story') });
     const unsubStory = storyManager.subscribe(setStoryState);
     storyManagerRef.current = storyManager;
+
+    // M2 step ④: event rooms → EventOverlay (story-mutex: defer while a
+    // cutscene plays; the room:entered for an event room fires once per room).
+    const unsubEventRoom = gameBus.on('room:entered', ({ type, floorId }) => {
+      if (type !== 'event') return;
+      const sm = storyManagerRef.current;
+      if (!sm || storyStateRef.current.activeScript) return; // story-mutex
+      const act = Number(floorId.split('-')[0]) as 1 | 2 | 3;
+      const seen = metaRef.current.seenScripts;
+      const pool = (EVENTS_BY_ACT[act] || []).filter((e) => !seen.includes(e.id));
+      if (pool.length === 0) return;
+      const def = pool[Math.floor(Math.random() * pool.length)];
+      engineRef.current?.pushPause('event');
+      setActiveEvent(def);
+    });
 
     // M2 build runtime: perk offers on floor transitions & boss kills.
     const unsubBuildBind = engine.build.bindBus(gameBus, {
@@ -359,6 +379,36 @@ export default function App() {
           summary={runSummary}
           onPlayAgain={() => handleStartRun(0, 0)}
           onReturnHub={handleEnterHub}
+        />
+      )}
+
+      {/* M2 event-room overlay */}
+      {activeEvent && !storyState.activeScript && (
+        <EventOverlay
+          event={activeEvent}
+          lang={lang}
+          onChoose={(choice: StoryEventChoice) => {
+            engineRef.current?.applyEventEffect(choice.effect);
+            if (choice.effect === 'clue') {
+              handleMetaUpdate({
+                ...metaRef.current,
+                storyFlags: {
+                  ...metaRef.current.storyFlags,
+                  clues: [...metaRef.current.storyFlags.clues, activeEvent.id],
+                },
+              });
+            }
+          }}
+          onClose={() => {
+            handleMetaUpdate({
+              ...metaRef.current,
+              seenScripts: metaRef.current.seenScripts.includes(activeEvent.id)
+                ? metaRef.current.seenScripts
+                : [...metaRef.current.seenScripts, activeEvent.id],
+            });
+            engineRef.current?.popPause('event');
+            setActiveEvent(null);
+          }}
         />
       )}
 
