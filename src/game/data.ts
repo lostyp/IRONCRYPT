@@ -10,6 +10,7 @@ import {
 } from './types';
 import { DEFAULT_STORY_FLAGS } from './story/types';
 import { storage } from './storage/saveStore';
+import type { ResolvedBuildStats } from './build/types';
 
 export const TILE_SIZE = 32;
 
@@ -731,5 +732,40 @@ export function computePlayerStats(meta: MetaProgress) {
     damageMult: 1 + hero.damageBonus + u.sharpshooter * 0.1,
     critBonus: hero.critBonus + u.sharpshooter * 5,
     dropMult: 1 + hero.dropBonus + u.scavenger * 0.2,
+  };
+}
+
+/**
+ * M2 Build layer (docs/M2_BUILD_ARCHITECTURE_DRAFT.md §2.1):
+ * base → upgrades (computePlayerStats) → build modifiers → hard caps.
+ * Order matters: additive bonuses fold into the matching multiplier once.
+ */
+export function computeRunStats(
+  meta: MetaProgress,
+  build: ResolvedBuildStats,
+  dynamicDamageBonus: number = 0,
+) {
+  const base = computePlayerStats(meta);
+  return {
+    ...base,
+    maxHp: base.maxHp + build.maxHpBonus,
+    maxShield: base.maxShield + build.maxShieldBonus,
+    shieldRegenDelay: Math.max(
+      0.8,
+      base.shieldRegenDelay * Math.min(1, build.shieldDelayMult) + build.shieldDelayBonus,
+    ),
+    shieldRegenRate: base.shieldRegenRate * build.shieldRegenMult,
+    maxEnergy: base.maxEnergy + build.maxEnergyBonus,
+    moveSpeed: base.moveSpeed * build.moveSpeedMult,
+    // skill/dash CD both clamped in BuildManager (≤55% reduction each)
+    dashCooldown: Math.max(0.35, base.dashCooldown * build.dashCdMult * build.skillCdMult),
+    // damage: upgrades mult × (1 + additive build bonus + dynamic summons)
+    damageMult: (base.damageMult + build.damageMult) * (1 + dynamicDamageBonus),
+    critBonus: base.critBonus + build.critChance,
+    dropMult: base.dropMult * build.goldMult,
+    gemMult: build.soulGemMult,
+    pickupRadiusMult: build.pickupRadiusMult,
+    petDamageMult: build.petDamageMult,
+    fireRateMult: build.fireRateMult,
   };
 }

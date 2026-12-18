@@ -173,6 +173,9 @@ const UI_STRINGS = {
     'modal.heroes.select': 'Select {hero}',
 
     'pause.title': 'PAUSED',
+    'perk.title': 'CHOOSE AN UPGRADE',
+    'perk.hint': 'Pick one — arrows / click, Enter to confirm',
+    'perk.bossRefill': 'Boss bounty: +1 Shield',
     'pause.autoAim': 'AUTO AIM',
     'pause.manual': 'MANUAL',
     'pause.bgmOn': 'BGM ON',
@@ -349,6 +352,9 @@ const UI_STRINGS = {
     'modal.heroes.select': '选择 {hero}',
 
     'pause.title': '已暂停',
+    'perk.title': '选择一项强化',
+    'perk.hint': '三选一 —— 方向键/点击选择，Enter 确认',
+    'perk.bossRefill': 'Boss 赏赐：护盾 +1',
     'pause.autoAim': '自动瞄准',
     'pause.manual': '手动瞄准',
     'pause.bgmOn': '音乐 开',
@@ -525,6 +531,9 @@ const UI_STRINGS = {
     'modal.heroes.select': '{hero} を選択',
 
     'pause.title': '一時停止',
+    'perk.title': '強化をひとつ選べ',
+    'perk.hint': '3択 — 矢数キー/クリックで選択、Enterで決定',
+    'perk.bossRefill': 'ボス報酬：シールド +1',
     'pause.autoAim': '自動照準',
     'pause.manual': '手動照準',
     'pause.bgmOn': 'BGM オン',
@@ -701,6 +710,9 @@ const UI_STRINGS = {
     'modal.heroes.select': '{hero} 선택',
 
     'pause.title': '일시정지',
+    'perk.title': '강화 하나를 선택',
+    'perk.hint': '셋 중 하나 — 방향키/클릭 선택, Enter 확정',
+    'perk.bossRefill': '보스 보상：실드 +1',
     'pause.autoAim': '자동 조준',
     'pause.manual': '수동 조준',
     'pause.bgmOn': 'BGM 켜짐',
@@ -877,6 +889,9 @@ const UI_STRINGS = {
     'modal.heroes.select': 'Elegir a {hero}',
 
     'pause.title': 'PAUSA',
+    'perk.title': 'ELIGE UNA MEJORA',
+    'perk.hint': 'Elige una de tres — flechas/clic, Enter para confirmar',
+    'perk.bossRefill': 'Botín de jefe: +1 Escudo',
     'pause.autoAim': 'AUTO MIRA',
     'pause.manual': 'MANUAL',
     'pause.bgmOn': 'MÚSICA SÍ',

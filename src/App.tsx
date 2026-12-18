@@ -3,6 +3,7 @@ import { CodexModal } from './components/CodexModal';
 import { GameHud } from './components/GameHud';
 import { HubModals } from './components/HubModals';
 import { FloorMapModal, PauseModal, RunSummaryModal } from './components/Overlays';
+import { PerkChoiceModal } from './components/PerkChoiceModal';
 import { StoryOverlay } from './components/StoryOverlay';
 import { TitleScreen } from './components/TitleScreen';
 import { audio } from './game/audio';
@@ -12,6 +13,7 @@ import { gameBus } from './game/events/gameBus';
 import { subscribeLanguage, useI18n } from './game/i18n';
 import { StoryManager, type StoryRuntimeState } from './game/story/storyManager';
 import { onAssetsLoaded, preloadGameAssets } from './game/sprites';
+import type { PerkOffer } from './game/build/buildManager';
 import { GameScreen, HeroId, HubModalType, HudSnapshot, MetaProgress, RunSummary } from './game/types';
 
 export default function App() {
@@ -35,6 +37,8 @@ export default function App() {
     history: [],
     selectedChoice: 0,
   }));
+  /** M2: pending perk 3-choice (floor/boss transitions). */
+  const [perkOffer, setPerkOffer] = useState<PerkOffer | null>(null);
 
   const metaRef = useRef<MetaProgress>(meta);
   metaRef.current = meta;
@@ -164,12 +168,29 @@ export default function App() {
     const unsubStory = storyManager.subscribe(setStoryState);
     storyManagerRef.current = storyManager;
 
+    // M2 build runtime: perk offers on floor transitions & boss kills.
+    const unsubBuildBind = engine.build.bindBus(gameBus, {
+      requirePause: (p) => (p ? engineRef.current?.pushPause('perk') : engineRef.current?.popPause('perk')),
+    });
+    const unsubPerkOffer = gameBus.on('perk:offer', (offer) => setPerkOffer(offer));
+
     return () => {
       unsubStory();
+      unsubPerkOffer();
+      unsubBuildBind();
       gameBus.clear();
       engine.destroy();
       engineRef.current = null;
     };
+  }, []);
+
+  /** M2: resolve the perk 3-choice (pause released by BuildManager.pickPerk). */
+  const handlePerkPick = useCallback((id: string) => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    const res = engine.build.pickPerk(id);
+    if (res.shieldRefill > 0) engine.grantPerkShieldRefill();
+    setPerkOffer(null);
   }, []);
 
   const handleStartRun = useCallback((startFloorIndex: number = 0, startingCoins: number = 0) => {
@@ -301,6 +322,9 @@ export default function App() {
       {mapOpen && hud && screen === 'PLAYING' && (
         <FloorMapModal hud={hud} onClose={handleToggleMap} />
       )}
+
+      {/* M2: perk 3-choice (floor/boss transitions; must pick one) */}
+      {perkOffer && screen === 'PLAYING' && <PerkChoiceModal offer={perkOffer} onPick={handlePerkPick} />}
 
       {/* Sanctuary Hub Modals (Upgrades / Armory / Chronicle / Crypt Gate) */}
       <HubModals

@@ -693,6 +693,30 @@ export const GameHud: React.FC<GameHudProps> = ({
           )}
         </div>
 
+        {/* M2: Relic bar (draft §5 — rarity-colored, tooltip name+desc, +N overflow) */}
+        {hud.relics.length > 0 && (
+          <div className="flex items-center gap-1 pointer-events-auto" data-relic-bar>
+            {hud.relics.slice(0, 8).map((r) => {
+              const color = RARITY_COLORS[r.rarity] || '#94a3b8';
+              return (
+                <div
+                  key={r.id}
+                  title={`${r.name}${r.stacks > 1 ? ` ×${r.stacks}` : ''} — ${r.desc}`}
+                  className="w-6 h-6 flex items-center justify-center border-2 bg-[#14100c]"
+                  style={{ borderColor: color }}
+                >
+                  <span className="text-[9px] font-pixel-display" style={{ color }}>
+                    {r.name.slice(0, 1)}
+                  </span>
+                </div>
+              );
+            })}
+            {hud.relics.length > 8 && (
+              <span className="text-[9px] font-pixel-display text-[#94a3b8]">+{hud.relics.length - 8}</span>
+            )}
+          </div>
+        )}
+
         {/* Bottom-Right: Equipped Weapons (Screenshot 1 Oversized Gold & Slate Square RPG Cards; compact in Hub) */}
         <div className="flex items-end gap-2.5 pointer-events-auto shrink-0">
           {hud.weapons.map((w, idx) => {

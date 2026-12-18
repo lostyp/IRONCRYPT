@@ -5,9 +5,10 @@ import {
   KnightPoseInput,
   renderArticulatedKnight,
 } from './characterRig';
-import { computePlayerStats, RARITY_COLORS, STAGES, TILE_SIZE, WEAPON_MAP, WEAPONS } from './data';
+import { computePlayerStats, computeRunStats, RARITY_COLORS, STAGES, TILE_SIZE, WEAPON_MAP, WEAPONS } from './data';
+import { BuildManager, type BuildEffect, type DamageTargetCtx } from './build/buildManager';
 import { buildHubWorld, GeneratedFloor, generateDungeonFloor } from './dungeon';
-import { t, tBiome, tBoss, tBossByName, tf, tHero, tPropLabel, tWeapon } from './i18n';
+import { t, getLanguage, tBiome, tBoss, tBossByName, tf, tHero, tPropLabel, tWeapon } from './i18n';
 import {
   renderArticulatedCat,
   renderArticulatedDummy,
@@ -189,6 +190,10 @@ export class GameEngine {
     pumpTimer: 0,
     meleeSwingTimer: 0,
     meleeSwingDir: 1,
+    /** perk_killing_rhythm: +fireRate window after a crit. */
+    critFrenzyTimer: 0,
+    /** relic_eclipse_idol phantoms lifetime. */
+    phantomTimer: 0,
     walkPhase: 0,
     moveBlend: 0,
     prevStepSign: 1,
@@ -202,6 +207,8 @@ export class GameEngine {
     y: 0,
     facing: 1,
     attackCd: 0,
+    /** relic_clockwork_cat: homing shot cadence. */
+    shotTimer: 3,
     animTime: 0,
     walkPhase: 0,
     moveBlend: 0,
@@ -220,6 +227,15 @@ export class GameEngine {
   private runWeaponsUsed = new Set<string>();
   private runNewlyUnlocked: string[] = [];
   private runNewlyUnlockedBiomes: string[] = [];
+
+  /** M2 build system runtime (relics/perks — docs/M2_BUILD_ARCHITECTURE_DRAFT.md §1). */
+  readonly build = new BuildManager();
+  /** Deferred build effects (echo_cast re-trigger), processed in update(). */
+  private buildTimers: Array<{ t: number; fn: () => void }> = [];
+  /** relic_winters_verdict: consecutive hits on chilled targets (per enemy). */
+  private frostVerdictHits = new Map<number, number>();
+  /** relic_plague_vial: poison amplification stacks (per enemy, max 5). */
+  private poisonAmpStacks = new Map<number, number>();
 
   // Camera & Juice
   private camX = 0;
@@ -298,7 +314,7 @@ export class GameEngine {
   public updateMeta(meta: MetaProgress) {
     const heroChanged = meta.selectedHero !== this.meta.selectedHero;
     this.meta = meta;
-    const stats = computePlayerStats(meta);
+    const stats = this.runStats(); // M2: keep relic/perk bonuses across story meta commits
     const hpDiff = stats.maxHp - this.player.maxHp;
     const shDiff = stats.maxShield - this.player.maxShield;
     const enDiff = stats.maxEnergy - this.player.maxEnergy;
@@ -427,7 +443,7 @@ export class GameEngine {
     this.bossIntro = null;
     this.bossIntroTimer = 0;
 
-    const stats = computePlayerStats(this.meta);
+    const stats = this.runStats();
     const starter = WEAPON_MAP[this.meta.equippedStarter] || WEAPON_MAP.rusty_revolver;
     const heroSec = WEAPON_MAP[stats.hero.secondaryWeaponId] || WEAPON_MAP.butchers_knife;
     const secondary =
@@ -448,8 +464,11 @@ export class GameEngine {
     this.player.hasteTimer = 0;
     this.player.skillAnimTimer = 0;
     this.player.iFrames = 0;
+    this.player.critFrenzyTimer = 0;
+    this.player.phantomTimer = 0;
     this.player.weapons = [starter, secondary];
     this.player.activeWeaponIdx = 0;
+    this.pet.shotTimer = 3;
 
     this.runWeaponsUsed = new Set([starter.name]);
 
@@ -489,7 +508,11 @@ export class GameEngine {
 
   public triggerSkill() {
     if (this.isPaused || this.mode === 'TITLE_MENU') return;
+    if (this.player.dashCooldown > 0 || this.player.dashTimer > 0) return;
     this.tryDash();
+    gameBus.emit('skill:cast', { heroId: this.meta.selectedHero });
+    // M2 on_skill_cast: soul_lantern / echo_sigil / eclipse_idol
+    this.runBuildEffects(this.build.onSkillCast(), { x: this.player.x, y: this.player.y });
   }
 
   public refreshLanguage() {
@@ -502,7 +525,7 @@ export class GameEngine {
     this.clearDynamicEntities();
     this.hubGateCooldown = 0.6;
 
-    const stats = computePlayerStats(this.meta);
+    const stats = computePlayerStats(this.meta); // hub: no build bonuses
     const starter = WEAPON_MAP[this.meta.equippedStarter] || WEAPON_MAP.rusty_revolver;
     const heroSec = WEAPON_MAP[stats.hero.secondaryWeaponId] || WEAPON_MAP.butchers_knife;
     const secondary =
@@ -562,6 +585,8 @@ export class GameEngine {
       floorId: this.floorIdOf(index),
       act: Math.floor(index / 3) + 1,
     });
+    // M2 on_floor_enter: relic_compass reveals portal/treasure/boss rooms
+    this.runBuildEffects(this.build.onFloorEnter(), { x: this.floor.spawnX, y: this.floor.spawnY });
 
     this.player.x = this.floor.spawnX;
     this.player.y = this.floor.spawnY;
@@ -611,6 +636,8 @@ export class GameEngine {
     this.impactFlashes = [];
     this.shockwaves = [];
     this.lockedTarget = null;
+    this.frostVerdictHits.clear();
+    this.poisonAmpStacks.clear();
   }
 
   private showBanner(title: string, subtitle: string, duration: number = 2.4) {
@@ -728,7 +755,7 @@ export class GameEngine {
 
   private tryDash() {
     if (this.player.dashCooldown > 0 || this.player.dashTimer > 0) return;
-    const stats = computePlayerStats(this.meta);
+    const stats = this.runStats();
     const hero = stats.hero;
 
     let dx = 0;
@@ -971,6 +998,13 @@ export class GameEngine {
         break;
       }
     }
+
+    // M2: skillPower amplifies the dash window (docs §2.1 skillPower row)
+    const sp = this.build.stats.skillPowerMult;
+    if (sp !== 1) {
+      this.player.dashTimer *= sp;
+      this.player.skillAnimTimer *= sp;
+    }
     this.emitHud();
   }
 
@@ -1009,6 +1043,17 @@ export class GameEngine {
         prop.label = undefined;
         audio.pickupWeapon();
         this.spawnBurst(prop.x, prop.y, '#fbbf24', 20, 140);
+        const isBossChest = this.floor.rooms.find((r) => r.id === prop.roomId)?.type === 'boss';
+        // M2: chests grant relics — boss chest guaranteed, treasure chest 45%
+        if (this.mode === 'PLAYING' && (isBossChest || Math.random() < 0.45)) {
+          const relic = this.build.grantRandomRelic();
+          if (relic) {
+            const loc = getLanguage() === 'zh' ? relic.name.zh : relic.name.en;
+            gameBus.emit('relic:acquired', { id: relic.id, name: loc, rarity: relic.rarity });
+            this.showBanner(getLanguage() === 'zh' ? '获得遗物' : 'RELIC ACQUIRED', loc, 3);
+            this.applyBuildStats();
+          }
+        }
         const pool = WEAPONS.filter(
           (w) =>
             w.id !== this.player.weapons[0]?.id &&
@@ -1155,6 +1200,15 @@ export class GameEngine {
       this.bossIntroTimer -= dt;
       if (this.bossIntroTimer <= 0) {
         this.bossIntro = null;
+      }
+    }
+
+    // M2: deferred build effects (echo_cast re-trigger)
+    for (const tmr of [...this.buildTimers]) {
+      tmr.t -= dt;
+      if (tmr.t <= 0) {
+        this.buildTimers = this.buildTimers.filter((other) => other !== tmr);
+        tmr.fn();
       }
     }
 
@@ -1367,7 +1421,7 @@ export class GameEngine {
   }
 
   private updatePlayer(dt: number) {
-    const stats = computePlayerStats(this.meta);
+    const stats = this.runStats();
 
     if (this.player.fireCooldown > 0) this.player.fireCooldown -= dt;
     if (this.player.dashCooldown > 0) this.player.dashCooldown = Math.max(0, this.player.dashCooldown - dt);
@@ -1380,6 +1434,11 @@ export class GameEngine {
     if (this.player.meleeSwingTimer > 0) {
       this.player.meleeSwingTimer = Math.max(0, this.player.meleeSwingTimer - dt * 4.2);
     }
+    if (this.player.critFrenzyTimer > 0) this.player.critFrenzyTimer = Math.max(0, this.player.critFrenzyTimer - dt);
+    if (this.player.phantomTimer > 0) {
+      this.player.phantomTimer = Math.max(0, this.player.phantomTimer - dt);
+      if (this.player.phantomTimer <= 0) this.build.setPhantomCount(0);
+    }
 
     if (this.player.shield < this.player.maxShield) {
       this.player.shieldRegenTimer += dt;
@@ -1391,6 +1450,10 @@ export class GameEngine {
           this.spawnBurst(this.player.x, this.player.y, '#94a3b8', 5, 45);
         }
       }
+    }
+    // M2: aegis_gate re-arms each time the shield refills to max
+    if (this.player.shield >= this.player.maxShield) {
+      this.build.armGate();
     }
 
     // Aiming: Auto-Aim lock-on if enabled and target visible, otherwise manual mouse aim
@@ -1543,7 +1606,7 @@ export class GameEngine {
   private fireActiveWeapon() {
     const weapon = this.player.weapons[this.player.activeWeaponIdx];
     if (!weapon) return;
-    const stats = computePlayerStats(this.meta);
+    const stats = this.runStats();
 
     if (weapon.energyCost > 0 && this.player.energy < weapon.energyCost) {
       this.player.fireCooldown = 0.28;
@@ -1555,7 +1618,7 @@ export class GameEngine {
     if (this.mode === 'PLAYING') {
       this.player.energy = Math.max(0, this.player.energy - weapon.energyCost);
     }
-    const hasteFireMult = this.player.hasteTimer > 0 ? 1.45 : 1.0;
+    const hasteFireMult = (this.player.hasteTimer > 0 ? 1.45 : 1.0) * stats.fireRateMult * (this.player.critFrenzyTimer > 0 ? 1.15 : 1.0);
     this.player.fireCooldown = 1 / (weapon.fireRate * hasteFireMult);
 
     // Query exact barrel tip BEFORE applying kickback so projectile & flash originate right at the muzzle!
@@ -1570,7 +1633,9 @@ export class GameEngine {
     }
 
     const critRoll = Math.random() * 100 < weapon.critChance + stats.critBonus;
-    const dmg = Math.max(1, Math.round(weapon.damage * stats.damageMult * (critRoll ? 1.85 : 1)));
+    // critDamage: engine baseline 1.85 + build increments incl. overflow (M2 docs v1.2)
+    const critMult = this.build.stats.critDamage;
+    const dmg = Math.max(1, Math.round(weapon.damage * stats.damageMult * (critRoll ? critMult : 1)));
 
     audio.shoot(weapon.kind);
 
@@ -1707,7 +1772,10 @@ export class GameEngine {
       return;
     }
 
-    const count = weapon.projectiles;
+    let count = weapon.projectiles;
+    if (weapon.kind === 'bullet' || weapon.kind === 'spread') {
+      count += this.build.stats.extraProjectiles; // M2: barrage relics/perks
+    }
     const spreadRad = (weapon.spread * Math.PI) / 180;
     for (let i = 0; i < count; i++) {
       let angleOffset = 0;
@@ -1737,7 +1805,7 @@ export class GameEngine {
         coreColor: weapon.accentColor,
         life: weapon.kind === 'spread' ? 0.55 : 1.35,
         maxLife: 1.35,
-        pierceLeft: weapon.pierce || 0,
+        pierceLeft: (weapon.pierce || 0) + this.build.stats.extraPierce,
         blastRadius: weapon.blastRadius || 0,
         homing: weapon.kind === 'homing',
         hitIds: new Set<number>(),
@@ -1753,6 +1821,7 @@ export class GameEngine {
   }
 
   private updatePet(dt: number) {
+    const stats = this.runStats(); // M2: pet damage/cadence bonuses
     this.pet.animTime += dt * 6;
     if (this.pet.attackCd > 0) this.pet.attackCd -= dt;
     if (this.pet.pounceTimer > 0) this.pet.pounceTimer = Math.max(0, this.pet.pounceTimer - dt * 4.5);
@@ -1809,8 +1878,46 @@ export class GameEngine {
         color: '#38bdf8',
       });
       this.spawnImpactFlash(targetEnemy.x, targetEnemy.y, '#7dd3fc', 12);
-      this.damageEnemy(targetEnemy, 4, false, Math.cos(slashAng) * 50, Math.sin(slashAng) * 50);
+      this.pet.attackCd = 1.05 / this.build.stats.petAttackCdMult; // cat_bell +20%
+      const petDmg = Math.max(1, Math.round(4 * stats.petDamageMult));
+      this.damageEnemy(targetEnemy, petDmg, false, Math.cos(slashAng) * 50, Math.sin(slashAng) * 50, false, 'pet');
       this.spawnBurst(targetEnemy.x, targetEnemy.y, '#38bdf8', 7, 80);
+    }
+
+    // relic_clockwork_cat: homing shot every 3s (70% weapon damage × pet mult)
+    if (this.mode === 'PLAYING' && this.build.hasTriggerEffect('pet_attack', 'cat_shot')) {
+      this.pet.shotTimer -= dt;
+      if (this.pet.shotTimer <= 0) {
+        this.pet.shotTimer = 3;
+        const target = this.enemies
+          .filter((en) => en.state !== 'spawning')
+          .sort((a, b) => Math.hypot(a.x - this.pet.x, a.y - this.pet.y) - Math.hypot(b.x - this.pet.x, b.y - this.pet.y))[0];
+        const weapon = this.player.weapons[this.player.activeWeaponIdx];
+        if (target && weapon) {
+          const ang = Math.atan2(target.y - this.pet.y, target.x - this.pet.x);
+          const dmg = Math.max(1, Math.round(weapon.damage * stats.damageMult * 0.7 * stats.petDamageMult));
+          this.projectiles.push({
+            id: this.nextProjId++,
+            fromPlayer: true,
+            kind: 'homing',
+            x: this.pet.x,
+            y: this.pet.y,
+            vx: Math.cos(ang) * 260,
+            vy: Math.sin(ang) * 260,
+            radius: 4,
+            damage: dmg,
+            crit: false,
+            color: '#38bdf8',
+            coreColor: '#e0f2fe',
+            life: 1.4,
+            maxLife: 1.4,
+            pierceLeft: 0,
+            blastRadius: 0,
+            homing: true,
+            hitIds: new Set<number>(),
+          });
+        }
+      }
     }
   }
 
@@ -1881,6 +1988,13 @@ export class GameEngine {
             audio.setMusicTrack('dungeon');
           }
           this.onRoomCleared(room);
+          gameBus.emit('room:cleared', { roomId: room.id, type: room.type });
+          // M2 field_repair: every 2 combat rooms → 1 HP
+          const heal = this.build.onRoomCleared(room.type);
+          if (heal > 0 && this.player.hp < this.player.maxHp) {
+            this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
+            this.addFloatingText(this.player.x, this.player.y - 24, `+${heal} HP`, '#4ade80', 1);
+          }
           this.emitHud();
         }
       }
@@ -2063,8 +2177,10 @@ export class GameEngine {
         e.poisonTimer -= dt;
         e.poisonTick -= dt;
         if (e.poisonTick <= 0) {
-          e.poisonTick = 0.45;
-          this.damageEnemy(e, 4, false, 0, 0, true);
+          e.poisonTick = this.build.poisonTickInterval();
+          // relic_plague_vial: each stack +12% tick damage (max 5)
+          const stacks = this.poisonAmpStacks.get(e.id) || 0;
+          this.damageEnemy(e, Math.max(1, Math.round(4 * (1 + stacks * 0.12))), false, 0, 0, true);
           this.spawnBurst(e.x, e.y, '#4ade80', 3, 40);
           if (e.hp <= 0) continue;
         }
@@ -2103,7 +2219,7 @@ export class GameEngine {
       const angleToPlayer = Math.atan2(dy, dx);
       e.facing = dx >= 0 ? 1 : -1;
 
-      const speedMult = e.slowTimer > 0 ? 0.52 : 1;
+      const speedMult = e.slowTimer > 0 ? this.build.chillSpeedFactor() : 1; // M2: deep_chill strength
 
       // Ambient elemental & aura particles for NPCs & Bosses
       if ((e.type === 'flame_imp' || e.type === 'boss_overlord') && Math.random() < dt * (e.isBoss ? 14 : 7)) {
@@ -2686,6 +2802,30 @@ export class GameEngine {
       }
 
       if (this.isSolidTileAt(p.x, p.y)) {
+        // perk_bullet_bounce: player bullets bounce off walls once at 70% damage
+        if (
+          p.fromPlayer &&
+          this.build.stats.bulletBounce &&
+          !p.bounced &&
+          (p.kind === 'bullet' || p.kind === 'spread' || p.kind === 'cryo' || p.kind === 'poison')
+        ) {
+          // find the collision axis by testing each component separately
+          const hitX = this.isSolidTileAt(p.x - p.vx * 0.02, p.y);
+          const hitY = this.isSolidTileAt(p.x, p.y - p.vy * 0.02);
+          if (hitX && !hitY) p.vx = -p.vx;
+          else if (hitY && !hitX) p.vy = -p.vy;
+          else {
+            p.vx = -p.vx;
+            p.vy = -p.vy;
+          }
+          p.x -= Math.sign(p.vx) * 3;
+          p.y -= Math.sign(p.vy) * 3;
+          p.bounced = true;
+          p.damage = Math.max(1, Math.round(p.damage * 0.7));
+          this.spawnBurst(p.x, p.y, p.color, 4, 70);
+          alive.push(p);
+          continue;
+        }
         if (p.blastRadius > 0) {
           this.triggerExplosion(p.x, p.y, p.blastRadius, p.damage, p.fromPlayer);
         } else {
@@ -2723,12 +2863,27 @@ export class GameEngine {
               consumed = true;
               break;
             } else {
-              this.damageEnemy(e, p.damage, p.crit, p.vx * 0.14, p.vy * 0.14);
+              this.damageEnemy(e, p.damage, p.crit, p.vx * 0.14, p.vy * 0.14, false, 'direct');
               if (p.kind === 'cryo') {
-                e.slowTimer = 2.6;
+                e.slowTimer = 2.6 * this.build.stats.statusDurationMult;
               } else if (p.kind === 'poison') {
-                e.poisonTimer = 3.2;
-                e.poisonTick = 0.45;
+                e.poisonTimer = 3.2 * this.build.stats.statusDurationMult;
+                e.poisonTick = this.build.poisonTickInterval();
+              }
+              // relic_plague_vial: direct hits on poisoned targets stack +12% tick dmg
+              if (e.poisonTimer > 0 && this.build.hasTriggerEffect('on_hit', 'poison_amplify')) {
+                this.poisonAmpStacks.set(e.id, Math.min(5, (this.poisonAmpStacks.get(e.id) || 0) + 1));
+              }
+              // M2 coatings (frost_coating / venom_coating / frost_salt)
+              for (const fx of this.build.onDirectHit(p.crit)) {
+                if (fx.kind === 'chill') {
+                  e.slowTimer = Math.max(e.slowTimer, fx.duration);
+                } else if (fx.kind === 'poison') {
+                  e.poisonTimer = Math.max(e.poisonTimer, fx.duration);
+                  e.poisonTick = this.build.poisonTickInterval();
+                } else if (fx.kind === 'explosive_tip') {
+                  this.runBuildEffects([fx], { x: p.x, y: p.y });
+                }
               }
               if (p.pierceLeft > 0) {
                 p.pierceLeft--;
@@ -2741,6 +2896,19 @@ export class GameEngine {
         }
         if (consumed) continue;
       } else {
+        // perk_melee_deflect: swings shatter enemy projectiles in arc
+        if (
+          this.build.stats.meleeDeflect &&
+          this.player.meleeSwingTimer > 0 &&
+          Math.hypot(this.player.x - p.x, this.player.y - p.y) <= 72
+        ) {
+          const angDiff = Math.abs(this.angleDiff(Math.atan2(p.y - this.player.y, p.x - this.player.x), this.player.aimAngle));
+          if (angDiff <= 1.25) {
+            this.spawnBurst(p.x, p.y, '#e2e8f0', 5, 85);
+            this.player.energy = Math.min(this.player.maxEnergy, this.player.energy + 2);
+            continue;
+          }
+        }
         if (Math.hypot(this.player.x - p.x, this.player.y - p.y) <= this.player.radius + p.radius - 2) {
           this.damagePlayer(p.damage);
           this.spawnBurst(p.x, p.y, p.color, 5, 80);
@@ -2876,8 +3044,28 @@ export class GameEngine {
     }
   }
 
-  private damageEnemy(e: EnemyEntity, damage: number, crit: boolean, kx: number, ky: number, silent: boolean = false) {
-    e.hp -= damage;
+  private damageEnemy(
+    e: EnemyEntity,
+    damage: number,
+    crit: boolean,
+    kx: number,
+    ky: number,
+    silent: boolean = false,
+    source: 'direct' | 'aoe' | 'pet' = 'direct',
+  ) {
+    /* M2: conditional damage (frostbite_lamp / prism_round / hazard_ward …)
+     * resolved here, before HP is touched (docs §2.2 on_hit). */
+    let final = damage;
+    if (source !== 'aoe' || damage > 0) {
+      const cond = this.build.damageModifier(this.targetCtx(e));
+      if (cond !== 1) final = Math.max(1, Math.round(final * cond));
+      // conditional critDamage (assassins_lens low-HP bonus), scaled by the base crit mult
+      if (crit) {
+        const critBonus = this.build.critDamageBonus(this.targetCtx(e));
+        if (critBonus > 0) final += Math.max(1, Math.round((final / this.build.stats.critDamage) * critBonus));
+      }
+    }
+    e.hp -= final;
     e.hitFlash = 0.11;
     if (!e.isBoss && (kx !== 0 || ky !== 0)) {
       this.moveWithCollision(e, kx * 0.05, ky * 0.05);
@@ -2888,10 +3076,17 @@ export class GameEngine {
     this.addFloatingText(
       e.x + (Math.random() - 0.5) * 14,
       e.y - e.radius - 6,
-      crit ? `${damage}!` : `${damage}`,
+      crit ? `${final}!` : `${final}`,
       crit ? '#fde047' : '#ff4d24',
       crit ? 1.32 : 1.12
     );
+    gameBus.emit('enemy:damaged', {
+      type: e.type,
+      damage: final,
+      isCrit: crit,
+      targetChilled: e.slowTimer > 0,
+      targetPoisoned: e.poisonTimer > 0,
+    });
     this.spawnImpactFlash(
       e.x + (Math.random() - 0.5) * 8,
       e.y + (Math.random() - 0.5) * 8,
@@ -2900,25 +3095,53 @@ export class GameEngine {
     );
     this.spawnBurst(e.x, e.y, crit ? '#fde047' : '#fb923c', crit ? 10 : 6, 115);
     this.spawnBurst(e.x, e.y, '#ffffff', crit ? 4 : 2, 85);
+    if (crit && source === 'direct') {
+      // M2 on_crit triggers: splash / bounce / energy / frenzy (docs §2.2)
+      this.runBuildEffects(this.build.onCritHit(), { x: e.x, y: e.y });
+    }
+    /* relic_winters_verdict: 4 consecutive hits on a chilled target → freeze + shatter */
+    const fv = this.build.triggerParams('on_hit', 'frost_verdict');
+    if (fv && source === 'direct' && !e.isBoss && e.slowTimer > 0 && e.hp > 0) {
+      const hits = (this.frostVerdictHits.get(e.id) || 0) + 1;
+      if (hits >= fv.hits) {
+        this.frostVerdictHits.delete(e.id);
+        e.slowTimer = Math.max(e.slowTimer, fv.freeze);
+        const weapon = this.player.weapons[this.player.activeWeaponIdx];
+        const shatter = Math.max(1, Math.round(weapon.damage * this.runStats().damageMult * fv.dmgPct));
+        this.spawnShockwave(e.x, e.y, 64, '#38bdf8', 0.3, 4);
+        this.addFloatingText(e.x, e.y - e.radius - 16, `${shatter}!`, '#7dd3fc', 1.2);
+        e.hp -= shatter;
+        if (e.hp <= 0) this.killEnemy(e, true);
+      } else {
+        this.frostVerdictHits.set(e.id, hits);
+      }
+    }
     if (crit) {
       this.spawnShockwave(e.x, e.y, 24, '#fde047', 0.18, 2.5);
       this.hitstopTimer = Math.max(this.hitstopTimer, 0.032);
     }
     if (e.hp <= 0) {
-      this.killEnemy(e);
+      this.killEnemy(e, crit);
     }
   }
 
-  private killEnemy(e: EnemyEntity) {
+  private killEnemy(e: EnemyEntity, crit: boolean = false) {
     if (!this.enemies.some((en) => en.id === e.id)) return;
     this.enemies = this.enemies.filter((en) => en.id !== e.id);
+    this.frostVerdictHits.delete(e.id);
+    this.poisonAmpStacks.delete(e.id);
     this.runKills++;
     audio.enemyDie();
     this.spawnBurst(e.x, e.y, e.isBoss ? '#fbbf24' : '#f97316', e.isBoss ? 44 : 18, e.isBoss ? 220 : 135);
     this.spawnImpactFlash(e.x, e.y, e.isBoss ? '#fef08a' : '#fb923c', e.isBoss ? 52 : 22);
     this.spawnShockwave(e.x, e.y, e.isBoss ? 96 : 32, e.isBoss ? '#fbbf24' : '#fb923c', e.isBoss ? 0.45 : 0.22, e.isBoss ? 5 : 2.5);
 
-    const stats = computePlayerStats(this.meta);
+    // M2 on_kill triggers: freeze_nearby / ice_shatter / poison_spread / poison_cloud / energy / heals
+    if (!e.isBoss) {
+      this.runBuildEffects(this.build.onKill(this.targetCtx(e), crit), { x: e.x, y: e.y });
+    }
+
+    const stats = this.runStats();
 
     if (e.isBoss) {
       this.runBossesSlain++;
@@ -3003,31 +3226,78 @@ export class GameEngine {
   private damagePlayer(amount: number) {
     if (this.player.iFrames > 0 || this.mode !== 'PLAYING') return;
 
+    /* M2: damage reduction — shield-up conditional (iron_plating) included while shielded */
+    const dr = this.player.shield > 0 ? this.build.stats.damageReductionShieldUp : this.build.stats.damageReduction;
+    amount = Math.max(1, Math.round(amount * (1 - dr)));
+
     this.player.iFrames = 0.65;
     this.player.hitFlash = 0.22;
     this.player.shieldRegenTimer = 0;
     this.player.shieldRegenAcc = 0;
     this.shakeMag = Math.max(this.shakeMag, 6);
 
+    const hadShield = this.player.shield > 0;
+    let shieldAbsorbed = 0;
+    let brokeShield = false;
+
     if (this.player.shield > 0) {
-      const absorbed = Math.min(this.player.shield, amount);
-      this.player.shield -= absorbed;
-      const rem = amount - absorbed;
+      shieldAbsorbed = Math.min(this.player.shield, amount);
+      this.player.shield -= shieldAbsorbed;
+      let rem = amount - shieldAbsorbed;
+      brokeShield = hadShield && this.player.shield <= 0;
+
+      // perk_shield_gate: overflow interception, once per shield cycle
+      if (rem > 0 && this.build.tryAegisGate(true)) {
+        rem = 0;
+        this.player.iFrames = 0.6;
+        this.addFloatingText(this.player.x, this.player.y - 34, 'AEGIS GATE', '#38bdf8', 1.1);
+      }
       if (rem > 0) {
         this.player.hp = Math.max(0, this.player.hp - rem);
       }
       audio.playerHit(rem === 0);
       this.addFloatingText(this.player.x, this.player.y - 20, `-${amount}`, rem > 0 ? '#ef4444' : '#cbd5e1', 1.1);
+
+      if (brokeShield) {
+        // M2 on_shield_break: shield_burst / retribution_aegis shockwaves
+        this.runBuildEffects(this.build.onShieldBreak(), { x: this.player.x, y: this.player.y });
+      }
     } else {
       this.player.hp = Math.max(0, this.player.hp - amount);
       audio.playerHit(false);
       this.addFloatingText(this.player.x, this.player.y - 20, `-${amount}`, '#ef4444', 1.2);
     }
 
+    gameBus.emit('player:damaged', { amount, shieldAbsorbed, brokeShield });
+
+    /* M2 thorns (thorn_mail / thorned_plate / carapace): reflect capped at maxShield×30 */
+    const thorns = this.build.computeThorns(amount, this.player.maxShield);
+    if (thorns >= 1) {
+      const attacker = this.enemies
+        .filter((en) => en.state !== 'spawning')
+        .sort((a, b) => Math.hypot(a.x - this.player.x, a.y - this.player.y) - Math.hypot(b.x - this.player.x, b.y - this.player.y))
+        .find((en) => Math.hypot(en.x - this.player.x, en.y - this.player.y) <= 130);
+      if (attacker) {
+        this.damageEnemy(attacker, Math.round(thorns), false, 0, 0, true, 'aoe');
+        this.spawnBurst(attacker.x, attacker.y, '#f43f5e', 6, 90);
+      }
+    }
+
     this.spawnBurst(this.player.x, this.player.y, '#ef4444', 10, 110);
     this.emitHud();
 
     if (this.player.hp <= 0) {
+      /* M2 fatal-save order: emergency_barrier → phoenix_ember → death (docs §2.2) */
+      const save = this.build.onFatal(this.player.maxHp);
+      if (save) {
+        this.player.hp = save.healTo;
+        this.player.iFrames = save.invuln;
+        this.addFloatingText(this.player.x, this.player.y - 40, save.source === 'perk_emergency_barrier' ? 'EMERGENCY BARRIER!' : 'PHOENIX EMBER!', '#fde047', 1.3);
+        this.spawnShockwave(this.player.x, this.player.y, 90, '#fde047', 0.4, 5);
+        this.emitHud();
+        return;
+      }
+      gameBus.emit('player:died', null);
       this.finishRun(false);
     }
   }
@@ -3035,6 +3305,219 @@ export class GameEngine {
   /** Floor id in 'act-level' form (docs §2.2): index 0 → '1-1', 8 → '3-3'. */
   private floorIdOf(index: number): string {
     return `${Math.floor(index / 3) + 1}-${(index % 3) + 1}`;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* M2 Build system integration (docs/M2_BUILD_ARCHITECTURE_DRAFT §4)   */
+  /* ------------------------------------------------------------------ */
+
+  /** Base+upgrade+build stats snapshot (use INSTEAD of computePlayerStats). */
+  private runStats() {
+    return computeRunStats(this.meta, this.build.stats, this.build.dynamicDamageBonus());
+  }
+
+  /** Re-apply derived maxima when relics/perks change mid-run. */
+  private applyBuildStats(): void {
+    if (this.mode !== 'PLAYING') return;
+    const stats = this.runStats();
+    this.player.maxHp = stats.maxHp;
+    this.player.maxShield = stats.maxShield;
+    this.player.maxEnergy = stats.maxEnergy;
+    this.player.dashMaxCooldown = stats.dashCooldown;
+    this.player.hp = Math.min(this.player.hp, this.player.maxHp);
+    this.player.shield = Math.min(this.player.shield, this.player.maxShield);
+    this.player.energy = Math.min(this.player.energy, this.player.maxEnergy);
+    this.emitHud();
+  }
+
+  /** Boss perk pick: +1 shield (docs v1.2 — boss offers refill 1 shield). */
+  public grantPerkShieldRefill(): void {
+    if (this.mode !== 'PLAYING') return;
+    this.player.shield = Math.min(this.player.maxShield, this.player.shield + 1);
+    this.addFloatingText(this.player.x, this.player.y - 28, '+1 SHIELD', '#38bdf8', 1);
+    this.spawnBurst(this.player.x, this.player.y, '#38bdf8', 8, 70);
+    this.emitHud();
+  }
+
+  /** Target state snapshot for conditional modifiers. */
+  private targetCtx(e: EnemyEntity): DamageTargetCtx {
+    return {
+      chilled: e.slowTimer > 0,
+      poisoned: e.poisonTimer > 0,
+      fullHp: e.hp >= e.maxHp - 0.001,
+      lowHp: e.hp < e.maxHp * 0.35,
+    };
+  }
+
+  /** Execute BuildEffect list returned by BuildManager decision APIs. */
+  private runBuildEffects(effects: BuildEffect[], at: { x: number; y: number }, powerPct = 1): void {
+    const weapon = this.player.weapons[this.player.activeWeaponIdx];
+    const stats = this.runStats();
+    for (const fx of effects) {
+      switch (fx.kind) {
+        case 'crit_splash':
+        case 'ice_shatter': {
+          const dmg = Math.max(1, Math.round(weapon.damage * stats.damageMult * fx.dmgPct * powerPct));
+          if (fx.kind === 'ice_shatter' && fx.chill > 0) {
+            for (const e of [...this.enemies]) {
+              if (Math.hypot(e.x - at.x, e.y - at.y) <= fx.radius + e.radius) e.slowTimer = Math.max(e.slowTimer, fx.chill);
+            }
+          }
+          this.triggerExplosion(at.x, at.y, fx.radius, dmg, true);
+          break;
+        }
+        case 'crit_bounce': {
+          const dmg = Math.max(1, Math.round(weapon.damage * stats.damageMult * fx.dmgPct));
+          const targets = this.enemies
+            .filter((e) => e.state !== 'spawning')
+            .sort((a, b) => Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y))
+            .slice(0, fx.targets);
+          for (const tg of targets) {
+            const ang = Math.atan2(tg.y - at.y, tg.x - at.x);
+            this.projectiles.push({
+              id: this.nextProjId++,
+              fromPlayer: true,
+              kind: 'homing',
+              x: at.x,
+              y: at.y,
+              vx: Math.cos(ang) * 300,
+              vy: Math.sin(ang) * 300,
+              radius: 4,
+              damage: dmg,
+              crit: false,
+              color: '#fde047',
+              coreColor: '#fef08a',
+              life: 1.0,
+              maxLife: 1.0,
+              pierceLeft: 0,
+              blastRadius: 0,
+              homing: true,
+              hitIds: new Set<number>(),
+            });
+          }
+          break;
+        }
+        case 'crit_energy':
+          this.player.energy = Math.min(this.player.maxEnergy, this.player.energy + fx.energy * powerPct);
+          break;
+        case 'crit_frenzy':
+          this.player.critFrenzyTimer = Math.max(this.player.critFrenzyTimer, fx.duration);
+          break;
+        case 'chill':
+        case 'freeze_nearby': {
+          const radius = fx.kind === 'chill' ? 0 : fx.radius;
+          for (const e of [...this.enemies]) {
+            if (e.state === 'spawning') continue;
+            if (radius === 0 || Math.hypot(e.x - at.x, e.y - at.y) <= radius + e.radius) {
+              e.slowTimer = Math.max(e.slowTimer, fx.duration);
+            }
+          }
+          break;
+        }
+        case 'poison':
+          // Applied to the hit target directly by the caller (needs the enemy ref).
+          break;
+        case 'explosive_tip':
+          if (Math.random() < fx.chance) {
+            const dmg = Math.max(1, Math.round(weapon.damage * stats.damageMult * fx.dmgPct));
+            this.triggerExplosion(at.x, at.y, fx.radius, dmg, true);
+          }
+          break;
+        case 'poison_spread':
+          for (const e of [...this.enemies]) {
+            if (e.state === 'spawning' || e.poisonTimer > 0) continue;
+            if (Math.hypot(e.x - at.x, e.y - at.y) <= fx.radius + e.radius) {
+              e.poisonTimer = Math.max(e.poisonTimer, 3.2 * this.build.stats.statusDurationMult);
+              e.poisonTick = this.build.poisonTickInterval();
+            }
+          }
+          break;
+        case 'poison_cloud':
+          this.hazards.push({
+            id: this.nextHazardId++,
+            kind: 'poison',
+            x: at.x,
+            y: at.y,
+            radius: fx.radius,
+            timer: fx.duration,
+            maxTimer: fx.duration,
+            damage: Math.max(1, Math.round(weapon.damage * stats.damageMult * fx.dmgPct)),
+            tickTimer: 0.1,
+            fromPlayer: true,
+          });
+          break;
+        case 'kill_energy':
+          this.player.energy = Math.min(this.player.maxEnergy, this.player.energy + fx.energy);
+          break;
+        case 'kill_heal':
+          if (this.player.hp < this.player.maxHp) {
+            this.player.hp = Math.min(this.player.maxHp, this.player.hp + fx.heal);
+            this.addFloatingText(this.player.x, this.player.y - 24, `+${fx.heal} HP`, '#4ade80', 1);
+          }
+          break;
+        case 'shockwave': {
+          const dmg = Math.max(1, Math.round(weapon.damage * stats.damageMult * fx.dmgPct));
+          this.spawnShockwave(at.x, at.y, fx.radius, '#7dd3fc', 0.32, 4.5);
+          for (const e of [...this.enemies]) {
+            if (e.state === 'spawning') continue;
+            if (Math.hypot(e.x - at.x, e.y - at.y) <= fx.radius + e.radius) {
+              if (fx.stun > 0) e.slowTimer = Math.max(e.slowTimer, fx.stun);
+              this.damageEnemy(e, dmg, false, 0, 0, false, 'aoe');
+            }
+          }
+          break;
+        }
+        case 'soul_fire': {
+          const dmg = Math.max(1, Math.round(weapon.damage * stats.damageMult * fx.dmgPct * powerPct));
+          for (let i = 0; i < fx.count; i++) {
+            const ang = Math.random() * Math.PI * 2;
+            this.projectiles.push({
+              id: this.nextProjId++,
+              fromPlayer: true,
+              kind: 'homing',
+              x: at.x + Math.cos(ang) * 14,
+              y: at.y + Math.sin(ang) * 14,
+              vx: Math.cos(ang) * 220,
+              vy: Math.sin(ang) * 220,
+              radius: 5,
+              damage: dmg,
+              crit: false,
+              color: '#a5f3fc',
+              coreColor: '#ecfeff',
+              life: fx.duration,
+              maxLife: fx.duration,
+              pierceLeft: 0,
+              blastRadius: 0,
+              homing: true,
+              hitIds: new Set<number>(),
+            });
+          }
+          break;
+        }
+        case 'echo_cast':
+          this.buildTimers.push({
+            t: fx.delay,
+            fn: () => {
+              this.runBuildEffects(
+                this.build.onSkillCast().filter((f) => f.kind !== 'echo_cast'),
+                { x: this.player.x, y: this.player.y },
+                fx.powerPct,
+              );
+            },
+          });
+          break;
+        case 'phantoms':
+          this.build.setPhantomCount(Math.min(fx.max, this.build.dynamicDamageBonus() / 0.12 + fx.count));
+          this.player.phantomTimer = 12;
+          this.spawnBurst(this.player.x, this.player.y, '#c4b5fd', 16, 120);
+          break;
+        case 'reveal_rooms':
+          for (const room of this.floor.rooms) {
+            if (room.type === 'portal' || room.type === 'treasure' || room.type === 'boss') room.discovered = true;
+          }
+          break;
+      }
+    }
   }
 
   private finishRun(victory: boolean) {
@@ -3089,6 +3572,8 @@ export class GameEngine {
   }
 
   private updatePickups(dt: number) {
+    const stats = this.runStats();
+    const pullRadius = Math.min(460, 85 * stats.pickupRadiusMult); // M2 magnet relic
     const remaining: PickupItem[] = [];
     for (const p of this.floor.pickups) {
       p.x += p.vx * dt;
@@ -3101,17 +3586,17 @@ export class GameEngine {
         const dx = this.player.x - p.x;
         const dy = this.player.y - p.y;
         const dist = Math.hypot(dx, dy);
-        if (dist < 85 && dist > 1) {
-          const pull = 280 * (1 - dist / 100);
+        if (dist < pullRadius && dist > 1) {
+          const pull = 280 * (1 - dist / (pullRadius + 15));
           p.x += (dx / dist) * pull * dt;
           p.y += (dy / dist) * pull * dt;
         }
         if (dist < 16) {
           if (p.type === 'coin') {
-            this.runCoins += p.value;
+            this.runCoins += Math.max(1, Math.round(p.value * stats.dropMult)); // M2 goldMult folded
             audio.pickupCoin();
           } else if (p.type === 'gem') {
-            this.runGems += p.value;
+            this.runGems += Math.max(1, Math.round(p.value * stats.gemMult)); // M2 soulGemMult
             audio.pickupGem();
             this.addFloatingText(this.player.x, this.player.y - 22, `+${p.value} GEM`, '#38bdf8', 0.9);
           } else if (p.type === 'energy') {
@@ -3122,6 +3607,7 @@ export class GameEngine {
             audio.pickupGem();
             this.addFloatingText(this.player.x, this.player.y - 22, `+${p.value} HP`, '#4ade80', 1);
           }
+          gameBus.emit('pickup:collected', { kind: p.type });
           continue;
         }
       }
@@ -5356,7 +5842,7 @@ export class GameEngine {
         : 'SAFE';
 
     const clearedRooms = this.floor.rooms.filter((r) => r.cleared).length;
-    const stats = computePlayerStats(this.meta);
+    const stats = this.runStats();
     const hero = stats.hero;
     const heroLoc = tHero(hero);
 
@@ -5422,6 +5908,7 @@ export class GameEngine {
       bannerSubtext: this.bannerSubtext,
       kills: this.runKills,
       dayNumber: this.meta.totalRuns + 1,
+      relics: this.build.listRelics(getLanguage()),
       activeBuffs,
     });
   }

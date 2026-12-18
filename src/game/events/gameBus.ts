@@ -29,6 +29,22 @@ export interface GameEventMap {
   'story:ended': { scriptId: string; skipped: boolean };
   /** A story flag was applied (beacon choice, pact, fragment pickups …). */
   'flag:set': { key: string; value: boolean | string };
+  /* ---- M2 build system (engine → BuildManager / UI) ---- */
+  'enemy:damaged': {
+    type: string;
+    damage: number;
+    isCrit: boolean;
+    targetChilled: boolean;
+    targetPoisoned: boolean;
+  };
+  'player:damaged': { amount: number; shieldAbsorbed: number; brokeShield: boolean };
+  'player:died': null;
+  'room:cleared': { roomId: number; type: string };
+  'skill:cast': { heroId: string };
+  'pickup:collected': { kind: string };
+  /* BuildManager → UI: a perk 3-choice is due (engine paused via hook). */
+  'perk:offer': import('../build/buildManager').PerkOffer;
+  'relic:acquired': { id: string; name: string; rarity: string };
 }
 
 type Handler<K extends keyof GameEventMap> = (payload: GameEventMap[K]) => void;

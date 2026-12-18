@@ -269,6 +269,10 @@ export interface PerkDef {
 5. 数据接口升级为 `modifiers` + `triggers` 复合结构；实现目录定为 `src/game/build/`，经 `gameBus` 协同。
 
 **待办（等 work1 M1 过审后对齐）**
-- [x] work1 已提交 M2 架构/数值草案并获 bigger 批准开工：暴击 ×1.85、Boss HP 520/700/900、精准 8 次三选一、减伤 ≤50%/CD ≤55%/暴击溢出 ×0.5/反伤上限 maxShield×30 全部对齐；逐条校准见 work1 `docs/M2_CALIBRATION_TABLE.md`。
+- [x] work1 已提交 M2 架构/数值草案并获 bigger 批准开工：暴击 ×1.85、Boss HP 520/700/900、精准 8 次三选一、减伤 ≤50%/CD ≤55%/暴击溢出 ×0.5/反伤上限 maxShield×30 全部对齐；逐条校准见 work1 `docs/M2_CALIBRATION_TABLE.md`（已生成：`scripts/generate-calibration-table.ts` 从数据层导出，60 条与代码一一对应）。
 - [x] 条件增伤由 `BuildManager` 在伤害结算前按目标状态判定（work1 草案已含挂载点）。
-- [ ] M2 遗物/天赋/事件接入后，由 bigger 做 M2 架构评审与玩法验收（4 流派可感知、3 结局可达）。
+- [x] M2 step ② buildManager 运行时 + 引擎挂载（2026-12-18）：`src/game/build/buildManager.ts`（派生 stats + 硬上限 + 8 次三选一抽取/防重 + 免死顺序 + aegis gate + 荆棘封顶）· `computeRunStats`（data.ts）· 引擎挂载点（暴击/弹幕/穿透/弹射/弹反/涂层/毒频/深寒/凛冬审判/疫病烧瓶/反伤/蓝盾/免死/战地修整/罗盘/磁力/猫铃/发条随从/魂火/回响/幻影）· 宝箱遗物掉落（Boss 箱必出/宝物箱 45%）。
+- [x] M2 step ③ PerkChoiceModal + HUD 遗物栏（2026-12-18）：过层三选一（暂停栈 'perk'，Esc 不可关，Story 互斥延期触发）· GameHud 稀有度描边遗物栏（hover tooltip，>8 折叠 +N）· Boss 后选择回盾 +1。
+- [ ] M2 step ④ 事件房/隐藏房/碎片接入（架构草案 §4，含 `abyss` 预埋）。
+- [ ] M2 step ⑤ 数值验收：4 流派成型实测 + Boss TTK 表（Boss HP 520/700/900 引擎侧同步上调）。
+- [ ] M2 全部接入后，由 bigger 做 M2 架构评审与玩法验收（4 流派可感知、3 结局可达）。

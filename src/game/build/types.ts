@@ -106,7 +106,8 @@ export interface PerkDef {
 
 export interface ResolvedBuildStats {
   critChance: number; // percentage points, may exceed 100 (overflow → critDamage)
-  critDamage: number; // includes +0.5 per point of crit overflow
+  critDamage: number; // includes +0.005 per point of crit overflow, base 1.85
+  /** Additive bonus folded into computePlayerStats().damageMult (0 = none). */
   damageMult: number;
   fireRateMult: number;
   extraProjectiles: number;
@@ -115,16 +116,22 @@ export interface ResolvedBuildStats {
   maxShieldBonus: number;
   shieldRegenMult: number;
   shieldDelayBonus: number; // seconds (negative = faster)
+  shieldDelayMult: number; // multiplicative on the regen delay (quick_recharge)
   maxEnergyBonus: number; // absolute
   moveSpeedMult: number;
   dashCdMult: number; // clamped ≥ 0.45
   skillCdMult: number; // clamped ≥ 0.45 (i.e. ≤ 55% reduction)
   skillPowerMult: number;
   petDamageMult: number;
+  /** Pet melee attack cadence multiplier (cat_bell cat_attack_speed). */
+  petAttackCdMult: number;
+  statusDurationMult: number;
   pickupRadiusMult: number;
   goldMult: number;
   soulGemMult: number;
-  damageReduction: number; // clamped ≤ 0.50
+  damageReduction: number; // clamped ≤ 0.50 (unconditional part)
+  /** DR including shield_up conditional (iron_plating), clamped ≤ 0.50. */
+  damageReductionShieldUp: number;
   shopPriceMult: number; // clamped ≥ 0.5
   /* mechanics (booleans from triggers) */
   bulletBounce: boolean;

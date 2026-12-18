@@ -266,6 +266,8 @@ export interface Projectile {
   curveRate?: number;
   curveDecay?: number;
   trail?: Array<{ x: number; y: number }>;
+  /** perk_bullet_bounce: this shot already bounced off a wall. */
+  bounced?: boolean;
   hitIds: Set<number>;
 }
 
@@ -427,5 +429,7 @@ export interface HudSnapshot {
   bannerSubtext: string | null;
   kills: number;
   dayNumber: number;
+  /** M2 relic bar (HUD row above the skill bar). */
+  relics: Array<{ id: string; name: string; desc: string; rarity: string; stacks: number }>;
   activeBuffs: Array<{ id: string; label: string; color: string; icon: 'sword' | 'shield' | 'coin' | 'bolt' }>;
 }
