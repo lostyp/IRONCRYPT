@@ -1,6 +1,6 @@
-# IRONCRYPT — M2 遗物 / 过层三选一天赋 设定草案（v1.1）
+# IRONCRYPT — M2 遗物 / 过层三选一天赋 设定草案（v1.2）
 
-> 2026-12-18 · jackey 起草；**v1.1 已按 bigger 评审修订**（机制改写型天赋替换数值天赋、反伤倍率化与硬上限、RelicDef/PerkDef 复合效果接口、M2 结局/多语言口径）。
+> 2026-12-18 · jackey 起草；v1.1 按 bigger 评审修订；**v1.2 对齐 work1 `docs/M2_BUILD_ARCHITECTURE_DRAFT.md` 三项已拍板基线**（暴击倍率 ×1.85、Boss HP 520/700/900、全流程精准 8 次三选一）。
 > 数值为基准草案（按现有 10 武器、6 升级线、猫伙伴、slow/poison 状态体系设计），work1 可按引擎单位换算微调，但请保持 **id / 名称 / 构筑标签 / 核心机制** 不变，方便文案与本地化对齐。
 > 覆盖：**30 件局内遗物/恩赐**（4 档稀有度，支撑 4 条流派：暴击弹幕 / 冰毒异常 / 护盾反伤 / 技能召唤）+ **30 个过层三选一天赋**（每过一小关或 Boss 后 3 选 1）+ M2 推荐的 15 条代表事件与 6 碎片点位。
 
@@ -16,8 +16,9 @@
 | `summon` | 技能召唤 | 技能冷却/充能，猫与召唤物协同 | skillCooldown, skillPower, petDamage, summonDamage |
 | `util` | 通用/生存 | 经济、移速、回复、续航 | hp, energy, moveSpeed, gold, soulGem, pickup |
 
-**基准值（供 work1 对照现有数值）**：玩家基础 HP 6 / Shield 6 / Energy 200 / SPD 164；猫伙伴跟随攻击；武器类型：bullet/spread/melee/laser/rocket/homing/poison/cryo；已有状态：slow（减速）、poison（中毒）。
-- 暴击基础：暴击率按武器 `critChance`（如 10–30），暴击伤害基准 ×1.75。
+**基准值（v1.2 按 `M2_BUILD_ARCHITECTURE_DRAFT.md` §3.1 实测对齐）**：玩家 HP 6 / Shield 5–6 / Energy 200 / SPD 164 / 技能 CD 1.45–4.5s；猫伙伴跟随攻击；武器类型：bullet/spread/melee/laser/rocket/homing/poison/cryo；已有状态：slow（减速）、poison（中毒）；武器 DPS 起点约 25、毕业约 95–99；敌人层数缩放 ×(1+floorIndex×0.14)。
+- 暴击基线：暴击率按武器 `critChance`（如 10–30），**暴击伤害倍率以引擎实际值 ×1.85 为准**（非草案旧值 ×1.75）；`critDamage` 类遗物/天赋按 1.85 基线做加法增量（如 Blood Quill +0.25、Assassin's Lens +0.60 → 毕业约 2.7×）。
+- Boss 基础血量（M2 已拍板）：**钢铁守望者 520 / 冰霜大巫妖 700 / 绯红霸主 900**（不参与层数缩放）。
 - 护盾：有护盾值时受击优先扣盾，破裂后延迟回复。
 - 技能：各英雄主动技能带 cooldown（现有 6 英雄）。
 - 所有百分比默认加法叠加在对应属性上；标注“每层/最多 N 层”的为可叠加上限。
@@ -79,7 +80,7 @@
 | `relic_retribution_aegis` | 惩戒壁垒 | Retribution Aegis | shield | 护盾破裂时释放 140px 冲击波（武器伤害 220%）并眩晕敌人 0.8 秒（内置冷却 8 秒）。 |
 | `relic_echo_sigil` | 回响法阵 | Echo Sigil | summon | 主动技能在 0.4 秒后以 55% 效果再触发一次；技能冷却 +15%。 |
 | `relic_phoenix_ember` | 不死鸟余烬 | Phoenix Ember | util | 每局一次：致命伤害时免死，恢复 50% 生命并获得 2 秒无敌（触发后消耗）。 |
-| `relic_magnet_core` | 磁力核心 | Magnet Core | util | 自动吸附所有掉落；金币与灵魂宝石 +25%；商店价格 -20%。 |
+| `relic_magnet_core` | 磁力核心 | Magnet Core | util | 自动吸附所有掉落；金币与灵魂宝石 +25%；商店价格 -20%（M2 以金币获取 +25% 生效，商店折扣挂钩 M3）。 |
 
 ### 2.4 传说（Legendary，4 件）
 
@@ -103,8 +104,12 @@
 
 ## 3. 过层三选一天赋（30 个）
 
-**触发**：每通过一小关（进入下一层时）或击败 Boss 后，从可用天赋池随机抽 3 个不同选项，玩家选 1；**选完立即生效（本局有效）**，不占遗物栏。
-**抽取规则**：过滤已满层天赋；按当前已持有标签略微加权（保证流派可成型但不锁死）；首次过层优先保证至少 1 个防御/续航类选项。不提供重抽；Boss 后 3 选 1 并回满 1 点护盾。
+**触发（v1.2 锁定精准 8 次）**：从可用天赋池随机抽 3 个不同选项，玩家选 1；**选完立即生效（本局有效）**，不占遗物栏。全流程固定 8 次机会：
+- 普通换层 6 次：**1-2、1-3、2-2、2-3、3-2、3-3**；
+- Boss 胜利 2 次：**1-3 Boss、2-3 Boss**（选完并回满 1 点护盾）；
+- 进入 2-1 / 3-1 不重复弹；3-3 终战（绯红霸主）后不再弹。
+
+**抽取规则**：过滤已满层天赋；按当前已持有标签略微加权（保证流派可成型但不锁死）；1-2 首次三选一保证至少 1 个防御/续航类选项。不提供重抽。
 **v1.1 关键改动**：移除经济类 `perk_lucky_coin` 与 3 个重叠纯数值天赋（`perk_summon_focus` / `perk_buffer_plating` / `perk_heavy_caliber`），替换为 4 个《元气骑士》招牌**机制改写型天赋**；`perk_field_repair` 削弱为最多 1 层、每清理 2 个战斗房回 1 HP。
 
 ### 3.1 攻击 / 暴击（10 个）
@@ -264,6 +269,6 @@ export interface PerkDef {
 5. 数据接口升级为 `modifiers` + `triggers` 复合结构；实现目录定为 `src/game/build/`，经 `gameBus` 协同。
 
 **待办（等 work1 M1 过审后对齐）**
-- [ ] work1 提交 M2 接口/数值表草案（按真实 HP/DPS 校准数值；确认 `BuildStatKey`/`BuildHookKey` 与 `condition` 支持方式）。
-- [ ] 若 work1 的 `on_hit` 无法做条件修饰，`relic_frostbite_lamp` 等条件增伤改由 `BuildManager` 在伤害结算前查询目标状态实现。
+- [x] work1 已提交 M2 架构/数值草案并获 bigger 批准开工：暴击 ×1.85、Boss HP 520/700/900、精准 8 次三选一、减伤 ≤50%/CD ≤55%/暴击溢出 ×0.5/反伤上限 maxShield×30 全部对齐；逐条校准见 work1 `docs/M2_CALIBRATION_TABLE.md`。
+- [x] 条件增伤由 `BuildManager` 在伤害结算前按目标状态判定（work1 草案已含挂载点）。
 - [ ] M2 遗物/天赋/事件接入后，由 bigger 做 M2 架构评审与玩法验收（4 流派可感知、3 结局可达）。

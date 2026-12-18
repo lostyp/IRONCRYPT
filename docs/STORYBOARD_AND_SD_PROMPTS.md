@@ -76,6 +76,8 @@ sepia, yellowed, vintage oil painting, warm brown wash, landscape painting, wate
 ## 3. 过场 CG 分镜与提示词（14 张）
 
 ### 3.1 `cg_prologue_mountain`（序章 · 阿尔比斯山脉）
+
+![序章 · 阿尔比斯山脉](../public/assets/story/cg_prologue_mountain.png)
 - 分镜：远景雪山航拍，画面下方三分之一是依山而建的巨大皇陵入口；天空阴沉，云层中隐约紫色（用冷冰蓝/暗红替代霓虹紫）闪光；无人物。
 - Prompt：
 ```text
@@ -83,6 +85,8 @@ aerial wide shot of a snow-covered mountain range at dusk, a colossal ancient cr
 ```
 
 ### 3.2 `cg_prologue_gate`（序章 · 皇陵大门）
+
+![序章 · 皇陵大门](../public/assets/story/cg_prologue_gate.png)
 - 分镜：正面仰视皇陵黑曜石门与封印符文，符文发微弱蓝光；门前一小队披甲守墓骑士背影（3–4 人剪影）；雪。
 - Prompt：
 ```text
@@ -90,6 +94,8 @@ low angle view of a massive obsidian crypt gate carved with glowing faint cyan s
 ```
 
 ### 3.3 `cg_prologue_beacon`（序章 · 深渊信标）
+
+![序章 · 深渊信标](../public/assets/story/cg_prologue_beacon.png)
 - 分镜：大殿深处祭坛上悬浮的黑曜石立方体，六面刻符文，蓝白微光像心跳脉冲；四周墙壁崩裂渗出暗红雾；无人物。
 - Prompt：
 ```text
@@ -97,6 +103,8 @@ close view of a floating black obsidian cube altar in a ruined gothic crypt hall
 ```
 
 ### 3.4 `cg_prologue_ashen`（序章 · 灰烬与黑猫）
+
+![序章 · 灰烬与黑猫](../public/assets/story/cg_prologue_ashen.png)
 - 分镜：夜色中披旧斗篷的佣兵背影站在铁墓门前，肩上/脚边黑猫；门缝漏出琥珀火光；人物剪影不露正脸（适配 6 名可玩角色）。
 - Prompt：
 ```text
@@ -104,6 +112,8 @@ close view of a floating black obsidian cube altar in a ruined gothic crypt hall
 ```
 
 ### 3.5 `cg_act1_gate`（第一幕 · 石墓入口厅）
+
+![第一幕 · 石墓入口厅](../public/assets/story/cg_act1_gate.png)
 - 分镜：石砌长廊，墙边熄灭的火把重新燃起，地上散落骑士头盔与断剑，远处走廊尽头是黑暗；暖琥珀色主光。
 - Prompt：
 ```text
@@ -111,6 +121,8 @@ interior of a torchlit stone catacomb entrance hall, weathered pillars, broken s
 ```
 
 ### 3.6 `cg_act2_depths`（第二幕 · 霜窟）
+
+![第二幕 · 霜窟](../public/assets/story/cg_act2_depths.png)
 - 分镜：冰封地下回廊，水渠冻成幽蓝冰面，天花板垂下冰锥，冰壁里隐约有守墓骑士的轮廓；冷蓝+少量琥珀手取暖光。
 - Prompt：
 ```text
@@ -118,6 +130,8 @@ frozen underground gallery of an ancient crypt, blue ice covering old water chan
 ```
 
 ### 3.7 `cg_act3_citadel`（第三幕 · 黑曜堡）
+
+![第三幕 · 黑曜堡](../public/assets/story/cg_act3_citadel.png)
 - 分镜：黑曜石大殿，墙面爬满道廷符文（暗金/绯红），远处祭坛裂开透出岩浆与绯红深渊光，硫磺雾气。
 - Prompt：
 ```text
@@ -125,6 +139,8 @@ vast obsidian citadel hall, dark stone walls covered in glowing synod rune carvi
 ```
 
 ### 3.8 `cg_boss_warden`（钢铁守望者 · 达里安）
+
+![钢铁守望者 · 达里安](../public/assets/story/cg_boss_warden.png)
 - 分镜：破损重甲骑士单膝跪在石阶王座前，双手拄巨剑，盔甲缝隙渗出黑雾与琥珀微光；背景残破灰狼旗。
 - Prompt：
 ```text
@@ -132,6 +148,8 @@ dark fantasy character illustration, a hulking armored knight in battle-worn bro
 ```
 
 ### 3.9 `cg_boss_archlich`（冰霜大巫妖 · 尤里安）
+
+![冰霜大巫妖 · 尤里安](../public/assets/story/cg_boss_archlich.png)
 - 分镜：冰棺碎裂，悬浮的寒霜巫妖披破旧皇袍，手持熄灭的灯芯，周身冰晶与冷蓝光。
 - Prompt：
 ```text
@@ -139,6 +157,8 @@ a floating lich king in tattered ancient imperial robes rising from a shattered 
 ```
 
 ### 3.10 `cg_boss_overlord`（绯红霸主 · 米兰达融合形态）
+
+![绯红霸主](../public/assets/story/cg_boss_overlord.png)
 - 分镜：祭坛上方半人半魔身影：紫金道廷法袍（用暗红+青铜替代霓虹紫）与绯红深渊之躯融合，左眼人形右眼竖瞳，背后裂隙。
 - Prompt：
 ```text
@@ -146,6 +166,8 @@ a tall figure hovering above an altar, half human high priestess in dark crimson
 ```
 
 ### 3.11 `cg_ending_hero`（结局 · 英雄）
+
+![结局 · 英雄](../public/assets/story/cg_ending_hero.png)
 - 分镜：黎明时分黑曜堡外，佣兵披肩侧影与黑猫站在山脊，手里托着微弱蓝光信标；远处帝国城堡旗帜重新升起，暖金晨光。
 - Prompt：
 ```text
@@ -153,6 +175,8 @@ dawn over the mountains outside a dark citadel, a cloaked figure seen from behin
 ```
 
 ### 3.12 `cg_ending_tragic`（结局 · 悲剧）
+
+![结局 · 悲剧](../public/assets/story/cg_ending_tragic.png)
 - 分镜：风雪荒原，佣兵独自走向远方，背囊里透出信标蓝光；身后是渐远的皇陵与通缉令木牌；冷蓝灰主调。
 - Prompt：
 ```text
@@ -160,6 +184,8 @@ a lone cloaked wanderer walking into a snowy wasteland at twilight, faint blue g
 ```
 
 ### 3.13 `cg_ending_redemption`（结局 · 救赎）
+
+![结局 · 救赎](../public/assets/story/cg_ending_redemption.png)
 - 分镜：皇陵入口一座新立的空冢，碑前灰狼徽记与蓝光信标虚影；远处一个少女剪影放下一束白花；晨雾与微光。
 - Prompt：
 ```text
@@ -167,6 +193,8 @@ a quiet empty stone tomb at the entrance of an ancient crypt in soft morning mis
 ```
 
 ### 3.14 `cg_ending_abyss`（隐藏结局 · 深渊）
+
+![隐藏结局 · 深渊](../public/assets/story/cg_ending_abyss.png)
 - 分镜：塌陷的深渊之门前，佣兵举起信标，裂隙如王冠在背后展开；黑猫伏在脚边金瞳发亮；绯红与暗金主调。
 - Prompt：
 ```text
@@ -178,6 +206,13 @@ a cloaked figure seen from behind raising a glowing obsidian cube before a colos
 ## 4. 立绘提示词（纯色深色键控底 512×512 → 抠图 + 后处理 96/128）
 
 **P0（M1 主线 4 张，必须先出）**
+
+**已产出（成图内嵌，`../public/assets/story/`）：**
+
+| 煤球 | 达里安 | 冰霜大巫妖 | 米兰达 |
+|---|---|---|---|
+| ![煤球](../public/assets/story/portrait_cat.png) | ![达里安](../public/assets/story/portrait_darian.png) | ![大巫妖](../public/assets/story/portrait_archlich.png) | ![米兰达](../public/assets/story/portrait_miranda.png) |
+
 - `portrait_cat`：`half-body black cat with a small grey tuft on its brow, alert golden eyes, sitting upright, dark outline, pixel art game portrait, flat plain solid dark slate-blue background, centered composition, crisp clean silhouette, [STYLE PREFIX]`
 - `portrait_darian`：`battle-worn grey-haired knight captain in dented bronze-grey plate armor, grey wolf emblem on pauldron, tired resolute eyes, half-body portrait, flat plain solid dark slate-blue background, centered composition, crisp clean silhouette, [STYLE PREFIX]`
 - `portrait_archlich`：`ancient lich emperor in tattered royal robes, crown of icicles, pale blue glowing eyes, frost on beard and shoulders, half-body portrait, flat plain solid dark slate-blue background, centered composition, crisp clean silhouette, [STYLE PREFIX]`
@@ -191,6 +226,17 @@ a cloaked figure seen from behind raising a glowing obsidian cube before a colos
 - `portrait_hero_void_arcanist`：`void arcanist scholar with dark robes and floating pale runes, calm piercing gaze, half-body portrait, flat plain solid dark slate-blue background, centered composition, crisp clean silhouette, [STYLE PREFIX]`
 - `portrait_hero_al_bhed_tinker`：`young mechanicsmith with goggles and bronze tool harness, half-body portrait, flat plain solid dark slate-blue background, centered composition, crisp clean silhouette, [STYLE PREFIX]`
 - NPC：`portrait_npc_shield`（独臂老兵，缺一块护肩）、`portrait_npc_falcon`（灰斗篷逃兵，兜帽压低）、`portrait_npc_vigil`（半透明守墓亡魂）、`portrait_npc_chord`（红绳缠刀的猎魔人）、`portrait_npc_page`（抱残书的囚徒学者）、`portrait_npc_wrench`（满身机油的矮壮老工匠）。
+
+**已产出（成图内嵌）：**
+
+| 盾 | 隼 | 守夜 |
+|---|---|---|
+| ![盾](../public/assets/story/portrait_npc_shield.png) | ![隼](../public/assets/story/portrait_npc_falcon.png) | ![守夜](../public/assets/story/portrait_npc_vigil.png) |
+
+| 琴 | 页 | 扳手 |
+|---|---|---|
+| ![琴](../public/assets/story/portrait_npc_chord.png) | ![页](../public/assets/story/portrait_npc_page.png) | ![扳手](../public/assets/story/portrait_npc_wrench.png) |
+
 
 ---
 
@@ -210,6 +256,21 @@ a cloaked figure seen from behind raising a glowing obsidian cube before a colos
 | `codex_bestiary_page` | 生物图鉴 | `open worn leather bestiary with sketches of dungeon monsters, candlelight, [STYLE PREFIX]` |
 | `codex_chronicle` | 编年史 | `ancient scroll stand with bronze rollers and weathered parchment in a vaulted archive, [STYLE PREFIX]` |
 | `codex_cat_soot` | 黑猫煤球 | `small black cat with a grey brow tuft sitting on a crate, golden eyes, dark crypt background, [STYLE PREFIX]` |
+
+
+**已产出（成图内嵌，160×120）：**
+
+| 深渊之门 | 信标立方体 | 灰石堡 | 道廷圣徽 |
+|---|---|---|---|
+| ![深渊之门](../public/assets/story/codex_abyss_gate.png) | ![信标](../public/assets/story/codex_beacon_cube.png) | ![灰石堡](../public/assets/story/codex_wardens_keep.png) | ![圣徽](../public/assets/story/codex_synod_eye.png) |
+
+| 档案碎片 | 净化骑士团 | 钢铁守望者 | 冰霜大巫妖 |
+|---|---|---|---|
+| ![碎片](../public/assets/story/codex_fragments.png) | ![净化骑士团](../public/assets/story/codex_purifiers.png) | ![守望者](../public/assets/story/codex_warden_boss.png) | ![大巫妖](../public/assets/story/codex_archlich_boss.png) |
+
+| 绯红霸主 | 生物图鉴 | 编年史 | 黑猫煤球 |
+|---|---|---|---|
+| ![霸主](../public/assets/story/codex_overlord_boss.png) | ![图鉴](../public/assets/story/codex_bestiary_page.png) | ![编年史](../public/assets/story/codex_chronicle.png) | ![煤球](../public/assets/story/codex_cat_soot.png) |
 
 ---
 
