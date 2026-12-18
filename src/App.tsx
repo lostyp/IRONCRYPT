@@ -16,7 +16,7 @@ import { subscribeLanguage, useI18n } from './game/i18n';
 import { StoryManager, type StoryRuntimeState } from './game/story/storyManager';
 import { onAssetsLoaded, preloadGameAssets } from './game/sprites';
 import type { PerkOffer } from './game/build/buildManager';
-import { GameScreen, HeroId, HubModalType, HudSnapshot, MetaProgress, RunSummary } from './game/types';
+import { GameScreen, HeroId, HubModalType, HudSnapshot, MetaProgress, RoomType, RunSummary } from './game/types';
 
 export default function App() {
   const { lang } = useI18n();
@@ -172,6 +172,28 @@ export default function App() {
     storyManager.bindBus(gameBus, { requirePause: (p) => p ? engineRef.current?.pushPause('story') : engineRef.current?.popPause('story') });
     const unsubStory = storyManager.subscribe(setStoryState);
     storyManagerRef.current = storyManager;
+
+    // DEV-only M2 screenshot/debug hooks (stripped from production builds).
+    if (import.meta.env.DEV) {
+      (window as unknown as { __m2dev: Record<string, (...a: unknown[]) => unknown> }).__m2dev = {
+        offerPerk: () => {
+          const offer = engine.build.offerPerkChoices('floor');
+          if (offer) gameBus.emit('perk:offer', offer);
+          return offer ? 'offered' : 'pool empty';
+        },
+        grantRelic: (id: unknown) => {
+          const ok = engine.build.addRelic(String(id));
+          engine.build.rebuild();
+          return ok ? `granted ${String(id)}` : 'failed';
+        },
+        grantRandomRelic: () => engine.build.grantRandomRelic()?.id ?? 'none',
+        teleportToRoom: (type: unknown) => String(engine.devTeleportToRoom(type as RoomType)),
+        spawnFragment: (fid: unknown) => {
+          engine.devSpawnFragmentAtPlayer(String(fid));
+          return `spawned ${String(fid)}`;
+        },
+      };
+    }
 
     // M2 step ④: event rooms → EventOverlay (story-mutex: defer while a
     // cutscene plays; the room:entered for an event room fires once per room).

@@ -93,7 +93,7 @@ test('status archetype: chill/freeze chain pieces present (frostbite lamp + aval
   assert.ok(bm.hasTriggerEffect('on_kill', 'freeze_nearby'));
   assert.ok(bm.hasTriggerEffect('on_kill', 'ice_shatter'));
   // conditional damage resolved via damageModifier (chilled target)
-  const bonus = bm.damageModifier({ chilled: true, poisoned: false, hpPercent: 1 });
+  const bonus = bm.damageModifier({ chilled: true, poisoned: false, fullHp: false, lowHp: false });
   assert.ok(bonus > 1, 'chilled target damage bonus applied');
 });
 

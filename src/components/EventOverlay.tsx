@@ -28,6 +28,7 @@ export function EventOverlay({ event, lang, onChoose, onClose }: EventOverlayPro
   const [lineIdx, setLineIdx] = useState(0);
   const [phase, setPhase] = useState<'lines' | 'choices' | 'outcome'>('lines');
   const [chosen, setChosen] = useState<StoryEventChoice | null>(null);
+  const [selectedChoice, setSelectedChoice] = useState(0);
 
   const advance = () => {
     if (lineIdx < event.lines.length - 1) {
@@ -53,6 +54,14 @@ export function EventOverlay({ event, lang, onChoose, onClose }: EventOverlayPro
         if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
           e.preventDefault();
           advance();
+        }
+      } else if (phase === 'choices') {
+        if (e.key === 'ArrowUp') { e.preventDefault(); setSelectedChoice((s) => Math.max(0, s - 1)); }
+        else if (e.key === 'ArrowDown') { e.preventDefault(); setSelectedChoice((s) => Math.min(event.choices.length - 1, s + 1)); }
+        else if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          const c = event.choices[selectedChoice];
+          if (c) choose(c);
         }
       } else if (phase === 'outcome') {
         if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
@@ -90,10 +99,14 @@ export function EventOverlay({ event, lang, onChoose, onClose }: EventOverlayPro
 
         {phase === 'choices' && (
           <div className="flex flex-col gap-2 mt-1">
-            {event.choices.map((c) => (
+            {event.choices.map((c, i) => (
               <button
                 key={c.id}
-                className="text-left px-4 py-2.5 font-pixel-display text-sm border-2 border-[#6b4728] bg-[#241b12] text-[#e2c9a0] hover:border-[#facc15] hover:text-[#fde047] transition-colors"
+                className={`text-left px-4 py-2.5 font-pixel-display text-sm border-2 transition-colors ${
+                  i === selectedChoice
+                    ? 'border-[#facc15] bg-[#3a2c14] text-[#fde047]'
+                    : 'border-[#6b4728] bg-[#241b12] text-[#e2c9a0] hover:border-[#facc15]'
+                }`}
                 onClick={() => choose(c)}
               >
                 {pick(c.text, lang)}

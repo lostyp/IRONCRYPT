@@ -46,6 +46,8 @@ import {
   SlashArc,
   WeaponDef,
   WorldProp,
+  type PickupType,
+  type RoomType,
 } from './types';
 import { gameBus } from './events/gameBus';
 
@@ -3302,6 +3304,35 @@ export class GameEngine {
       gameBus.emit('player:died', null);
       this.finishRun(false);
     }
+  }
+
+  /**
+   * DEV utility (import.meta.env.DEV callers only): teleport the player to
+   * the center of a room of the given type on the current floor. Used by the
+   * M2 screenshot/debug workflow; inert in production builds.
+   */
+  /** DEV utility: spawn a fragment beacon pickup at the player position. */
+  public devSpawnFragmentAtPlayer(fid: string): void {
+    this.floor.pickups.push({
+      id: this.nextPickupId++,
+      type: 'fragment',
+      x: this.player.x,
+      y: this.player.y,
+      vx: 0,
+      vy: 0,
+      value: 0,
+      fragmentId: fid as 'F1' | 'F2' | 'F3' | 'F4' | 'F5' | 'F6',
+      bobOffset: Math.random() * Math.PI * 2,
+      life: Number.POSITIVE_INFINITY,
+    });
+  }
+
+  public devTeleportToRoom(type: RoomType): boolean {
+    const room = this.floor.rooms.find((r) => r.type === type);
+    if (!room) return false;
+    this.player.x = (room.tx + room.tw / 2) * TILE_SIZE;
+    this.player.y = (room.ty + room.th / 2) * TILE_SIZE;
+    return true;
   }
 
   /** Floor id in 'act-level' form (docs §2.2): index 0 → '1-1', 8 → '3-3'. */
