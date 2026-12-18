@@ -162,7 +162,7 @@ export const PerkChoiceModal: React.FC<PerkChoiceModalProps> = ({ offer, onPick 
 
               {/* KEYSTONE badge */}
               {keystone && (
-                <span className="absolute -top-2.5 right-2 px-1.5 py-0.5 text-[8px] font-pixel-display bg-[#3a2c14] border border-[#facc15] text-[#fde047]">
+                <span className="absolute -top-2.5 left-3 px-1.5 py-0.5 text-[8px] font-pixel-display bg-[#3a2c14] border border-[#facc15] text-[#fde047]">
                   ★ 质变 / KEYSTONE
                 </span>
               )}

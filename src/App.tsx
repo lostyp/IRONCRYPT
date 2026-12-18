@@ -110,6 +110,8 @@ export default function App() {
       onRunEnd: (summary) => {
         setMapOpen(false);
         setHubModal(null);
+        setPerkOffer(null);
+        setActiveEvent(null);
         setRunSummary(summary);
         setScreen(summary.victory ? 'VICTORY' : 'GAME_OVER');
       },
@@ -242,6 +244,8 @@ export default function App() {
     setHubModal(null);
     setMapOpen(false);
     setRunSummary(null);
+    setPerkOffer(null);
+    setActiveEvent(null);
     lastActiveScreenRef.current = 'PLAYING';
     setScreen('PLAYING');
     engineRef.current?.startNewRun(startFloorIndex, startingCoins);
@@ -260,6 +264,8 @@ export default function App() {
     setHubModal(null);
     setMapOpen(false);
     setRunSummary(null);
+    setPerkOffer(null);
+    setActiveEvent(null);
     lastActiveScreenRef.current = 'HUB';
     setScreen('HUB');
     engineRef.current?.enterHub();
@@ -269,6 +275,8 @@ export default function App() {
     setHubModal(null);
     setMapOpen(false);
     setRunSummary(null);
+    setPerkOffer(null);
+    setActiveEvent(null);
     setScreen('TITLE_MENU');
     engineRef.current?.enterTitleMenu();
   }, []);
@@ -322,7 +330,8 @@ export default function App() {
     engineRef.current?.toggleAutoAim();
   }, []);
 
-  const hideCursor = (screen === 'PLAYING' || screen === 'HUB') && !hubModal && !mapOpen && !storyState.activeScript;
+  const hideCursor =
+    (screen === 'PLAYING' || screen === 'HUB') && !hubModal && !mapOpen && !storyState.activeScript && !perkOffer && !activeEvent;
 
   return (
     <main className="relative w-screen h-screen overflow-hidden bg-[#0f1015] select-none">
@@ -388,7 +397,7 @@ export default function App() {
           onToggleMusic={handleToggleMusic}
           onToggleSfx={handleToggleSfx}
           onResume={handleResume}
-          onOpenCodex={() => setHubModal('chronicle')}
+          onOpenCodex={() => handleOpenHubModal('chronicle')}
           onRestart={() => handleStartRun(0, 0)}
           onReturnHub={handleEnterHub}
           onReturnTitle={handleReturnTitle}
@@ -416,7 +425,9 @@ export default function App() {
                 ...metaRef.current,
                 storyFlags: {
                   ...metaRef.current.storyFlags,
-                  clues: [...metaRef.current.storyFlags.clues, activeEvent.id],
+                  clues: metaRef.current.storyFlags.clues.includes(activeEvent.id)
+                    ? metaRef.current.storyFlags.clues
+                    : [...metaRef.current.storyFlags.clues, activeEvent.id],
                 },
               });
             }

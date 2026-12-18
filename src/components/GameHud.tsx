@@ -709,7 +709,15 @@ export const GameHud: React.FC<GameHudProps> = ({
               {hud.relics.slice(0, 6).map((r) => {
                 const color = RELIC_RARITY_COLORS[r.rarity] || '#94a3b8';
                 const rarityLabel =
-                  r.rarity === 'legendary' ? '传说' : r.rarity === 'epic' ? '史诗' : r.rarity === 'rare' ? '稀有' : '普通';
+                  lang === 'zh'
+                    ? r.rarity === 'legendary'
+                      ? '传说'
+                      : r.rarity === 'epic'
+                        ? '史诗'
+                        : r.rarity === 'rare'
+                          ? '稀有'
+                          : '普通'
+                    : r.rarity.toUpperCase();
                 return (
                   <div key={r.id} className="relative group">
                     <div
@@ -734,7 +742,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                       </span>
                     </div>
                     {/* hover tooltip — dark bronze */}
-                    <div className="hidden group-hover:block absolute bottom-full mb-2 left-1/2 -translate-x-1/2 z-30 w-52 pixel-frame-dark px-3 py-2">
+                    <div className="hidden group-hover:block absolute bottom-full mb-2 left-0 z-30 w-52 pixel-frame-dark px-3 py-2">
                       <div className="font-pixel-display text-[10px] text-[#e2c9a0]">
                         {r.name}
                         {r.stacks > 1 ? ` ×${r.stacks}` : ''}
