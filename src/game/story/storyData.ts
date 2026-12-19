@@ -78,6 +78,23 @@ export function resolveEnding(flags: EndingEvalFlags): EndingId {
   return 'redemption';
 }
 
+/**
+ * V3-A: resolve the ending for a live meta — the exact call the engine/App
+ * make after the Act 29 `boss_overlord` kill: abyssEchoDefeated is derived
+ * from `bossesDefeated` (the hidden-boss registry canonical name), the rest
+ * from the persisted storyFlags. Pure, testable, no engine import.
+ */
+export function resolveEndingForMeta(
+  meta: Pick<Record<'bossesDefeated', string[]>, 'bossesDefeated'> & {
+    storyFlags: StoryFlags;
+  },
+): EndingId {
+  return resolveEnding({
+    ...meta.storyFlags,
+    abyssEchoDefeated: bossDefeated(meta, 'boss_abyss_echo'),
+  });
+}
+
 /* ------------------------------------------------------------------ */
 /* Choice application                                                  */
 /* ------------------------------------------------------------------ */

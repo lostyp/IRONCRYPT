@@ -138,8 +138,9 @@ export function oathDamageBonus(level: number, srcClass?: string): number {
 
 export const BOSS_RUSH_VOL1_ID = 'vol1';
 export const BOSS_RUSH_VOL2_ID = 'vol2';
+export const BOSS_RUSH_VOL3_ID = 'vol3';
 
-export type BossRushTierId = typeof BOSS_RUSH_VOL1_ID | typeof BOSS_RUSH_VOL2_ID;
+export type BossRushTierId = typeof BOSS_RUSH_VOL1_ID | typeof BOSS_RUSH_VOL2_ID | typeof BOSS_RUSH_VOL3_ID;
 
 /** Boss Rush 档位定义。 */
 export interface BossRushDef {
@@ -191,6 +192,22 @@ export const BOSS_RUSH_VOL1: BossRushDef = {
 };
 
 /** 卷二档 Boss Rush（V2-A）：通关 Act 20 解锁，连战 Act 11–20 全部 10 位霜窟 Boss。 */
+/**
+ * 卷三 9 Boss 序列（V3-A）：volume 'citadel' 按 act 升序推导，剔除隐藏 Boss
+ * （boss_oathbroken / boss_abyss_echo 是 Act 24/27 的可选隐藏门 Boss）；
+ * Act 30 无幕 Boss（终章试炼 = 本档 Rush 的统一入口），目录天然不含它。
+ */
+function deriveVol3BossKeys(): string[] {
+  return Object.values(BOSS_CATALOG)
+    .filter(
+      (e) =>
+        e.volume === 'citadel' && e.act >= 21 && e.act <= 30 && !HIDDEN_BOSS_KEYS.has(e.key),
+    )
+    .sort((a, b) => a.act - b.act)
+    .map((e) => e.key);
+}
+
+/** 卷二档 Boss Rush（V2-A）：通关 Act 20 解锁，连战 Act 11–20 全部 10 位霜窟 Boss。 */
 export const BOSS_RUSH_VOL2: BossRushDef = {
   id: BOSS_RUSH_VOL2_ID,
   name: { zh: 'Boss Rush · 第二卷', en: 'Boss Rush — Volume II' },
@@ -198,12 +215,23 @@ export const BOSS_RUSH_VOL2: BossRushDef = {
   supplyAfterBossCount: 5,
 };
 
+/**
+ * 卷三终极档 Boss Rush（V3-A）：通关 Act 29（击败绯红霸主）解锁，连战
+ * Act 21–29 全部 9 位黑曜堡 Boss；Act 30 终章试炼与圣所入口共用本档。
+ */
+export const BOSS_RUSH_VOL3: BossRushDef = {
+  id: BOSS_RUSH_VOL3_ID,
+  name: { zh: 'Boss Rush · 第三卷 · 终章试炼', en: 'Boss Rush — Volume III · Final Trial' },
+  bossKeys: deriveVol3BossKeys(),
+  supplyAfterBossCount: 5,
+};
+
 /** 全部档位（圣所入口在已解锁档位间切换）。 */
-export const BOSS_RUSH_TIERS: readonly BossRushDef[] = [BOSS_RUSH_VOL1, BOSS_RUSH_VOL2];
+export const BOSS_RUSH_TIERS: readonly BossRushDef[] = [BOSS_RUSH_VOL1, BOSS_RUSH_VOL2, BOSS_RUSH_VOL3];
 
 /** 档位 id → 定义（未知 id 回落第一卷档）。 */
 export function bossRushDef(tier: BossRushTierId | string | undefined): BossRushDef {
-  return tier === BOSS_RUSH_VOL2_ID ? BOSS_RUSH_VOL2 : BOSS_RUSH_VOL1;
+  return tier === BOSS_RUSH_VOL2_ID ? BOSS_RUSH_VOL2 : tier === BOSS_RUSH_VOL3_ID ? BOSS_RUSH_VOL3 : BOSS_RUSH_VOL1;
 }
 
 /** 中场补给落点（0 基：index === supplyAfterBossCount 时给补给，即击败第 5 位后、第 6 位前）。 */
@@ -267,9 +295,20 @@ export function isBossRushVol2Unlocked(meta: BossRushGateMeta): boolean {
   return cleared.includes(20);
 }
 
+/**
+ * 通关 Act 29（击败绯红霸主 = 全线通关）后开放第三卷终极档（V3-A）。
+ * Act 30 终章试炼与圣所第三卷门共用同一解锁门禁。
+ */
+export function isBossRushVol3Unlocked(meta: BossRushGateMeta): boolean {
+  const cleared = Array.isArray(meta.clearedActs) ? meta.clearedActs : [];
+  return cleared.includes(29);
+}
+
 /** 档位解锁门禁（未知档位按第一卷处理）。 */
 export function isBossRushTierUnlocked(tier: BossRushTierId | string, meta: BossRushGateMeta): boolean {
-  return tier === BOSS_RUSH_VOL2_ID ? isBossRushVol2Unlocked(meta) : isBossRushVol1Unlocked(meta);
+  if (tier === BOSS_RUSH_VOL2_ID) return isBossRushVol2Unlocked(meta);
+  if (tier === BOSS_RUSH_VOL3_ID) return isBossRushVol3Unlocked(meta);
+  return isBossRushVol1Unlocked(meta);
 }
 
 /** 结算最佳纪录：更好（更小）成绩才落盘。 */
@@ -298,5 +337,9 @@ export function bossRushClearBonusGems(seconds: number, best: number | undefined
 
 /** 竞技场楼层标签（finishRun 的 RunSummary.floorLabel 数据源）。 */
 export function bossRushStageLabel(tier: BossRushTierId | string = BOSS_RUSH_VOL1_ID): string {
-  return tier === BOSS_RUSH_VOL2_ID ? 'BOSS RUSH · VOL.2' : 'BOSS RUSH · VOL.1';
+  return tier === BOSS_RUSH_VOL2_ID
+    ? 'BOSS RUSH · VOL.2'
+    : tier === BOSS_RUSH_VOL3_ID
+      ? 'BOSS RUSH · VOL.3'
+      : 'BOSS RUSH · VOL.1';
 }

@@ -245,6 +245,7 @@ export type PropInteractAction =
   | 'cycle_oath'
   | 'start_boss_rush'
   | 'start_boss_rush_vol2'
+  | 'start_boss_rush_vol3'
   | 'enter_hidden_boss';
 
 export interface WorldProp {

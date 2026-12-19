@@ -50,7 +50,12 @@ export type ActTrigger =
   | 'boss_outro'
   | 'act_outro'
   | 'hub_interlude'
-  | 'hidden_intro';
+  | 'hidden_intro'
+  // V3-A: 4 endings (resolveEnding-selected) + Act 30 after-credit epilogues.
+  // These never fire via scriptForAct — the App/engine play them by id after
+  // the Act 29 overlord kill / the Act 30 Final Trial.
+  | 'ending'
+  | 'epilogue';
 
 export interface ActScript {
   /** e.g. 'act01_intro' / 'act01_boss_intro' / 'hub_after_act03' */
@@ -62,6 +67,11 @@ export interface ActScript {
   skippable?: boolean;
   /** At least one kind:'cg' beat is REQUIRED for act intro/outro scripts. */
   beats: CutsceneBeat[];
+  /**
+   * V3-A: ending scripts carry their docs §9 endingId; when the director
+   * finishes such a script it records it into `meta.seenEndings`.
+   */
+  endingId?: 'hero' | 'tragic' | 'redemption' | 'abyss';
   /** Optional post-cutscene choice (written into storyFlags by work1 wiring). */
   choice?: {
     prompt: LocalizedText;

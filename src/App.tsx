@@ -23,6 +23,7 @@ import { EventOverlay } from './components/EventOverlay';
 import { EVENTS_BY_ACT, type StoryEventChoice, type StoryEventDef } from './game/story/events';
 import { subscribeLanguage, useI18n } from './game/i18n';
 import { StoryManager, type StoryRuntimeState } from './game/story/storyManager';
+import { resolveEndingForMeta } from './game/story/storyData';
 import { onAssetsLoaded, preloadGameAssets } from './game/sprites';
 import type { PerkOffer } from './game/build/buildManager';
 import { GameScreen, HeroId, HubModalType, HudSnapshot, MetaProgress, RoomType, RunSummary } from './game/types';
@@ -305,11 +306,32 @@ export default function App() {
     const unsubBossDef = gameBus.on('campaign:boss_defeated', ({ act }) => {
       const bossOutro = cutsceneDirector.scriptForAct(act, 'boss_outro');
       const outro = cutsceneDirector.scriptForAct(act, 'act_outro');
+      // V3-A: Act 29 (boss_overlord) replay — both outros already seen-gated,
+      // so an UNSEEN ending still plays directly (endings stay re-reachable).
+      if (act === 29 && !bossOutro && !outro) {
+        const endingId = resolveEndingForMeta(metaRef.current);
+        if (!metaRef.current.seenEndings.includes(endingId)) {
+          cutsceneDirector.playById(`ending_${endingId}`);
+        }
+        return;
+      }
       if (bossOutro) {
         cutsceneDirector.play(outro ? { ...bossOutro, next: outro.id } : { ...bossOutro });
       } else if (outro) {
         const { next: _stripped, ...outroOnly } = outro;
         cutsceneDirector.play(outroOnly);
+      }
+    });
+    // V3-A: Act 29 finale — when the act's last outro script ends (normal
+    // advance AND skip), resolveEnding picks abyss → hero → tragic →
+    // redemption and the matching ending cutscene plays via the director,
+    // recording `seenEndings`. Fires once per unseen ending (replays gate on
+    // seenEndings; the boss_defeated handler covers the already-seen case).
+    const unsubCutsceneEnded = gameBus.on('cutscene:ended', ({ scriptId }) => {
+      if (scriptId !== 'act29_outro' && scriptId !== 'act29_boss_outro') return;
+      const endingId = resolveEndingForMeta(metaRef.current);
+      if (!metaRef.current.seenEndings.includes(endingId)) {
+        cutsceneDirector.playById(`ending_${endingId}`);
       }
     });
     // Story NPC [E] → its registry script (playById: replay is allowed).
@@ -319,7 +341,20 @@ export default function App() {
     // V2-A: act-clear Sanctuary return → hub interlude (once-gated via
     // seenScripts: vol-1 acts 03/09 already chain off their outros and dedupe;
     // acts 13/19 fire here for hub_after_act13 / hub_after_act19).
+    // V3-A: Act 30 (终章试炼通关) → the two after-credit epilogues chained
+    // back-to-back (once-gated; epilogue_act30_new_oath unlocks NG+/rush 3档).
     const unsubHubInterlude = gameBus.on('campaign:hub_interlude', ({ act }) => {
+      if (act === 30) {
+        const seen = () => metaRef.current.seenScripts;
+        const farewell = cutsceneDirector.scriptById('epilogue_act30_farewell');
+        const newOath = cutsceneDirector.scriptById('epilogue_act30_new_oath');
+        if (farewell && !seen().includes(farewell.id)) {
+          cutsceneDirector.play(newOath ? { ...farewell, next: newOath.id } : { ...farewell });
+        } else if (newOath && !seen().includes(newOath.id)) {
+          cutsceneDirector.play(newOath);
+        }
+        return;
+      }
       const script = cutsceneDirector.scriptForAct(act, 'hub_interlude');
       if (script) cutsceneDirector.play(script);
     });

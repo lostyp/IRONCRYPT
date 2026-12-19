@@ -310,11 +310,11 @@ export function buildHubWorld(): GeneratedFloor {
       label: 'OATH STELE',
       interactAction: 'cycle_oath',
     },
-    // V1-D: Boss Rush 入口（下中偏右）——第一卷 10 Boss 连战（通关 Act 10 解锁）
+    // V1-D: Boss Rush 入口（下中三连门 · 左）——第一卷 10 Boss 连战（通关 Act 10 解锁）
     {
       id: nextPropId++,
       type: 'portal_hub',
-      x: 12.15 * TILE_SIZE,
+      x: 9.5 * TILE_SIZE,
       y: 9.6 * TILE_SIZE,
       w: 96,
       h: 44,
@@ -326,11 +326,11 @@ export function buildHubWorld(): GeneratedFloor {
       label: 'BOSS RUSH',
       interactAction: 'start_boss_rush',
     },
-    // V2-A: Boss Rush 卷二档入口（再靠右）——Act 11–20 10 Boss 连战（通关 Act 20 解锁）
+    // V2-A: Boss Rush 卷二档入口（中）——Act 11–20 10 Boss 连战（通关 Act 20 解锁）
     {
       id: nextPropId++,
       type: 'portal_hub',
-      x: 15.3 * TILE_SIZE,
+      x: 12.5 * TILE_SIZE,
       y: 9.6 * TILE_SIZE,
       w: 96,
       h: 44,
@@ -341,6 +341,23 @@ export function buildHubWorld(): GeneratedFloor {
       hitFlash: 0,
       label: 'BOSS RUSH · VOL.2',
       interactAction: 'start_boss_rush_vol2',
+    },
+    // V3-A: Boss Rush 卷三终极档入口（右）——Act 21–29 9 Boss 连战
+    //（通关 Act 29 解锁；与 Act 30 终章试炼共用同一档）
+    {
+      id: nextPropId++,
+      type: 'portal_hub',
+      x: 15.5 * TILE_SIZE,
+      y: 9.6 * TILE_SIZE,
+      w: 96,
+      h: 44,
+      hp: 999,
+      maxHp: 999,
+      solid: false,
+      destructible: false,
+      hitFlash: 0,
+      label: 'BOSS RUSH · VOL.3',
+      interactAction: 'start_boss_rush_vol3',
     },
   ];
 

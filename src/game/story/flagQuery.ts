@@ -56,3 +56,19 @@ export function storyFlagMet(meta: MetaProgress, flag: string): boolean {
     (meta.inventory?.keyItems ?? []).includes(flag)
   );
 }
+
+/**
+ * V3-A: Act 27 hidden rift gate (回声之间). Authored story gate (act27 ev
+ * text): the abyss-echo door only opens for a crimson-pact bearer carrying
+ * ≥4 archive fragments. Acts 14 / 24 rifts are unconditional (跳过仍可推进，
+ * 主线零阻塞). Pure meta read — engine checks this before spawning the
+ * `portal_hidden` prop for the act.
+ */
+export function hiddenRiftOpen(act: number, meta: MetaProgress): boolean {
+  if (act === 27) {
+    return (
+      storyFlagMet(meta, 'crimsonPact') && meta.storyFlags.fragments.length >= 4
+    );
+  }
+  return true;
+}

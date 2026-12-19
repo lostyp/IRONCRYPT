@@ -233,6 +233,10 @@ export class CutsceneDirector {
       boss_outro: bundle.bossOutro,
       hub_interlude: bundle.hubAfter,
       hidden_intro: bundle.hiddenIntro,
+      // V3-A: endings/epilogues never resolve through act bundles — the
+      // App/engine fire them by id (scriptById/playById) at the finale.
+      ending: undefined,
+      epilogue: undefined,
     };
     const script = byTrigger[trigger];
     if (!script) return null;
@@ -416,7 +420,14 @@ export class CutsceneDirector {
     const seenScripts = meta.seenScripts.includes(script.id)
       ? meta.seenScripts
       : [...meta.seenScripts, script.id];
-    this.opts.commitMeta({ ...meta, seenScripts });
+    // V3-A: ending scripts record their endingId (abyss/hero/tragic/redemption)
+    // into meta.seenEndings — the achievement + replay layer reads this.
+    const endingId = script.endingId;
+    const seenEndings =
+      endingId && !meta.seenEndings.includes(endingId)
+        ? [...meta.seenEndings, endingId]
+        : meta.seenEndings;
+    this.opts.commitMeta({ ...meta, seenScripts, seenEndings });
     this.opts.requirePause(false);
     this.opts.bus?.emit('cutscene:ended', { scriptId: script.id, skipped });
 

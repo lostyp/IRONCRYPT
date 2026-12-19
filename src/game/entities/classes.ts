@@ -200,7 +200,7 @@ export interface NpcDef {
 
 /**
  * Story NPC registry — 卷一（Act 01–10）核心幕次全覆盖（V1-C）+ 卷二
- * （Act 11/13/14/16/18/19/20，V2-A）。
+ * （Act 11/13/14/16/18/19/20，V2-A）+ 卷三（Act 21/23/24/25/26/27/28/30，V3-A）。
  *
  * 引擎在每幕 segment-1 的起始房按 `npc_actNN_` 前缀查找并生成
  * `spawnNpc(id, x, y)`；[E] 靠近时发射 'cutscene:npc_interact'。
@@ -332,6 +332,80 @@ export const NPC_REGISTRY: Record<string, NpcDef> = {
     name: { zh: '米兰达的探子', en: "Miranda's Scout" },
     spriteBase: 'goblin_sniper',
     cutsceneId: 'act20_intro',
+    bubbleFar: '…',
+    bubbleNear: '!',
+    interactRange: 84,
+  },
+
+  /* ---- 卷三·黑曜堡（V3-A）：Act 21/23/24/25/26/27/28/30 ---- */
+  npc_act21_rin: {
+    id: 'npc_act21_rin',
+    name: { zh: '净袍百夫长·凛', en: 'Warden-Captain Rin' },
+    spriteBase: 'citadel_heavy',
+    cutsceneId: 'act21_intro',
+    bubbleFar: '…',
+    bubbleNear: '!',
+    interactRange: 84,
+  },
+  npc_act23_vaelor: {
+    id: 'npc_act23_vaelor',
+    name: { zh: '绯红浪人·维洛尔', en: 'Vaelor, the Crimson Ronin' },
+    spriteBase: 'bone_knight',
+    cutsceneId: 'act23_intro',
+    bubbleFar: '…',
+    bubbleNear: '!',
+    interactRange: 84,
+  },
+  npc_act24_aria: {
+    id: 'npc_act24_aria',
+    name: { zh: '艾莉娅', en: 'Aria' },
+    spriteBase: 'goblin_sniper',
+    cutsceneId: 'act24_intro',
+    bubbleFar: '…',
+    bubbleNear: '!',
+    interactRange: 84,
+  },
+  npc_act25_oathbound: {
+    id: 'npc_act25_oathbound',
+    name: { zh: '五百誓约残魂', en: 'Remnant of the Five Hundred' },
+    spriteBase: 'bone_knight',
+    cutsceneId: 'act25_intro',
+    bubbleFar: '…',
+    bubbleNear: '!',
+    interactRange: 84,
+  },
+  npc_act26_lyra: {
+    id: 'npc_act26_lyra',
+    name: { zh: '机械工匠·莱拉', en: 'Lyra, Artificer' },
+    spriteBase: 'cursed_turret',
+    cutsceneId: 'act26_intro',
+    bubbleFar: '…',
+    bubbleNear: '!',
+    interactRange: 84,
+  },
+  npc_act27_shade: {
+    id: 'npc_act27_shade',
+    name: { zh: '历代守护者残影', en: 'Shade of Guardians Past' },
+    spriteBase: 'frost_mage',
+    cutsceneId: 'act27_intro',
+    bubbleFar: '…',
+    bubbleNear: '!',
+    interactRange: 84,
+  },
+  npc_act28_evangel: {
+    id: 'npc_act28_evangel',
+    name: { zh: '福音骑士长', en: 'Evangel Captain' },
+    spriteBase: 'citadel_heavy',
+    cutsceneId: 'act28_intro',
+    bubbleFar: '…',
+    bubbleNear: '!',
+    interactRange: 84,
+  },
+  npc_act30_keeper: {
+    id: 'npc_act30_keeper',
+    name: { zh: '圣所亡魂', en: 'Sanctuary Wraith' },
+    spriteBase: 'frost_mage',
+    cutsceneId: 'act30_intro',
     bubbleFar: '…',
     bubbleNear: '!',
     interactRange: 84,

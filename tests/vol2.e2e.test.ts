@@ -155,6 +155,9 @@ function bundleScript(bundle: ActBundle, trigger: ActTrigger): ActCutsceneScript
     boss_outro: bundle.bossOutro,
     hub_interlude: bundle.hubAfter,
     hidden_intro: bundle.hiddenIntro,
+    // V3-A trigger-map exhaustiveness (endings/epilogues never resolve via bundles).
+    ending: undefined,
+    epilogue: undefined,
   };
   return byTrigger[trigger];
 }

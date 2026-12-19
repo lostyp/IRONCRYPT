@@ -25,6 +25,7 @@ import {
   isBossRushTierUnlocked,
   isBossRushVol1Unlocked,
   isBossRushVol2Unlocked,
+  isBossRushVol3Unlocked,
   isOathUnlocked,
   normalizeOathLevel,
   oathDamageBonus,
@@ -51,6 +52,10 @@ import {
 } from './entities/classes';
 import { drawEliteHpBar, drawEliteNameplate, drawEliteRuneRing, drawNpcBubble } from './entities/render';
 import { bossEntry, bossPhaseTicks, type BossCatalogEntry } from './boss/bossCatalog';
+// V3-A: localized boss display names (HP bar / intro card, zh 不再恒显英文)
+import { bossDisplayText } from './boss/bossDisplay';
+// V3-A: Act 27 hidden rift story gate (crimsonPact + ≥4 fragments)
+import { hiddenRiftOpen } from './story/flagQuery';
 import { initBossPatternRuntime, runBossPatterns, type BossPatternRuntime } from './boss/patternRunner';
 import { ACT_BUNDLES_BY_ACT } from './story/acts';
 import { actBossKey, actConfig, actFloorConfigs, advanceAct, hiddenBossKey, normalizeHeritageRelics } from './campaign/actMachine';
@@ -355,7 +360,15 @@ export class GameEngine {
   private runOathLevel = 0;
   /** Boss Rush 连战状态（null = 非 rush 局；tier 记录结算档位）。 */
   private bossRush:
-    | { tier: BossRushTierId; bossKeys: string[]; index: number; startMs: number; supplyDone: boolean }
+    | {
+        tier: BossRushTierId;
+        bossKeys: string[];
+        index: number;
+        startMs: number;
+        supplyDone: boolean;
+        /** V3-A: Act 30 终章试炼门开启的 rush —— 通关后接 Act 30 通关 + 尾声。 */
+        finaleTrial?: boolean;
+      }
     | null = null;
   /** Rush 通关奖金（finishRun 的 bonusGems 数据源；非 rush 局为 null）。 */
   private rushClearBonusGems: number | null = null;
@@ -789,7 +802,11 @@ export class GameEngine {
     const segCfg = actFloorConfigs(act).find((s) => s.segment === segment)!;
     const bundle = ACT_BUNDLES_BY_ACT[act];
     const catalog = bossEntry(this.campaignBossKey);
-    const bossName = catalog?.name ?? this.campaignBossKey ?? '';
+    // V3-A: localized display name for the floor banner / stage label — the
+    // canonical ENGLISH catalog name stays the bossesDefeated registry key.
+    const bossName = this.campaignBossKey
+      ? bossDisplayText(this.campaignBossKey, getLanguage() === 'zh' ? 'zh' : 'en', catalog?.name ?? this.campaignBossKey)
+      : this.campaignBossKey ?? '';
 
     this.floor = generateCampaignFloor(
       act,
@@ -873,30 +890,70 @@ export class GameEngine {
     // 事件房（act14 仅 ev01/ev02 → 段 3 无事件房，回落到最深的战斗房）。
     const hiddenKey = hiddenBossKey(act);
     if (segment === 3 && hiddenKey) {
-      const evId = bundle?.events[bundle.events.length - 1]?.id;
-      const hostRoom =
-        (typeof evId === 'string'
-          ? this.floor.rooms.find((r) => r.eventId === evId)
-          : undefined) ??
-        this.floor.rooms
+      // V3-A: Act 27 回声之间的门按 authored 剧情门禁（crimsonPact 且碎片 ≥4）——
+      // 未满足时不生成裂隙门（跳过路径零阻塞主线）；Act 14/24 门无条件开启。
+      if (hiddenRiftOpen(act, this.meta)) {
+        const evId = bundle?.events[bundle.events.length - 1]?.id;
+        const hostRoom =
+          (typeof evId === 'string'
+            ? this.floor.rooms.find((r) => r.eventId === evId)
+            : undefined) ??
+          this.floor.rooms
+            .filter((r) => r.type === 'combat')
+            .sort((a, b) => b.gx + b.gy - (a.gx + a.gy))[0];
+        if (hostRoom) {
+          // V3-A: 裂隙门名随幕变化（14 霜镜裂隙 · 24 守誓者之门 · 27 回声之门）。
+          const riftLabels: Record<string, { zh: string; en: string }> = {
+            boss_pale_mirror: { zh: '霜镜裂隙', en: 'FROST MIRROR RIFT' },
+            boss_oathbroken: { zh: '守誓者之门', en: 'OATHBREAKER DOOR' },
+            boss_abyss_echo: { zh: '回声之门', en: 'HALL OF ECHOES DOOR' },
+          };
+          const rift = riftLabels[hiddenKey] ?? { zh: '霜镜裂隙', en: 'FROST MIRROR RIFT' };
+          this.floor.props.push({
+            id: this.nextEntityId++ + 70000,
+            type: 'portal_hidden',
+            x: (hostRoom.tx + hostRoom.tw / 2) * TILE_SIZE,
+            y: (hostRoom.ty + hostRoom.th / 2) * TILE_SIZE + 46,
+            w: 44,
+            h: 44,
+            hp: 9999,
+            maxHp: 9999,
+            solid: false,
+            destructible: false,
+            hitFlash: 0,
+            label: getLanguage() === 'zh' ? rift.zh : rift.en,
+            interactAction: 'enter_hidden_boss',
+            roomId: hostRoom.id,
+          });
+        }
+      }
+    }
+
+    // V3-A: Act 30 终章试炼 —— 段 3 无幕 Boss，最深房（出口门所在房）立起
+    // 「终章试炼」门：[E] 开启卷三终极 Boss Rush（通关 Act 29 解锁）。通关
+    // rush 即通关 Act 30（advanceBossRush → completeCampaignAct → 尾声）。
+    if (act === 30 && segment === 3) {
+      const trialRoom =
+        this.floor.rooms.find((r) => r.type === 'portal') ??
+        [...this.floor.rooms]
           .filter((r) => r.type === 'combat')
           .sort((a, b) => b.gx + b.gy - (a.gx + a.gy))[0];
-      if (hostRoom) {
+      if (trialRoom) {
         this.floor.props.push({
           id: this.nextEntityId++ + 70000,
-          type: 'portal_hidden',
-          x: (hostRoom.tx + hostRoom.tw / 2) * TILE_SIZE,
-          y: (hostRoom.ty + hostRoom.th / 2) * TILE_SIZE + 46,
-          w: 44,
+          type: 'portal_hub',
+          x: (trialRoom.tx + trialRoom.tw / 2) * TILE_SIZE,
+          y: (trialRoom.ty + trialRoom.th / 2) * TILE_SIZE + 52,
+          w: 96,
           h: 44,
           hp: 9999,
           maxHp: 9999,
           solid: false,
           destructible: false,
           hitFlash: 0,
-          label: getLanguage() === 'zh' ? '霜镜裂隙' : 'FROST MIRROR RIFT',
-          interactAction: 'enter_hidden_boss',
-          roomId: hostRoom.id,
+          label: getLanguage() === 'zh' ? '终章试炼' : 'FINAL TRIAL',
+          interactAction: 'start_boss_rush_vol3',
+          roomId: trialRoom.id,
         });
       }
     }
@@ -1617,7 +1674,7 @@ export class GameEngine {
    * 圣所「Boss Rush 门」→ 连战（V1-D 第一卷档 / V2-A 第二卷档）。走 startNewRun
    * 复用全部 run 复位逻辑，随后落位单间竞技场；通关对应卷收官幕解锁。
    */
-  public startBossRush(tier: BossRushTierId = BOSS_RUSH_VOL1_ID): boolean {
+  public startBossRush(tier: BossRushTierId = BOSS_RUSH_VOL1_ID, opts: { finaleTrial?: boolean } = {}): boolean {
     if (!isBossRushTierUnlocked(tier, this.meta)) return false;
     const rushDef = bossRushDef(tier);
     if (rushDef.bossKeys.length === 0) return false;
@@ -1629,7 +1686,16 @@ export class GameEngine {
       bossRushStageLabel(tier),
     );
     this.campaignBossKey = rushDef.bossKeys[0];
-    this.bossRush = { tier, bossKeys: rushDef.bossKeys, index: 0, startMs: performance.now(), supplyDone: false };
+    this.bossRush = {
+      tier,
+      bossKeys: rushDef.bossKeys,
+      index: 0,
+      startMs: performance.now(),
+      supplyDone: false,
+      ...(opts.finaleTrial ? { finaleTrial: true } : {}),
+    };
+    // V3-A: 终章试炼从门口重新计时（actBestSeconds[30] 只记试炼时长）。
+    if (opts.finaleTrial) this.campaignActStartMs = performance.now();
     this.player.x = this.floor.spawnX;
     this.player.y = this.floor.spawnY;
     this.player.vx = 0;
@@ -1641,7 +1707,12 @@ export class GameEngine {
     this.camY = this.player.y;
     audio.setMusicTrack('dungeon');
     const zh = getLanguage() === 'zh';
-    const volTag = tier === BOSS_RUSH_VOL1_ID ? (zh ? '卷一' : 'vol-1') : (zh ? '霜窟' : 'frost');
+    const volTag =
+      tier === BOSS_RUSH_VOL1_ID
+        ? zh ? '卷一' : 'vol-1'
+        : tier === 'vol2'
+          ? zh ? '霜窟' : 'frost'
+          : zh ? '黑曜堡' : 'citadel';
     this.showBanner(
       zh ? rushDef.name.zh : rushDef.name.en,
       zh
@@ -1714,7 +1785,8 @@ export class GameEngine {
       this.bossPatterns.set(boss.id, initBossPatternRuntime());
       this.bossIntro = {
         bossType: 'frost_mage',
-        name: catalog.name,
+        // V3-A: 隐藏 Boss 登场卡名本地化（霜镜女妖·白魇 / 残誓骑士·加雷斯 / 深渊回响）。
+        name: bossDisplayText(bossKey, getLanguage() === 'zh' ? 'zh' : 'en', catalog.name),
         subtitle: catalog.subtitle,
         accentColor: catalog.accentColor,
       };
@@ -1741,6 +1813,18 @@ export class GameEngine {
       };
       this.meta = updatedMeta;
       this.callbacks.onMetaUpdate(updatedMeta);
+    }
+
+    // V3-A: 深渊回响击杀同步写入 bossesDefeated（canonical 'ABYSS ECHO'）——
+    // resolveEnding 的 abyss 分支（结局可达性）读这张注册表；加雷斯/白魇不是
+    // 剧情 Boss，不写。
+    if (bossKey === 'boss_abyss_echo' && !this.meta.bossesDefeated.includes('ABYSS ECHO')) {
+      const withEcho: MetaProgress = {
+        ...this.meta,
+        bossesDefeated: [...this.meta.bossesDefeated, 'ABYSS ECHO'],
+      };
+      this.meta = withEcho;
+      this.callbacks.onMetaUpdate(withEcho);
     }
 
     const zh = getLanguage() === 'zh';
@@ -1793,6 +1877,17 @@ export class GameEngine {
           : zh ? `最佳 ${best} 秒` : `BEST ${best}s`,
         3.6,
       );
+      // V3-A: Act 30 终章试炼通关 → 直接结算 Act 30 通关（推进 meta、回圣所），
+      // 奖金银包进本局 runGems（completeCampaignAct 一并落账），尾声由
+      // hub_interlude(act=30) 触发。圣所门开启的同档 rush 走原 finishRun。
+      if (rush.finaleTrial && this.campaignAct === 30) {
+        const bonus = this.rushClearBonusGems ?? 120;
+        this.runGems += bonus;
+        this.rushClearBonusGems = null;
+        this.bossRush = null;
+        this.completeCampaignAct();
+        return;
+      }
       this.bossRush = null;
       this.finishRun(true);
       return;
@@ -1858,7 +1953,8 @@ export class GameEngine {
     if (entry) {
       this.bossIntro = {
         bossType: 'boss_warden',
-        name: entry.name,
+        // V3-A: 连战登场卡名本地化。
+        name: bossDisplayText(nextKey, getLanguage() === 'zh' ? 'zh' : 'en', entry.name),
         subtitle: entry.subtitle,
         accentColor: entry.accentColor,
       };
@@ -3040,6 +3136,25 @@ export class GameEngine {
         this.startBossRushVol2();
         return;
       }
+      // V3-A: Boss Rush 卷三终极档门 — Act 21–29 9 Boss 连战（通关 Act 29 解锁）。
+      // Act 30 段 3 的「终章试炼」门共用本入口（finaleTrial → 通关接尾声）。
+      if (prop.interactAction === 'start_boss_rush_vol3') {
+        if (!isBossRushVol3Unlocked(this.meta)) {
+          audio.uiClick();
+          this.addFloatingText(
+            this.player.x,
+            this.player.y - 44,
+            getLanguage() === 'zh' ? '击败绯红霸主（Act 29）后开启' : 'DEFEAT THE CRIMSON OVERLORD (ACT 29) TO OPEN',
+            '#94a3b8',
+            1.5,
+          );
+          return;
+        }
+        audio.roomClear();
+        const finaleTrial = this.campaignAct === 30 && this.campaignSegment === 3;
+        this.startBossRush('vol3', { finaleTrial });
+        return;
+      }
       // V2-A: 隐藏门「霜镜裂隙」— 可选隐藏 Boss 战（act14：霜镜女妖白魇）
       if (prop.interactAction === 'enter_hidden_boss') {
         this.engageHiddenBoss(prop);
@@ -4203,7 +4318,12 @@ export class GameEngine {
           this.bossIntro = catEntry
             ? {
                 bossType: bType,
-                name: catEntry.name,
+                // V3-A: intro 卡片名本地化（zh 模式不再恒显英文）。
+                name: bossDisplayText(
+                  this.campaignBossKey,
+                  getLanguage() === 'zh' ? 'zh' : 'en',
+                  catEntry.name,
+                ),
                 subtitle: catEntry.subtitle,
                 accentColor: catEntry.accentColor,
               }
@@ -8769,9 +8889,20 @@ export class GameEngine {
 
     const activeBoss = this.enemies.find((e) => e.isBoss);
     const bossLoc = activeBoss ? tBossByName(activeBoss.name) : null;
+    // V3-A: 顶部位 Boss 血条名本地化——先查 5 语剧情 Boss 表，未命中再按
+    // catalogKey 取 zh/en 双语显示名（中文模式不再恒显英文 THE PALE MARE）。
+    const bossDisplayNameStr = activeBoss
+      ? bossLoc && bossLoc.name !== activeBoss.name
+        ? bossLoc.name
+        : bossDisplayText(
+            activeBoss.catalogKey,
+            getLanguage() === 'zh' ? 'zh' : 'en',
+            activeBoss.name,
+          )
+      : '';
     const bossHud: BossHudInfo | null = activeBoss
       ? {
-          name: bossLoc ? bossLoc.name : activeBoss.name,
+          name: bossDisplayNameStr,
           subtitle: bossLoc && bossLoc.subtitle ? bossLoc.subtitle : this.floor.bossSubtitle || '',
           hp: Math.max(0, activeBoss.hp),
           maxHp: activeBoss.maxHp,

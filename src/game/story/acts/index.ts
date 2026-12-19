@@ -69,7 +69,17 @@ function collectScripts(b: ActBundle): ActScript[] {
   );
 }
 
-export const ACT_SCRIPTS: ActScript[] = ACT_BUNDLES.flatMap(collectScripts);
+/**
+ * All resolvable scripts (V3-A): the 30-act bundle scripts PLUS the 4 ending
+ * scripts and 2 Act 30 epilogues (ids `ending_*` / `epilogue_act30_*`), so
+ * `CutsceneDirector.scriptById` / `playById` resolve the finale chain too.
+ * Endings/epilogues are Act 30 finale scripts — they carry `act: 30`.
+ */
+export const ACT_SCRIPTS: ActScript[] = [
+  ...ACT_BUNDLES.flatMap(collectScripts),
+  ...ENDING_SCRIPTS.map((s) => ({ ...s, act: 30 })),
+  ...EPILOGUE_SCRIPTS.map((s) => ({ ...s, act: 30 })),
+];
 
 export const ACT_EVENTS: ActEvent[] = ACT_BUNDLES.flatMap((b) => b.events);
 
