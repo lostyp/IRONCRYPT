@@ -501,5 +501,12 @@ export interface HudSnapshot {
   dayNumber: number;
   /** M2 relic bar (HUD row above the skill bar). */
   relics: Array<{ id: string; name: string; desc: string; rarity: string; stacks: number }>;
-  activeBuffs: Array<{ id: string; label: string; color: string; icon: 'sword' | 'shield' | 'coin' | 'bolt' }>;
+  activeBuffs: Array<{
+    id: string;
+    label: string;
+    color: string;
+    icon: 'sword' | 'shield' | 'coin' | 'bolt' | 'frost' | 'ash';
+    /** V1-C: remaining seconds for timed buffs (oil coats) — HUD countdown badge. */
+    seconds?: number;
+  }>;
 }

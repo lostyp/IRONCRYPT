@@ -159,6 +159,19 @@ export const ACT09: ActBundle = {
           effect: 'buff-damage',
           set: { clue_chain_murder_truth: true },
         },
+        {
+          // V1-C（work1）：五百人名册链的消费端——act02/03/06/07 一路「set」
+          // 的 `clue_chain_roster_500` 在此对账（后幕 requiresFlag 真实闭环）。
+          id: 'roster',
+          text: { zh: '把一路收好的名册残页，在这面旗下摊开对齐', en: 'Spread the roster pages you have gathered and align them beneath this banner' },
+          requiresFlag: 'clue_chain_roster_500',
+          outcome: {
+            zh: '残页上的凿痕与名册的空行一一咬合——五百个名字，一个不多，一个不少。旗杆下那卷名册停在第五百人，而残页给出了回音：第五百零一个名字，是站在这里的你。',
+            en: 'The gouges on your pages fit the empty lines of the roll one by one — five hundred names, not one more, not one less. The roll beneath the pole stops at the five hundredth, and the pages answer it: the five hundred and first name is yours, standing here.',
+          },
+          effect: 'clue',
+          set: { clue_act09_roster_check: true },
+        },
       ],
     },
     {

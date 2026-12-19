@@ -19,12 +19,17 @@
  *
  * 批 5 追加（jackey · 目检实机图后的 3 处打磨）:
  *   1. **图标位**：14 装备 / 5 消耗品 / 6 证物统一走
- *      `assets/icons/inventory/<id>.png`（64×64，`pixelated`），
- *      缺图 / 加载失败自动回退成首字母徽标（不引 404、不破版式）。
+ *      `assets/icons/inventory/<id>.png`，缺图 / 加载失败自动回退成首字母徽标
+ *      （不引 404、不破版式）。
  *   2. **纸娃娃**：`heroId?` 有值时展示英雄像素立绘，替代 3 个灰线框；
  *      装备槽名称**只显示当前语言**，改为 2 行折行（不再出现 `...` 截断）。
  *   3. **证物阅读器**：隐藏面向开发者的原始旗标键（`CLUE_*` / `key_*`），
  *      保持纯沉浸叙事体验。
+ *
+ * V1-C（高清主图升级 · work1）：图标全部换 256×256 本地 SD 主图（制作：bigger）——
+ *   - 列表行缩略图 16px → **40×40**，带稀有度细框（清晰缩显，平滑插值）；
+ *   - 详情卡主图 64px → **112×112**，去 `pixelated`，改平滑锐利 `object-cover`；
+ *   - 纸娃娃 3 个已装备槽位嵌入 **28×28** 装备小图标。
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -87,29 +92,40 @@ export interface InventoryModalProps {
 /* ------------------------------------------------------------------ */
 
 /**
- * 背包 / 装备 / 消耗品 / 证物图标：64×64 PNG，位于
- * `public/assets/icons/inventory/<id>.png`（制作：bigger · PIL 像素图标）。
+ * 背包 / 装备 / 消耗品 / 证物图标：256×256 PNG 主图（V1-C），位于
+ * `public/assets/icons/inventory/<id>.png`（制作：bigger · 本地 SD 定稿）。
  *
  * - 缺失 / 加载失败 → 回退成**首字母徽标**（不引 404 噪音，不破版式）。
- * - `pixelated` 保持像素锐利（不做双线性插值）。
+ * - 高清主图走平滑缩显（`object-cover`，不用 `pixelated` 硬插值）；
+ *   小尺寸（28–40px）下浏览器平滑降采样依旧锐利。
+ * - `frameColor`：细框描边（装备传稀有度色，其余传中性铜色）。
  */
 const INVENTORY_ICON_BASE = 'assets/icons/inventory';
 
 function InventoryIcon({
   id,
-  size = 16,
+  size = 40,
+  frameColor = '#3f4a63',
   className = '',
 }: {
   id: string;
-  /** Rendered box size in px (icons are authored at 64×64). */
+  /** Rendered box size in px (icons are authored at 256×256). */
   size?: number;
+  /** Fine frame color（稀有度细框 / 中性铜框）。 */
+  frameColor?: string;
   className?: string;
 }) {
   const [failed, setFailed] = useState(false);
   return (
     <span
-      className={`inline-flex items-center justify-center shrink-0 overflow-hidden bg-[#0b0d14] border border-[#3f4a63] ${className}`}
-      style={{ width: size, height: size }}
+      className={`inline-flex items-center justify-center shrink-0 overflow-hidden bg-[#0b0d14] ${className}`}
+      style={{
+        width: size,
+        height: size,
+        border: `1px solid ${frameColor}`,
+        boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.55)',
+        padding: 1,
+      }}
     >
       {failed ? (
         <span
@@ -122,7 +138,8 @@ function InventoryIcon({
         <img
           src={`${INVENTORY_ICON_BASE}/${id}.png`}
           alt=""
-          className="w-full h-full object-cover pixelated"
+          className="w-full h-full object-cover"
+          style={{ imageRendering: 'auto' }}
           onError={() => setFailed(true)}
         />
       )}
@@ -554,6 +571,12 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                     : undefined
                 }
                 filled={Boolean(inventory.equipped.armor)}
+                iconId={inventory.equipped.armor}
+                iconFrameColor={
+                  inventory.equipped.armor
+                    ? RARITY_COLOR[EQUIPMENT_BY_ID[inventory.equipped.armor]?.rarity ?? 'common']
+                    : undefined
+                }
                 onClick={() => {
                   if (inventory.equipped.armor) {
                     audio.uiClick();
@@ -572,6 +595,12 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                     : undefined
                 }
                 filled={Boolean(inventory.equipped.accessory1)}
+                iconId={inventory.equipped.accessory1}
+                iconFrameColor={
+                  inventory.equipped.accessory1
+                    ? RARITY_COLOR[EQUIPMENT_BY_ID[inventory.equipped.accessory1]?.rarity ?? 'common']
+                    : undefined
+                }
                 onClick={() => {
                   if (inventory.equipped.accessory1) {
                     audio.uiClick();
@@ -588,6 +617,12 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                     : undefined
                 }
                 filled={Boolean(inventory.equipped.accessory2)}
+                iconId={inventory.equipped.accessory2}
+                iconFrameColor={
+                  inventory.equipped.accessory2
+                    ? RARITY_COLOR[EQUIPMENT_BY_ID[inventory.equipped.accessory2]?.rarity ?? 'common']
+                    : undefined
+                }
                 onClick={() => {
                   if (inventory.equipped.accessory2) {
                     audio.uiClick();
@@ -746,8 +781,8 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                               active ? 'weapon-slot-active' : 'pixel-frame-dark hover:text-[#fde047]'
                             }`}
                           >
-                            <div className="flex items-center gap-1.5">
-                              <InventoryIcon id={def.id} size={16} />
+                            <div className="flex items-center gap-2">
+                              <InventoryIcon id={def.id} size={40} frameColor={RARITY_COLOR[def.rarity]} />
                               {row.kind === 'equipped' && (
                                 <span className="text-[9px] text-[#fde047] shrink-0">
                                   {t(EQUIP_SLOT_LABELS[row.slot])}
@@ -784,7 +819,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                             }`}
                           >
                             <div className="flex items-center gap-2">
-                              <InventoryIcon id={def.id} size={16} />
+                              <InventoryIcon id={def.id} size={40} frameColor="#c99762" />
                               <span className="text-[#c99762] truncate">{t(def.name)}</span>
                               <span className="text-[#fde047] tabular-nums shrink-0">×{row.count}</span>
                             </div>
@@ -814,8 +849,8 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                             }`}
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className="flex items-center gap-1.5 min-w-0">
-                                <InventoryIcon id={def.id} size={16} />
+                              <span className="flex items-center gap-2 min-w-0">
+                                <InventoryIcon id={def.id} size={40} frameColor="#facc15" />
                                 <span className="text-[#c99762] truncate">{t(def.name)}</span>
                               </span>
                               <span className="text-[9px] text-[#fde047] shrink-0">
@@ -837,7 +872,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                   (currentDef && currentGear ? (
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <InventoryIcon id={currentDef.id} size={64} />
+                        <InventoryIcon id={currentDef.id} size={112} frameColor={RARITY_COLOR[currentDef.rarity]} />
                         <h3 className="font-pixel-display text-[12px]" style={{ color: RARITY_COLOR[currentDef.rarity] }}>
                           {t(currentDef.name)}
                         </h3>
@@ -994,7 +1029,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                   (currentConsumable ? (
                     <div>
                       <div className="flex items-center gap-2">
-                        <InventoryIcon id={currentConsumable.id} size={64} />
+                        <InventoryIcon id={currentConsumable.id} size={112} frameColor="#c99762" />
                         <h3 className="font-pixel-display text-[12px] text-[#c99762]">
                           {t(currentConsumable.name)}
                         </h3>
@@ -1055,7 +1090,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                   (currentClue ? (
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <InventoryIcon id={currentClue.id} size={64} />
+                        <InventoryIcon id={currentClue.id} size={112} frameColor="#facc15" />
                         <h3 className="font-pixel-display text-[12px] text-[#c99762]">
                           {t(currentClue.name)}
                         </h3>
@@ -1121,6 +1156,9 @@ function SlotBox({
   name,
   filled,
   ghost = false,
+  /** Equipped item id — renders a 28×28 icon beside the label (V1-C). */
+  iconId,
+  iconFrameColor = '#fde047',
   onClick,
   className = '',
 }: {
@@ -1130,19 +1168,26 @@ function SlotBox({
   filled: boolean;
   /** Ghost frame: the paper-doll body stays visible behind the slot. */
   ghost?: boolean;
+  iconId?: string;
+  iconFrameColor?: string;
   onClick?: () => void;
   className?: string;
 }) {
   const content = (
-    <div className="px-1.5 py-1 text-center">
-      <div className="text-[8px] font-pixel-display text-[#94a3b8] leading-none">{label}</div>
-      {/* Item name: current language only (never "zh / en"), wraps to 2 lines
-          instead of being truncated into "...". */}
-      <div
-        className="text-[9px] font-pixel-ui leading-tight mt-0.5 line-clamp-2 break-words"
-        style={{ color: filled ? '#fde047' : '#64748b' }}
-      >
-        {name || '—'}
+    <div className="px-1.5 py-1 text-center flex items-center gap-1.5">
+      {iconId && filled && (
+        <InventoryIcon id={iconId} size={28} frameColor={iconFrameColor} />
+      )}
+      <div className="min-w-0 flex-1 text-center">
+        <div className="text-[8px] font-pixel-display text-[#94a3b8] leading-none">{label}</div>
+        {/* Item name: current language only (never "zh / en"), wraps to 2 lines
+            instead of being truncated into "...". */}
+        <div
+          className="text-[9px] font-pixel-ui leading-tight mt-0.5 line-clamp-2 break-words"
+          style={{ color: filled ? '#fde047' : '#64748b' }}
+        >
+          {name || '—'}
+        </div>
       </div>
     </div>
   );

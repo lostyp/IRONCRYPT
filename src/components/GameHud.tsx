@@ -33,7 +33,7 @@ interface GameHudProps {
   onTriggerSkill: () => void;
 }
 
-const BuffMicroIcon: React.FC<{ icon: 'sword' | 'shield' | 'coin' | 'bolt'; color: string }> = ({
+const BuffMicroIcon: React.FC<{ icon: 'sword' | 'shield' | 'coin' | 'bolt' | 'frost' | 'ash'; color: string }> = ({
   icon,
   color,
 }) => {
@@ -63,6 +63,28 @@ const BuffMicroIcon: React.FC<{ icon: 'sword' | 'shield' | 'coin' | 'bolt'; colo
         <rect x="2" y="2" width="8" height="8" fill="#facc15" />
         <rect x="4" y="3" width="2" height="2" fill="#fef9c3" />
         <rect x="5" y="4" width="2" height="4" fill="#ca8a04" />
+      </svg>
+    );
+  }
+  if (icon === 'frost') {
+    // V1-C: 寒霜油 buff 六角雪片
+    return (
+      <svg viewBox="0 0 12 12" className="w-4 h-4" aria-hidden="true">
+        <g stroke="#7dd3fc" strokeWidth="1.4" strokeLinecap="round">
+          <path d="M6 1v10M1.7 3.5l8.6 5M10.3 3.5l-8.6 5" />
+        </g>
+        <path d="M6 4.2L7 6 6 7.8 5 6z" fill="#e0f2fe" />
+        <circle cx="6" cy="6" r="1.1" fill={color} />
+      </svg>
+    );
+  }
+  if (icon === 'ash') {
+    // V1-C: 灰烬油 buff 余烬火苗
+    return (
+      <svg viewBox="0 0 12 12" className="w-4 h-4" aria-hidden="true">
+        <path d="M6 1c2 2.2 4 3.4 4 6a4 4 0 11-8 0c0-2.6 2-3.8 4-6z" fill="#f97316" />
+        <path d="M6 4.5c1 1.2 2 1.9 2 3.4a2 2 0 11-4 0c0-1.5 1-2.2 2-3.4z" fill="#fde047" />
+        <circle cx="6" cy="8" r="0.9" fill="#fef9c3" />
       </svg>
     );
   }
@@ -223,9 +245,16 @@ export const GameHud: React.FC<GameHudProps> = ({
                     <div
                       key={buff.id}
                       title={buff.label}
-                      className="pixel-buff-slot w-7 h-7 flex items-center justify-center shrink-0"
+                      className="pixel-buff-slot w-7 h-7 flex items-center justify-center shrink-0 relative"
                     >
                       <BuffMicroIcon icon={buff.icon} color={buff.color} />
+                      {buff.seconds !== undefined && (
+                        <span
+                          className="absolute -bottom-0.5 -right-0.5 px-0.5 text-[8px] font-pixel-display leading-none text-white bg-black/75 border border-[#3f4a63] tabular-nums"
+                        >
+                          {buff.seconds}
+                        </span>
+                      )}
                     </div>
                   ))}
                 </div>

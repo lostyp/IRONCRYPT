@@ -770,7 +770,15 @@ export class GameEngine {
       const npcId = `npc_act${String(act).padStart(2, '0')}_`;
       const registered = Object.keys(NPC_REGISTRY).find((id) => id.startsWith(npcId));
       if (registered) {
-        this.spawnNpc(registered, this.floor.spawnX + 118, this.floor.spawnY + 30);
+        // V1-C: offset 基准点不变（+118/+30，远高出生点），但逐段回退探测
+        // 墙体——起始房窄时往出生点方向收，最低不低于 60 世界单位（仍不贴脸）。
+        let ox = 118;
+        let oy = 30;
+        while (ox > 60 && this.isSolidTileAt(this.floor.spawnX + ox, this.floor.spawnY + oy)) {
+          ox -= 12;
+          oy = Math.max(8, oy - 4);
+        }
+        this.spawnNpc(registered, this.floor.spawnX + ox, this.floor.spawnY + oy);
       }
     }
 
@@ -1256,6 +1264,13 @@ export class GameEngine {
       }
       case 'enchant_frost': {
         this.frostOilTimer = Math.max(this.frostOilTimer, effect.duration ?? 30);
+        this.addFloatingText(
+          this.player.x,
+          this.player.y - 24,
+          getLanguage() === 'zh' ? `❄ 寒霜附魔 ${Math.round(this.frostOilTimer)}s` : `❄ FROST ${Math.round(this.frostOilTimer)}s`,
+          '#7dd3fc',
+          1.05,
+        );
         this.showBanner(
           getLanguage() === 'zh' ? '寒霜附魔' : 'FROST COAT',
           getLanguage() === 'zh' ? `${Math.round(this.frostOilTimer)} 秒内命中附带霜冻` : `hits chill for ${Math.round(this.frostOilTimer)}s`,
@@ -1265,6 +1280,13 @@ export class GameEngine {
       }
       case 'enchant_ash': {
         this.ashOilTimer = Math.max(this.ashOilTimer, effect.duration ?? 30);
+        this.addFloatingText(
+          this.player.x,
+          this.player.y - 24,
+          getLanguage() === 'zh' ? `✦ 灰烬附魔 ${Math.round(this.ashOilTimer)}s` : `✦ ASH ${Math.round(this.ashOilTimer)}s`,
+          '#f97316',
+          1.05,
+        );
         this.showBanner(
           getLanguage() === 'zh' ? '灰烬附魔' : 'ASH COAT',
           getLanguage() === 'zh' ? `${Math.round(this.ashOilTimer)} 秒内命中附带灼烧` : `hits burn for ${Math.round(this.ashOilTimer)}s`,
@@ -7693,6 +7715,30 @@ export class GameEngine {
 
     // Compact active trait & upgrade micro-icons beneath the top-left bronze vitals panel (Screenshot 2!)
     const activeBuffs: HudSnapshot['activeBuffs'] = [
+      // V1-C: 消耗品附魔油先上 buff 条（倒计时徽标）——在局内使用时 HUD
+      // 即时刷新，玩家能一直看到剩余秒数。
+      ...(this.frostOilTimer > 0
+        ? [{
+            id: 'frost_oil',
+            label: getLanguage() === 'zh'
+              ? `寒霜附魔 ${Math.ceil(this.frostOilTimer)}s`
+              : `Frost coat ${Math.ceil(this.frostOilTimer)}s`,
+            color: '#38bdf8',
+            icon: 'frost' as const,
+            seconds: Math.ceil(this.frostOilTimer),
+          }]
+        : []),
+      ...(this.ashOilTimer > 0
+        ? [{
+            id: 'ash_oil',
+            label: getLanguage() === 'zh'
+              ? `灰烬附魔 ${Math.ceil(this.ashOilTimer)}s`
+              : `Ash coat ${Math.ceil(this.ashOilTimer)}s`,
+            color: '#f97316',
+            icon: 'ash' as const,
+            seconds: Math.ceil(this.ashOilTimer),
+          }]
+        : []),
       {
         id: 'offense',
         label: tf('buff.offense', { trait: heroLoc.traitName, pct: Math.round((stats.damageMult - 1) * 100) }),

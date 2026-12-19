@@ -143,7 +143,12 @@ export const ACT05: ActBundle = {
             en: 'You recognize old soul-binding runes — the Synod is mass-producing ways to counter the Wardens. At the end of the pattern is an empty socket, the shape of a broken-tooth key.',
           },
           effect: 'clue',
-          set: { clue_act05_runes: true },
+          set: {
+            clue_act05_runes: true,
+            // V1-C: F2 档案碎片（信标重铸计划残页）— 符文即道廷锁魂锚定工程，
+            // 描下纹路时读出工程残页；战役幕内掉点（战役楼层 noFragments）。
+            fragment_F2: true,
+          },
         },
         {
           id: 'free',

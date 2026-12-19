@@ -185,7 +185,13 @@ export const ACT01: ActBundle = {
             en: 'The ink is still damp — it was posted recently. The Synod is close. You work the wax fragment off the back and keep it too.',
           },
           effect: 'clue',
-          set: { clue_act01_wanted: true, clue_chain_murder_warrant: true },
+          set: {
+            clue_act01_wanted: true,
+            clue_chain_murder_warrant: true,
+            // V1-C: F1 档案碎片（通缉令：佣兵灰烬）— 通缉令本体的档案页。
+            // 战役幕内掉点（战役楼层 noFragments），沿 act07 F3 的事件选项模式。
+            fragment_F1: true,
+          },
         },
         {
           id: 'burn',

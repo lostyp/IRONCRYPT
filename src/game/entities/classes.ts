@@ -199,8 +199,12 @@ export interface NpcDef {
 }
 
 /**
- * Story NPC registry (act 01–10 first batch). Engine spawns these via
- * `spawnNpc(id, x, y)`; [E] near one emits 'cutscene:npc_interact'.
+ * Story NPC registry — 卷一（Act 01–10）核心幕次全覆盖（V1-C）。
+ *
+ * 引擎在每幕 segment-1 的起始房按 `npc_actNN_` 前缀查找并生成
+ * `spawnNpc(id, x, y)`；[E] 靠近时发射 'cutscene:npc_interact'。
+ * `spriteBase` 只是视觉底板（articulated rig），与敌对性无关；
+ * `cutsceneId` 必须能在 ACT_SCRIPTS（30 幕注册表）里解析到。
  */
 export const NPC_REGISTRY: Record<string, NpcDef> = {
   npc_act01_vigil: {
@@ -212,11 +216,38 @@ export const NPC_REGISTRY: Record<string, NpcDef> = {
     bubbleNear: '!',
     interactRange: 84,
   },
-  npc_act04_rin: {
-    id: 'npc_act04_rin',
-    name: { zh: '铃', en: 'Rin' },
-    spriteBase: 'flame_imp',
+  npc_act03_quartermaster: {
+    id: 'npc_act03_quartermaster',
+    name: { zh: '军需官亡魂', en: 'Quartermaster Wraith' },
+    spriteBase: 'bone_knight',
+    cutsceneId: 'act03_intro',
+    bubbleFar: '…',
+    bubbleNear: '!',
+    interactRange: 84,
+  },
+  npc_act04_villager_echo: {
+    id: 'npc_act04_villager_echo',
+    name: { zh: '村民残响', en: 'Echo of the Village' },
+    spriteBase: 'goblin_grunt',
     cutsceneId: 'act04_intro',
+    bubbleFar: '…',
+    bubbleNear: '!',
+    interactRange: 84,
+  },
+  npc_act05_kaelen: {
+    id: 'npc_act05_kaelen',
+    name: { zh: '凯伦', en: 'Kaelen' },
+    spriteBase: 'citadel_heavy',
+    cutsceneId: 'act05_intro',
+    bubbleFar: '…',
+    bubbleNear: '!',
+    interactRange: 84,
+  },
+  npc_act06_broken_shield: {
+    id: 'npc_act06_broken_shield',
+    name: { zh: '残盾', en: 'Brokenshield' },
+    spriteBase: 'bone_knight',
+    cutsceneId: 'act06_intro',
     bubbleFar: '…',
     bubbleNear: '!',
     interactRange: 84,
@@ -226,6 +257,15 @@ export const NPC_REGISTRY: Record<string, NpcDef> = {
     name: { zh: '艾莉亚的信使', en: "Aria's Courier" },
     spriteBase: 'goblin_sniper',
     cutsceneId: 'act07_intro',
+    bubbleFar: '…',
+    bubbleNear: '!',
+    interactRange: 84,
+  },
+  npc_act08_darian_echo: {
+    id: 'npc_act08_darian_echo',
+    name: { zh: '达里安残响', en: 'Darian (Echo)' },
+    spriteBase: 'boss_warden',
+    cutsceneId: 'act08_intro',
     bubbleFar: '…',
     bubbleNear: '!',
     interactRange: 84,
