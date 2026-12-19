@@ -3,6 +3,7 @@ import { audio } from '../game/audio';
 import { LANGUAGES, useI18n } from '../game/i18n';
 import { GameSettings, HudSnapshot, MetaProgress, RunSummary } from '../game/types';
 import { MAP_ROOM_MARKS, MinimapGrid } from './GameHud';
+import { vol1Pick, type Vol1ActBriefingData } from '../game/campaign/vol1QuestBoard';
 import { SaveTransferSection } from './SaveTransferSection';
 import { useInputMode } from './useInputMode';
 import { VolumeSlider } from './VolumeSlider';
@@ -280,10 +281,12 @@ export const PauseModal: React.FC<PauseModalProps> = ({
 interface FloorMapModalProps {
   hud: HudSnapshot;
   onClose: () => void;
+  /** V1-Mystery-Board: 本幕简报条（仅卷一 Act 01–10；null/缺省不渲染）。 */
+  actBriefing?: Vol1ActBriefingData | null;
 }
 
-export const FloorMapModal: React.FC<FloorMapModalProps> = ({ hud, onClose }) => {
-  const { t, tf } = useI18n();
+export const FloorMapModal: React.FC<FloorMapModalProps> = ({ hud, onClose, actBriefing }) => {
+  const { t, tf, lang } = useI18n();
 
   // V1-E: pad loop — B closes (map stays mouse/Esc/M like before).
   useGamepadNav({ onB: onClose });
@@ -307,6 +310,30 @@ export const FloorMapModal: React.FC<FloorMapModalProps> = ({ hud, onClose }) =>
             {t('modal.closeMap')}
           </button>
         </div>
+
+        {/* V1-Mystery-Board: 本幕简报条（幕号 + 地牢名 + 段 + 本幕图鉴 + Boss；仅卷一） */}
+        {actBriefing && (
+          <div
+            data-testid="map-act-briefing"
+            className="bg-[#121319]/90 border-2 border-[#2c3040] px-3 py-2"
+          >
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="font-pixel-display text-[10px] text-[#fde047] shrink-0">{t('map.actBriefing')}</span>
+              <span className="font-pixel-display text-[10px] text-[#e2c9a0] tabular-nums shrink-0">
+                {String(actBriefing.act).padStart(2, '0')} · {vol1Pick(actBriefing.dungeonTitle, lang)} · {actBriefing.segment}/{actBriefing.segmentTotal}
+              </span>
+              <span className="font-pixel-display text-[10px] text-[#38bdf8] tabular-nums shrink-0">
+                {t('map.actBestiary')} {actBriefing.bestiary.discovered}/{actBriefing.bestiary.total}
+              </span>
+              <span className="font-pixel-display text-[10px] text-[#fda4af] truncate min-w-0">
+                {vol1Pick(actBriefing.bossName, lang)}
+              </span>
+            </div>
+            <div className="font-pixel-ui text-[9px] text-[#64748b] leading-snug mt-0.5">
+              {vol1Pick(actBriefing.bossTip, lang)}
+            </div>
+          </div>
+        )}
 
         {/* Enlarged Interactive Blueprint */}
         <div className="bg-[#121319] border-2 border-[#2a2d3a] py-8 px-4 flex items-center justify-center min-h-[220px]">

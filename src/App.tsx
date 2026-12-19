@@ -30,6 +30,7 @@ import { onAssetsLoaded, preloadGameAssets } from './game/sprites';
 import type { PerkOffer } from './game/build/buildManager';
 import { GameScreen, HeroId, HubModalType, HudSnapshot, MetaProgress, RoomType, RunSummary } from './game/types';
 import type { ShrineDef } from './game/world/shrines';
+import { vol1ActBriefing, vol1NextObjective } from './game/campaign/vol1QuestBoard';
 import { useMemo } from 'react';
 
 export default function App() {
@@ -92,6 +93,8 @@ export default function App() {
   /** V1-Exploration-Loop: 新装备/武器/证物未读数（拾取累加，打开背包清零；纯 UI 状态，不入存档）。 */
   const [lootUnread, setLootUnread] = useState<number>(0);
   const availableRelicIds = useMemo(() => RELICS.map((r) => r.id), []);
+  // V1-Mystery-Board: 第一卷主线指引（选幕弹窗顶部 + 圣所大厅指引条共用）。
+  const vol1Objective = useMemo(() => vol1NextObjective(meta), [meta]);
 
   const screenRef = useRef<GameScreen>(screen);
   screenRef.current = screen;
@@ -899,6 +902,7 @@ export default function App() {
           lang={lang}
           availableRelicIds={availableRelicIds}
           actBestSeconds={meta.actBestSeconds}
+          vol1Objective={vol1Objective}
           onSelectAct={handleStartCampaignAct}
           onUpdateHeritage={handleUpdateHeritage}
           onClose={handleCloseCampaignSelect}
@@ -926,6 +930,7 @@ export default function App() {
           onTriggerSkill={() => engineRef.current?.triggerSkill()}
           hubCurrentAct={hud.mode === 'HUB' ? meta.currentAct : null}
           hubClearedCount={meta.clearedActs.length}
+          vol1Objective={hud.mode === 'HUB' ? vol1Objective : null}
           onHubStartCampaignAct={handleStartCampaignAct}
           onHubOpenCampaignSelect={handleOpenCampaignSelect}
         />
@@ -933,7 +938,18 @@ export default function App() {
 
       {/* Full-Screen Interactive Floor Map */}
       {mapOpen && hud && screen === 'PLAYING' && (
-        <FloorMapModal hud={hud} onClose={handleToggleMap} />
+        <FloorMapModal
+          hud={hud}
+          onClose={handleToggleMap}
+          actBriefing={(() => {
+            // V1-Mystery-Board: 仅战役 run 中的卷一幕（vol1ActBriefing 对 11+ 幕返回 null）。
+            const engine = engineRef.current;
+            if (!engine?.isCampaignRun) return null;
+            const act = engine.currentCampaignAct;
+            const segment = engine.currentCampaignSegment ?? 1;
+            return act != null ? vol1ActBriefing(act, segment, meta) : null;
+          })()}
+        />
       )}
 
       {/* M2: perk 3-choice (floor/boss transitions; must pick one) */}

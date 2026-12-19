@@ -784,6 +784,11 @@ export class GameEngine {
     return this.campaignAct;
   }
 
+  /** V1-Mystery-Board: active campaign segment (1–3), null outside campaign runs. Read-only. */
+  public get currentCampaignSegment(): 1 | 2 | 3 | null {
+    return this.campaignSegment;
+  }
+
   /**
    * Enter a campaign act (App: Continue Campaign / Act Select). Applies
    * heritage relics to the run build, resets run counters, emits

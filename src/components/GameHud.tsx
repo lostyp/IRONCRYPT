@@ -14,6 +14,7 @@ import { keyHint, localizeKeyHints } from '../game/input/inputMode';
 import { useInputMode } from './useInputMode';
 import { getEntityIconDataUrl, getHeroPortraitDataUrl, getWeaponIconDataUrl } from '../game/sprites';
 import { HubModalType, HudSnapshot } from '../game/types';
+import { vol1Pick, type Vol1Objective } from '../game/campaign/vol1QuestBoard';
 
 interface GameHudProps {
   hud: HudSnapshot;
@@ -43,6 +44,8 @@ interface GameHudProps {
   onHubStartCampaignAct: (act: number) => void;
   /** V1-Playtest-Fix: 圣所打开「战役选幕」弹窗（App 顶层）。 */
   onHubOpenCampaignSelect: () => void;
+  /** V1-Mystery-Board: 第一卷主线指引条（圣所大厅模式；null/缺省不渲染）。 */
+  vol1Objective?: Vol1Objective | null;
 }
 
 const BuffMicroIcon: React.FC<{ icon: 'sword' | 'shield' | 'coin' | 'bolt' | 'frost' | 'ash'; color: string }> = ({
@@ -129,8 +132,12 @@ export const GameHud: React.FC<GameHudProps> = ({
   hubClearedCount,
   onHubStartCampaignAct,
   onHubOpenCampaignSelect,
+  vol1Objective,
 }) => {
   const { lang, cycleLang, t, tf, tWeapon, tRoomStatus } = useI18n();
+  // V1-Mystery-Board: 指引条双语文案（按当前语言取侧，lang 由 useI18n 驱动）。
+  const vol1ObjTitle = vol1Objective ? vol1Pick(vol1Objective.title, lang) : '';
+  const vol1ObjHint = vol1Objective ? vol1Pick(vol1Objective.hint, lang) : '';
   const inputMode = useInputMode(); // M5-A: [E]/[I]/[Space] hints follow last-used device
   const currentLangShort = LANGUAGES.find((l) => l.code === lang)?.short ?? 'EN';
   const hpPct = Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100));
@@ -591,6 +598,25 @@ export const GameHud: React.FC<GameHudProps> = ({
                   >
                     {localizeKeyHints(lang === 'zh' ? '[B] 每日挑战' : '[B] Daily', inputMode)}
                   </button>
+                )}
+                {/* V1-Mystery-Board: 第一卷主线指引条（圣所大厅模式，视觉克制不抢画面） */}
+                {vol1Objective && (
+                  <div
+                    data-testid="vol1-objective-bar"
+                    title={vol1ObjHint}
+                    className="mt-1 max-w-[240px] sm:max-w-[300px] bg-[#121319]/85 border border-[#2c3040] px-2 py-1.5 text-left pointer-events-auto"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-pixel-display text-[9px] text-[#fde047] shrink-0">{t('hud.vol1Guide')}</span>
+                      <span className="font-pixel-display text-[9px] text-[#94a3b8] tabular-nums shrink-0">
+                        {vol1Objective.progress.cleared}/{vol1Objective.progress.total} · {vol1Objective.progress.keyItems}/{vol1Objective.progress.totalKeyItems}
+                      </span>
+                    </div>
+                    <div className="font-pixel-ui text-[10px] text-[#e2c9a0] leading-tight mt-0.5 truncate">
+                      {vol1ObjTitle}
+                    </div>
+                    <div className="font-pixel-ui text-[9px] text-[#64748b] leading-snug mt-0.5">{vol1ObjHint}</div>
+                  </div>
                 )}
               </div>
             </>

@@ -21,12 +21,16 @@ import {
 import { ACT_BUNDLES } from '../game/story/acts';
 import type { ActBundle } from '../game/story/acts/types';
 import type { LanguageCode, LocalizedText } from '../game/story/types';
+import { t as tLang } from '../game/i18n';
+import { vol1Pick, type Vol1Objective } from '../game/campaign/vol1QuestBoard';
 
 export interface CampaignSelectModalProps {
   campaign: CampaignState;
   lang: LanguageCode;
   availableRelicIds: string[];
   actBestSeconds?: Record<number, number>;
+  /** V1-Mystery-Board: 第一卷主线指引条（顶部；null/缺省不渲染）。 */
+  vol1Objective?: Vol1Objective | null;
   onSelectAct(act: number): void;
   onUpdateHeritage(relicIds: string[]): void;
   onClose(): void;
@@ -109,11 +113,15 @@ export const CampaignSelectModal: React.FC<CampaignSelectModalProps> = ({
   lang,
   availableRelicIds,
   actBestSeconds,
+  vol1Objective,
   onSelectAct,
   onUpdateHeritage,
   onClose,
 }) => {
   const isZh = lang === 'zh';
+  // V1-Mystery-Board: 顶部主线指引条双语文案。
+  const vol1ObjTitle = vol1Objective ? vol1Pick(vol1Objective.title, lang) : '';
+  const vol1ObjHint = vol1Objective ? vol1Pick(vol1Objective.hint, lang) : '';
   const clampedCurrent = Math.max(1, Math.min(CAMPAIGN_ACTS.length, campaign.currentAct || 1));
   const maxUnlocked = Math.max(1, Math.min(CAMPAIGN_ACTS.length, campaign.maxUnlockedAct || 1));
 
@@ -442,6 +450,25 @@ export const CampaignSelectModal: React.FC<CampaignSelectModalProps> = ({
             {isZh ? '关闭 (Esc)' : 'Close (Esc)'}
           </button>
         </div>
+
+        {/* V1-Mystery-Board: 第一卷主线指引条（顶部，紧凑不抢画面） */}
+        {vol1Objective && (
+          <div
+            data-testid="campaign-vol1-guide"
+            className="pixel-frame-dark px-3 py-2 flex items-center gap-3"
+          >
+            <span className="font-pixel-display text-[10px] text-[#fde047] shrink-0">
+              {tLang('campaign.vol1Guide', lang)}
+            </span>
+            <span className="font-pixel-display text-[10px] text-[#94a3b8] tabular-nums shrink-0">
+              {vol1Objective.progress.cleared}/{vol1Objective.progress.total} · {vol1Objective.progress.keyItems}/{vol1Objective.progress.totalKeyItems}
+            </span>
+            <span className="font-pixel-ui text-[11px] text-[#e2c9a0] truncate min-w-0" title={vol1ObjHint}>
+              {vol1ObjTitle}
+              <span className="text-[#64748b]"> — {vol1ObjHint}</span>
+            </span>
+          </div>
+        )}
 
         {/* Volume Tabs */}
         <div className="grid grid-cols-3 gap-2" role="tablist">

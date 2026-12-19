@@ -21,6 +21,12 @@ import {
 } from '../game/entities/vol1Mobs';
 import type { MetaProgress } from '../game/types';
 import {
+  vol1MysteryChains,
+  vol1Pick,
+  type Vol1Bilingual,
+} from '../game/campaign/vol1QuestBoard';
+import { t as tLang } from '../game/i18n';
+import {
   CODEX_BESTIARY,
   CODEX_CHRONICLE,
   CODEX_META,
@@ -164,7 +170,13 @@ export function CodexModal({ meta, lang, onClose }: CodexModalProps) {
         {/* content */}
         <div className="overflow-y-auto px-4 py-4 flex flex-col gap-3">
           {tab === 'worldview' && <EntryList entries={CODEX_WORLDVIEW} lang={lang} collected={collected} />}
-          {tab === 'fragments' && <FragmentGrid lang={lang} collected={collected} />}
+          {tab === 'fragments' && (
+            <>
+              <FragmentGrid lang={lang} collected={collected} />
+              {/* V1-Mystery-Board: 第一卷 · 调查线索板（4 跨幕链 + 6 主线证物）。 */}
+              <Vol1MysteryBoardSection meta={meta} lang={lang} />
+            </>
+          )}
           {tab === 'chronicle' && (
             <>
               {/* lifetime stats (always visible) */}
@@ -487,6 +499,99 @@ function Vol1MobCell({ mob, kills, lang }: { mob: Vol1MobDef; kills: number; lan
           {lang === 'zh' ? '尚未遭遇' : 'Undiscovered'}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * V1-Mystery-Board: 第一卷 · 调查线索板 — 4 条跨幕故事链进度卡 + 6 件主线
+ * 关键证物收集卡。未发现 = 灰态（证物剪影 brightness-0 + 悬念暗语）；
+ * 已发现 = 高亮（真图 + 已揭晓摘要）。数据全部来自纯模块 vol1QuestBoard。
+ */
+function Vol1MysteryBoardSection({ meta, lang }: { meta: MetaProgress; lang: LanguageCode }) {
+  const board = vol1MysteryChains(meta);
+  const bi = (text: Vol1Bilingual) => vol1Pick(text, lang);
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <h3 className="font-pixel-display text-xs text-[#e2c9a0]">
+          {tLang('codex.mystery.title', lang)}
+        </h3>
+        <span className="font-pixel-display text-[10px] text-[#fde047] tabular-nums">
+          {bi({ zh: `线索 ${board.chainsDiscovered}/4 · 证物 ${board.keyItemsFound}/6`, en: `Chains ${board.chainsDiscovered}/4 · Evidence ${board.keyItemsFound}/6` })}
+        </span>
+      </div>
+
+      {/* 4 条跨幕故事链 */}
+      <div>
+        <h4 className="font-pixel-display text-[10px] text-[#c99762] tracking-wider mb-1.5">
+          {tLang('codex.mystery.chains', lang)}
+        </h4>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {board.chains.map((chain) => (
+            <div
+              key={chain.id}
+              className={`p-2.5 border-2 ${chain.discovered ? 'bg-[#2b2117] border-[#c99762]' : 'bg-[#14161d] border-[#101116]'}`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className={`font-pixel-display text-[11px] truncate ${chain.discovered ? 'text-[#fde047]' : 'text-[#94a3b8]'}`}>
+                  {chain.discovered ? bi(chain.title) : '???'}
+                </span>
+                <span className={`shrink-0 text-[9px] font-pixel-display border px-1.5 py-0.5 ${chain.discovered ? 'border-[#facc15] text-[#fde047] bg-[#3a2c14]' : 'border-[#2c3040] text-[#4b5563] bg-[#121319]'}`}>
+                  {chain.discovered ? tLang('codex.mystery.discovered', lang) : tLang('codex.mystery.undiscovered', lang)}
+                </span>
+              </div>
+              <div className="text-[9px] text-[#64748b] font-pixel-display mt-1 tabular-nums">
+                {tLang('codex.mystery.acts', lang)}: {chain.acts.map((a) => String(a).padStart(2, '0')).join(' · ')}
+                {chain.discovered ? ` · ${chain.actsVisited}/${chain.acts.length}` : ''}
+              </div>
+              <p className={`text-[10px] leading-snug mt-1 ${chain.discovered ? 'text-[#cbd5e1]' : 'text-[#4b5563] blur-[1.5px] select-none'}`}>
+                {bi(chain.hint)}
+              </p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* 6 件主线关键证物 */}
+      <div>
+        <h4 className="font-pixel-display text-[10px] text-[#c99762] tracking-wider mb-1.5">
+          {tLang('codex.mystery.keyItems', lang)}
+        </h4>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {board.keyItems.map((item) => (
+            <div
+              key={item.id}
+              className={`flex gap-2.5 p-2.5 border-2 ${item.found ? 'bg-[#2b2117] border-[#c99762]' : 'bg-[#14161d] border-[#101116]'}`}
+            >
+              <div className={`w-10 h-10 shrink-0 bg-[#121319] border border-[#2c3040] flex items-center justify-center overflow-hidden ${item.found ? '' : 'grayscale'}`}>
+                <img
+                  src={`assets/icons/inventory/${item.id}.png`}
+                  alt=""
+                  className={`w-full h-full object-contain pixelated ${item.found ? 'opacity-95' : 'brightness-0 opacity-60'}`}
+                  onError={(ev) => { (ev.target as HTMLImageElement).style.display = 'none'; }}
+                />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className={`font-pixel-display text-[11px] truncate ${item.found ? 'text-[#fde047]' : 'text-[#94a3b8]'}`}>
+                    {item.found ? bi(item.name) : '???'}
+                  </span>
+                  <span className={`shrink-0 text-[9px] font-pixel-display ${item.found ? 'text-[#4ade80]' : 'text-[#4b5563]'}`}>
+                    {item.found ? tLang('codex.mystery.keyFound', lang) : tLang('codex.mystery.keyMissing', lang)}
+                  </span>
+                </div>
+                <div className="text-[9px] text-[#64748b] font-pixel-display mt-0.5 tabular-nums">
+                  {tLang('codex.mystery.acts', lang)}: {String(item.actSource).padStart(2, '0')}
+                </div>
+                <p className={`text-[10px] leading-snug mt-0.5 ${item.found ? 'text-[#cbd5e1]' : 'text-[#4b5563]'}`}>
+                  {bi(item.hint)}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
