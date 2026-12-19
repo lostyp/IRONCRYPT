@@ -45,6 +45,10 @@ interface HubModalsProps {
   onStartBiomeRun: (startFloorIndex: number, startingCoins: number) => void;
   /** V1-B: start today's daily challenge run (engine folds factor modifiers). */
   onStartDailyRun: () => void;
+  /** V1-Playtest-Fix: 墓穴之门顶部「继续战役 · 第 XX 幕」直达。 */
+  onHubStartCampaignAct: (act: number) => void;
+  /** V1-Playtest-Fix: 墓穴之门顶部「战役选幕」入口（App 顶层弹窗）。 */
+  onHubOpenCampaignSelect: () => void;
 }
 
 const BOSS_BESTIARY: { key: BossKey; canonicalName: string; accent: string }[] = [
@@ -60,6 +64,8 @@ export const HubModals: React.FC<HubModalsProps> = ({
   onUpdateMeta,
   onStartBiomeRun,
   onStartDailyRun,
+  onHubStartCampaignAct,
+  onHubOpenCampaignSelect,
 }) => {
   const { t, tf, tHero, tWeapon, tUpgrade, tBiome, tBoss, tBossByName, tRarity, tWeaponKind, lang } = useI18n();
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -572,6 +578,43 @@ export const HubModals: React.FC<HubModalsProps> = ({
           )}
 
           {activeModal === 'crypt_gate' && (
+            <>
+            {/* V1-Playtest-Fix: 圣所主门顶部续战区 — 打完 Act 01/02 后从 portal_hub
+                [E] 打开本弹窗即可一键续战下一幕 / 打开三十幕选幕（保留自由地牢入口）。 */}
+            {meta.currentAct >= 2 && (
+              <div className="mb-4 pixel-frame-dark px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="font-pixel-display text-xs text-[#fde047]">
+                    {lang === 'zh'
+                      ? `战役进度 · 已通关 ${meta.clearedActs.length} / 30 幕`
+                      : `Campaign · ${meta.clearedActs.length} / 30 acts cleared`}
+                  </div>
+                  <div className="text-[11px] font-pixel-ui text-[#94a3b8] mt-1">
+                    {lang === 'zh'
+                      ? `下一幕已解锁：第 ${String(meta.currentAct).padStart(2, '0')} 幕 — 从主门直接续战`
+                      : `Next act unlocked: Act ${String(meta.currentAct).padStart(2, '0')} — continue straight from the gate`}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onHubStartCampaignAct(meta.currentAct)}
+                    className="pixel-btn bg-[#d97706] hover:bg-[#f59e0b] text-[#14110f] font-pixel-display text-[10px] px-4 py-2.5 cursor-pointer whitespace-nowrap"
+                  >
+                    {lang === 'zh'
+                      ? `▶ 继续战役 · 第 ${String(meta.currentAct).padStart(2, '0')} 幕`
+                      : `▶ CAMPAIGN · ACT ${String(meta.currentAct).padStart(2, '0')}`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onHubOpenCampaignSelect}
+                    className="pixel-btn bg-[#5a3e28] hover:bg-[#7a5636] text-[#fde047] font-pixel-display text-[10px] px-3 py-2.5 cursor-pointer whitespace-nowrap"
+                  >
+                    {lang === 'zh' ? '战役选幕 · 30 幕' : 'ACT SELECT · 30'}
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {BIOME_SHORTCUTS.map((sc) => {
                 const unlocked = meta.unlockedBiomes.includes(sc.biome);
@@ -626,6 +669,7 @@ export const HubModals: React.FC<HubModalsProps> = ({
                 );
               })}
             </div>
+            </>
           )}
 
           {activeModal === 'heroes' && (

@@ -73,7 +73,6 @@ test('normalizeInventoryState — corrupt bag is clamped (unknown ids, bad slots
     keyItems: ['key_darian_signet', 'key_darian_signet', 'bogus_key'],
   });
   assert.equal(bag.equipped.armor, 'eq_warden_plate');
-  assert.equal(bag.equipped.accessory1, undefined); // armor in accessory slot → dropped
   assert.deepEqual(bag.bagEquipment, ['eq_tally_tag']); // worn/unknown/dupes removed
   assert.equal(bag.consumables['cons_crimson_vial'], 5); // maxStack clamp
   assert.equal(bag.consumables['bogus_potion'], undefined);
@@ -88,11 +87,11 @@ test('Warden Oath 3-piece → set bonuses fold into activeEquipmentModifiers', (
     inv = addForTest(inv, id);
     inv = equipItem(inv, id);
   }
-  // All three wearable together (plate=armor, greaves/signet=accessories).
+  // All three wearable together (V1-Playtest-Fix 9 槽: plate=armor, greaves=boots, signet=ring1).
   assert.deepEqual(inv.equipped, {
     armor: 'eq_warden_plate',
-    accessory1: 'eq_warden_greaves',
-    accessory2: 'eq_warden_signet',
+    boots: 'eq_warden_greaves',
+    ring1: 'eq_warden_signet',
   });
   const mods = activeEquipmentModifiers(inv);
   // 3-piece tier markers: critChance +5 (灰狼的庇护) and the plate's +20 maxHp.
@@ -126,7 +125,6 @@ test("BuildManager 'equipment' run bag → stats resolve with BUILD_CAPS clampin
   restored.restoreBuild(snap);
   assert.equal(restored.stats.maxHpBonus, build.stats.maxHpBonus);
 });
-
 /* ------------------------------ salvage/use ------------------------------- */
 
 test('salvageEquipment — unequipped bag item returns its soul gems; worn refuses', () => {

@@ -50,13 +50,29 @@ import {
   rollEliteAffixes,
   type NpcDef,
 } from './entities/classes';
-import { drawEliteHpBar, drawEliteNameplate, drawEliteRuneRing, drawNpcBubble } from './entities/render';
-import { bossEntry, bossPhaseTicks, type BossCatalogEntry } from './boss/bossCatalog';
+import { drawEliteHpBar, drawEliteNameplate, drawEliteRuneRing, drawNpcBubble, drawBossRuneCircle, drawBossGlowOutline, drawBossChargeTrail, drawBossCrownPlate, drawBossTelegraph, type BossTelegraphFx } from './entities/render';
 // V3-A: localized boss display names (HP bar / intro card, zh 不再恒显英文)
 import { bossDisplayText } from './boss/bossDisplay';
 // V3-A: Act 27 hidden rift story gate (crimsonPact + ≥4 fragments)
 import { hiddenRiftOpen } from './story/flagQuery';
 import { initBossPatternRuntime, runBossPatterns, type BossPatternRuntime } from './boss/patternRunner';
+import {
+  bossCollisionRadiusMult,
+  bossVisualScale,
+  bossEntry,
+  bossPhaseTicks,
+  type BossCatalogEntry,
+  type BossPatternStep,
+} from './boss/bossCatalog';
+import {
+  BAG_WEAPON_CAP,
+  type BagWeaponEntry,
+} from './inventory/types';
+import {
+  addBagWeapon,
+  equipBagWeapon,
+  salvageBagWeapon,
+} from './inventory/equipmentManager';
 import { ACT_BUNDLES_BY_ACT } from './story/acts';
 import { actBossKey, actConfig, actFloorConfigs, advanceAct, hiddenBossKey, normalizeHeritageRelics } from './campaign/actMachine';
 import {
@@ -79,7 +95,7 @@ import {
   useConsumable,
 } from './inventory/equipmentManager';
 import type { EquipSlot, InventoryState } from './inventory/types';
-import { CONSUMABLE_BY_ID, EQUIPMENT_BY_ID, KEY_ITEM_BY_ID } from './inventory/vol1Items';
+import { CONSUMABLE_BY_ID, EQUIPMENT_BY_ID, KEY_ITEM_BY_ID, VOL1_EQUIPMENT } from './inventory/vol1Items';
 import { bossDropsForAct, eventRewardForChoice, type LootDrop } from './inventory/vol1LootTable';
 import { dropRequiresMet, grantLootItem, rollEliteDrop } from './inventory/lootGrant';
 import {
@@ -339,6 +355,18 @@ export class GameEngine {
 
   private lockedTarget: { x: number; y: number; radius: number } | null = null;
   private hubGateCooldown = 0;
+
+  /* ---- V1-Playtest-Fix: Boss 专属视觉层运行态（法阵/残影/预警/台词/转阶段脉冲） ---- */
+  private bossFx = new Map<
+    number,
+    {
+      trail: Array<{ x: number; y: number; life: number }>;
+      trailTick: number;
+      telegraph: BossTelegraphFx | null;
+      quote: { text: string; until: number } | null;
+      pulse: number;
+    }
+  >();
 
   /* ---- E2 campaign run state (act machine — docs/ACT30_ENGINEERING_PLAN §1) ---- */
   /** Act being run, or null in classic arena mode. */
@@ -1318,7 +1346,10 @@ export class GameEngine {
 
   /** Normalized live bag (engine + InventoryModal read through this). */
   public inventoryState(): InventoryState {
-    return normalizeInventoryState(this.meta.inventory);
+    return normalizeInventoryState(this.meta.inventory, {
+      // V1-Playtest-Fix: 背包武器目录校验（未知武器 id 读档即弃）。
+      validWeaponId: (id) => id in WEAPON_MAP,
+    });
   }
 
   /** Paper-doll weapon summary for InventoryModal (same shape as forgeState). */
@@ -1431,6 +1462,129 @@ export class GameEngine {
   }
 
   /** 消耗品效果执行（引擎挂载点；数值定义见 vol1Items.ts）。 */
+  /* ---------- V1-Playtest-Fix: 背包武器仓（储藏 / 装配 / 分解） ---------- */
+
+  /**
+   * 背包武器装配至主手（hand=0）/ 副手（hand=1）。
+   * 原手武器自动退回背包（上限满则拒绝，保持原状）；词条快照跟随出入包。
+   */
+  public equipBagWeaponToHand(uid: string, hand: 0 | 1): boolean {
+    const cur = this.inventoryState();
+    const entry = cur.bagWeapons.find((w) => w.uid === uid);
+    if (!entry) return false;
+    const newDef = WEAPON_MAP[entry.weaponId];
+    if (!newDef) return false;
+    const res = equipBagWeapon(
+      cur,
+      uid,
+      hand,
+      this.player.weapons.map((w) => ({
+        weaponId: w.id,
+        affixes: this.weaponAffixes.get(w.id) ?? [],
+      })),
+    );
+    if (!res.ok || !res.equipped) return false;
+    if (res.displaced) {
+      const back = addBagWeapon(res.state, res.displaced.weaponId, {
+        affixes: res.displaced.affixes,
+      });
+      if (!back.added) return false; // 背包满：拒绝换装，保持原状
+      this.commitInventory(back.state);
+    } else {
+      this.commitInventory(res.state);
+    }
+    this.player.weapons[hand] = newDef;
+    this.weaponAffixes.set(newDef.id, res.equipped.affixes);
+    this.runWeaponsUsed.add(newDef.name);
+    audio.pickupWeapon();
+    const zh = getLanguage() === 'zh';
+    this.addFloatingText(
+      this.player.x,
+      this.player.y - 26,
+      zh ? `装备 ${newDef.name}（${hand === 0 ? '主手' : '副手'}）` : `${newDef.name} → ${hand === 0 ? 'MAIN' : 'OFF'}`,
+      RARITY_COLORS[newDef.rarity],
+      1.0,
+    );
+    this.emitHud();
+    return true;
+  }
+
+  /** 一键互换主副手（手里武器不变，只换持握位；状态不重置射击节奏）。 */
+  public swapHands(): boolean {
+    if (this.player.weapons.length !== 2) return false;
+    const [main, off] = this.player.weapons;
+    this.player.weapons = [off, main];
+    this.player.activeWeaponIdx = this.player.activeWeaponIdx === 0 ? 1 : 0;
+    audio.uiClick();
+    const zh = getLanguage() === 'zh';
+    this.addFloatingText(
+      this.player.x,
+      this.player.y - 26,
+      zh ? '主副手已互换' : 'HANDS SWAPPED',
+      '#7dd3fc',
+      0.9,
+    );
+    this.emitHud();
+    return true;
+  }
+
+  /** 分解一把背包武器换魂晶（稀有度表；局内入本局 runGems，圣所入 soulGems）。 */
+  public salvageBagWeaponByUid(uid: string): { ok: boolean; gems: number } {
+    const res = salvageBagWeapon(this.inventoryState(), uid, (id) => WEAPON_MAP[id]?.rarity);
+    if (res.soulGems <= 0) return { ok: false, gems: 0 };
+    if (this.mode === 'PLAYING') {
+      this.commitInventory(res.state);
+      this.runGems += res.soulGems;
+    } else {
+      this.commitInventory(res.state, { soulGems: this.meta.soulGems + res.soulGems });
+    }
+    audio.pickupGem();
+    this.addFloatingText(this.player.x, this.player.y - 22, `+${res.soulGems} SOUL SHARDS`, '#7dd3fc', 1.0);
+    this.emitHud();
+    return { ok: true, gems: res.soulGems };
+  }
+
+  /**
+   * 卷一爽快爆装：随机一把非传说、且当前未持握的武器收入背包武器仓
+   * （横幅 + 浮字提示「获得武器 · 已入背包」）。满仓时返回 false。
+   */
+  public grantBagWeaponDrop(): boolean {
+    const held = new Set(this.player.weapons.map((w) => w.id));
+    const pool = WEAPONS.filter((w) => w.rarity !== 'legendary' && !held.has(w.id));
+    if (pool.length === 0) return false;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    const res = addBagWeapon(this.inventoryState(), pick.id);
+    if (!res.added) return false;
+    this.commitInventory(res.state);
+    const zh = getLanguage() === 'zh';
+    this.showBanner(zh ? '获得武器 · 已入背包' : 'WEAPON ACQUIRED', pick.name, 2.0);
+    this.addFloatingText(
+      this.player.x,
+      this.player.y - 34,
+      pick.name,
+      RARITY_COLORS[pick.rarity],
+      1.15,
+    );
+    this.spawnBurst(this.player.x, this.player.y - 10, RARITY_COLORS[pick.rarity], 14, 110);
+    audio.pickupWeapon();
+    this.emitHud();
+    return true;
+  }
+
+  /** 随机一件未拥有的卷一装备入包（复用 grantLoot 横幅/旗标通道）。 */
+  private grantUnownedEquipmentDrop(): boolean {
+    const inv = this.inventoryState();
+    const ownedIds = new Set<string>([
+      ...inv.bagEquipment,
+      ...(Object.values(inv.equipped).filter(Boolean) as string[]),
+    ]);
+    const pool = VOL1_EQUIPMENT.filter((d) => !ownedIds.has(d.id));
+    if (pool.length === 0) return false;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    const act = this.campaignAct ?? 1;
+    return this.grantLoot({ source: 'elite_pool', act, item: { kind: 'equipment', id: pick.id } });
+  }
+
   private executeConsumableEffect(effect: { kind: string; amount?: number; duration?: number }): void {
     switch (effect.kind) {
       case 'heal': {
@@ -1542,9 +1696,11 @@ export class GameEngine {
     this.emitHud();
   }
 
-  /** 幕 Boss 必掉（vol-1: acts 1..10；重复获取自动去重）。 */
+  /** 幕 Boss 必掉（vol-1: acts 1..10；重复获取自动去重）+ 保底背包武器。 */
   private grantBossLoot(act: number): void {
     for (const drop of bossDropsForAct(act)) this.grantLoot(drop);
+    // V1-Playtest-Fix: 幕 Boss 稳定掉一把卷一武器（收入背包武器仓）。
+    this.grantBagWeaponDrop();
   }
 
   /* ------------------------------------------------------------------ */
@@ -1775,7 +1931,11 @@ export class GameEngine {
             name: catalog.name,
             hpOverride: catalog.base.hp,
             speedOverride: catalog.base.speed,
-            radiusOverride: catalog.base.radius,
+            // V1-Playtest-Fix: 隐藏 Boss 同样走 Boss 放大 + 安全碰撞膨胀。
+            radiusOverride: Math.round(
+              catalog.base.radius * bossCollisionRadiusMult(bossVisualScale(catalog)),
+            ),
+            scaleMult: bossVisualScale(catalog),
           }
         : {}),
     });
@@ -1981,6 +2141,51 @@ export class GameEngine {
     if (!res.granted) return 'failed (unknown id or owned)';
     this.commitInventory(res.state);
     return `gear ${itemId} → bag`;
+  }
+
+  /** DEV staging (V1-Playtest-Fix): 存一把武器入背包仓（缺省随机非传说）。 */
+  public devGrantBagWeapon(weaponId?: string): string {
+    if (weaponId) {
+      const def = WEAPON_MAP[weaponId];
+      if (!def) return 'failed (unknown weapon id)';
+      const res = addBagWeapon(this.inventoryState(), def.id);
+      if (!res.added) return 'bag full';
+      this.commitInventory(res.state);
+      return `stored ${def.id}`;
+    }
+    return this.grantBagWeaponDrop() ? 'stored random weapon' : 'failed (no pool / bag full)';
+  }
+
+  /** DEV staging (V1-Playtest-Fix): 手动触发当前 Boss 的地面预警（截图 QA）。 */
+  public devBossTelegraph(kind: string = 'charge'): string {
+    const boss = this.enemies.find((e) => e.entityClass === 'boss');
+    if (!boss) return 'no boss alive';
+    const accent = this.bossCatalogByKey.get(boss.id)?.accentColor ?? this.floor.biome.accent;
+    this.ensureBossFx(boss.id).telegraph = {
+      kind,
+      angle: Math.atan2(this.player.y - boss.y, this.player.x - boss.x),
+      timeLeft: 1.2,
+      total: 1.2,
+      accent,
+    };
+    return `telegraph ${kind} on boss ${boss.id}`;
+  }
+
+  /** DEV staging (V1-Playtest-Fix): 手动触发转阶段演出（脉冲 + 台词 + 冲击波）。 */
+  public devBossPhasePulse(): string {
+    const boss = this.enemies.find((e) => e.entityClass === 'boss');
+    if (!boss) return 'no boss alive';
+    const entry = this.bossCatalogByKey.get(boss.id);
+    const fx = this.ensureBossFx(boss.id);
+    fx.pulse = 1.6;
+    boss.hitFlash = Math.max(boss.hitFlash, 0.35);
+    if (this.screenShakeEnabled()) this.shakeMag = Math.max(this.shakeMag, 5);
+    const label = entry?.phases[0]?.label;
+    fx.quote = label
+      ? { text: getLanguage() === 'zh' ? label.zh : label.en, until: this.worldTime + 2.5 }
+      : null;
+    this.spawnShockwave(boss.x, boss.y, 130, entry?.accentColor ?? '#fde047', 0.55, 7);
+    return 'phase pulse fired';
   }
 
   /** DEV staging: grant consumables (screenshot/QA hooks). */
@@ -2202,6 +2407,7 @@ export class GameEngine {
     this.lasers = [];
     this.muzzleFlashes = [];
     this.casings = [];
+    this.bossFx.clear();
     this.impactFlashes = [];
     this.shockwaves = [];
     this.lockedTarget = null;
@@ -3197,6 +3403,10 @@ export class GameEngine {
           bobOffset: 0,
           life: 99999,
         });
+        // V1-Playtest-Fix: 宝箱稳定掉卷一装备（全拥有时退而掉背包武器）。
+        if (this.mode === 'PLAYING' && !this.grantUnownedEquipmentDrop()) {
+          this.grantBagWeaponDrop();
+        }
         for (let i = 0; i < 4; i++) {
           this.spawnPickup('coin', prop.x, prop.y, 2);
         }
@@ -3265,18 +3475,41 @@ export class GameEngine {
       this.removePickup(pickup.id);
 
       if (oldWeapon) {
-        this.floor.pickups.push({
-          id: this.nextPickupId++,
-          type: 'weapon',
-          x: pickup.x,
-          y: pickup.y,
-          vx: 0,
-          vy: 0,
-          value: 1,
-          weaponId: oldWeapon.id,
-          bobOffset: 0,
-          life: 99999,
+        // V1-Playtest-Fix: 主副手已满时，换下的武器自动收入背包武器仓
+        // （上限 24；满仓才掉回地面），并给清晰拾取提示。
+        const bag = this.inventoryState();
+        const res = addBagWeapon(bag, oldWeapon.id, {
+          affixes: this.weaponAffixes.get(oldWeapon.id) ?? [],
         });
+        if (res.added) {
+          this.commitInventory(res.state);
+          const zh = getLanguage() === 'zh';
+          this.addFloatingText(
+            this.player.x,
+            this.player.y - 44,
+            zh ? `${oldWeapon.name} · 已入背包` : `${oldWeapon.name} → BAG`,
+            '#7dd3fc',
+            1.0,
+          );
+          this.showBanner(
+            zh ? '获得武器 · 已入背包' : 'WEAPON STORED',
+            oldWeapon.name,
+            1.6,
+          );
+        } else {
+          this.floor.pickups.push({
+            id: this.nextPickupId++,
+            type: 'weapon',
+            x: pickup.x,
+            y: pickup.y,
+            vx: 0,
+            vy: 0,
+            value: 1,
+            weaponId: oldWeapon.id,
+            bobOffset: 0,
+            life: 99999,
+          });
+        }
       }
     }
     this.emitHud();
@@ -4437,6 +4670,10 @@ export class GameEngine {
     const cy = (room.ty + room.th / 2) * TILE_SIZE;
     const bossType = this.floor.bossType || 'boss_warden';
     const catalog = bossEntry(this.campaignBossKey);
+    // V1-Playtest-Fix: Boss 压迫感重塑 — 所有战役目录 Boss 走专属放大
+    // （中 Boss 1.85×，大型 Boss（守墓人/执灯人）1.25×），碰撞半径只按
+    // 放大幅度的 22% 安全膨胀（防卡墙），渲染层强制走 Boss 专属分支。
+    const visualScale = bossVisualScale(catalog);
     const boss = this.createEnemy(((catalog?.spriteBase as EnemyType) || bossType) as EnemyType, cx, cy, room.id, {
       entityClass: 'boss',
       ...(this.campaignBossKey ? { catalogKey: this.campaignBossKey } : {}),
@@ -4446,15 +4683,32 @@ export class GameEngine {
             name: catalog.name,
             hpOverride: catalog.base.hp,
             speedOverride: catalog.base.speed,
-            radiusOverride: catalog.base.radius,
+            radiusOverride: Math.round(catalog.base.radius * bossCollisionRadiusMult(visualScale)),
           }
         : {}),
+      ...(catalog ? { scaleMult: visualScale } : {}),
     });
     boss.stateTimer = 1.65; // dramatic entrance synced with boss intro splash
     if (catalog) {
       this.bossCatalogByKey.set(boss.id, catalog);
       this.bossPatterns.set(boss.id, initBossPatternRuntime());
     }
+  }
+
+  /** V1-Playtest-Fix: Boss 专属视觉层运行态（惰性建）。 */
+  private ensureBossFx(id: number): {
+    trail: Array<{ x: number; y: number; life: number }>;
+    trailTick: number;
+    telegraph: BossTelegraphFx | null;
+    quote: { text: string; until: number } | null;
+    pulse: number;
+  } {
+    let fx = this.bossFx.get(id);
+    if (!fx) {
+      fx = { trail: [], trailTick: 0, telegraph: null, quote: null, pulse: 0 };
+      this.bossFx.set(id, fx);
+    }
+    return fx;
   }
 
   private findSafeSpawnInRoom(room: RoomDef): { x: number; y: number } {
@@ -4798,12 +5052,57 @@ export class GameEngine {
             onPhaseChange: (phaseIdx) => {
               this.spawnShockwave(e.x, e.y, 90, entry.accentColor, 0.45, 5);
               e.enraged = phaseIdx >= entry.phases.length - 1;
+              // V1-Playtest-Fix: 转阶段演出 — 环状冲击波 + 轻震屏（尊重
+              // settings.screenShake）+ 霸体闪白 + 阶段台词气泡。
+              this.spawnShockwave(e.x, e.y, 130, '#fde047', 0.55, 7);
+              if (this.screenShakeEnabled()) this.shakeMag = Math.max(this.shakeMag, 5);
+              e.hitFlash = Math.max(e.hitFlash, 0.35);
+              const fx = this.ensureBossFx(e.id);
+              fx.pulse = 1.6;
+              const phaseLabel = entry.phases[phaseIdx]?.label;
+              if (phaseLabel) {
+                fx.quote = {
+                  text: getLanguage() === 'zh' ? phaseLabel.zh : phaseLabel.en,
+                  until: this.worldTime + 2.2,
+                };
+              }
+            },
+            // V1-Playtest-Fix: 进攻前 0.45s 红金色地面预警（冲锋/弹幕环/弹墙/瞄准/螺旋）。
+            onTelegraph: (step: BossPatternStep, sec: number) => {
+              const angle = Math.atan2(this.player.y - e.y, this.player.x - e.x);
+              this.ensureBossFx(e.id).telegraph = {
+                kind: step.kind,
+                angle,
+                timeLeft: sec,
+                total: sec,
+                accent: entry.accentColor,
+              };
             },
           });
           // Gentle approach drift between charges (arenas are open rooms)
           if (rt.chargeLeft <= 0 && dist > 150) {
             e.x += (dx / dist) * entry.base.speed * 0.45 * speedMult * dt;
             e.y += (dy / dist) * entry.base.speed * 0.45 * speedMult * dt;
+          }
+          // V1-Playtest-Fix: 冲锋残影拖尾采样（chargeLeft > 0 时每 0.03s 一帧）。
+          if (rt.chargeLeft > 0) {
+            const fx = this.ensureBossFx(e.id);
+            fx.trailTick -= dt;
+            if (fx.trailTick <= 0) {
+              fx.trailTick = 0.03;
+              fx.trail.push({ x: e.x, y: e.y, life: 0.28 });
+              if (fx.trail.length > 24) fx.trail.shift();
+            }
+          }
+          const bossFx = this.bossFx.get(e.id);
+          if (bossFx) {
+            for (const g of bossFx.trail) g.life -= dt;
+            bossFx.trail = bossFx.trail.filter((g) => g.life > 0);
+            if (bossFx.telegraph) {
+              bossFx.telegraph.timeLeft -= dt;
+              if (bossFx.telegraph.timeLeft <= 0) bossFx.telegraph = null;
+            }
+            if (bossFx.pulse > 0) bossFx.pulse = Math.max(0, bossFx.pulse - dt);
           }
         }
         continue;
@@ -5808,6 +6107,9 @@ export class GameEngine {
     this.frostVerdictHits.delete(e.id);
     this.poisonAmpStacks.delete(e.id);
     this.affixCritEnergyCd.delete(e.id);
+    this.bossFx.delete(e.id);
+    this.bossPatterns.delete(e.id);
+    this.bossCatalogByKey.delete(e.id);
     this.runKills++;
     // V1-A coalball: kills feed cat xp (elite/boss worth more; anvil xpMult applies).
     this.grantCatXp(e.entityClass === 'elite' ? 8 : e.isBoss ? 30 : 2);
@@ -5958,6 +6260,15 @@ export class GameEngine {
       if (e.entityClass === 'elite' && this.campaignAct !== null) {
         const drop = rollEliteDrop(this.campaignAct, this.meta);
         if (drop) this.grantLoot(drop);
+        // V1-Playtest-Fix: 精英装备/武器掉率提至 55%（装备↔武器各半，
+        // 全拥有时退而掉背包武器）——第一卷爽快爆装。
+        if (Math.random() < 0.55) {
+          if (Math.random() < 0.5) {
+            if (!this.grantUnownedEquipmentDrop()) this.grantBagWeaponDrop();
+          } else {
+            this.grantBagWeaponDrop();
+          }
+        }
       }
     }
   }
@@ -8118,8 +8429,24 @@ export class GameEngine {
         ctx.restore();
       }
 
+      // V1-Playtest-Fix: Boss 地面层 — 攻击预警圈/路径线 + 旋转符文法阵
+      // + 双层脉冲光环 + 冲锋残影拖尾（画在实体之下，先于本体渲染）。
+      if (e.entityClass === 'boss') {
+        const catEntryGround = this.bossCatalogByKey.get(e.id);
+        const accentGround = catEntryGround?.accentColor ?? this.floor.biome.accent;
+        const fxGround = this.bossFx.get(e.id);
+        if (fxGround?.telegraph) drawBossTelegraph(ctx, e, fxGround.telegraph);
+        drawBossRuneCircle(ctx, e, this.worldTime, accentGround, fxGround?.pulse ?? 0);
+        drawBossChargeTrail(ctx, fxGround?.trail ?? [], accentGround);
+      }
+
       // Render Multi-Joint Articulated Enemy or Boss Rig! (E2 elites draw scaled)
-      if (e.entityClass === 'elite' && e.scaleMult && e.scaleMult !== 1) {
+      // V1-Playtest-Fix: entityClass 'boss' 强制走 Boss 缩放专属渲染分支。
+      if (
+        (e.entityClass === 'elite' || e.entityClass === 'boss') &&
+        e.scaleMult &&
+        e.scaleMult !== 1
+      ) {
         ctx.save();
         ctx.translate(e.x, e.y);
         ctx.scale(e.scaleMult, e.scaleMult);
@@ -8134,7 +8461,47 @@ export class GameEngine {
       if (e.entityClass === 'elite') drawEliteRuneRing(ctx, e, this.worldTime);
       if (e.entityClass === 'npc') drawNpcBubble(ctx, e, this.worldTime);
 
-      const topOffset = e.isBoss ? 44 : 21;
+      // V1-Playtest-Fix: Boss 专属视觉层 — 发光轮廓 + 王冠名牌 + 台词气泡
+      if (e.entityClass === 'boss') {
+        const catEntry = this.bossCatalogByKey.get(e.id);
+        const accent = catEntry?.accentColor ?? this.floor.biome.accent;
+        drawBossGlowOutline(ctx, e, accent, Math.min(1, e.hitFlash * 3));
+        drawBossCrownPlate(
+          ctx,
+          e,
+          bossDisplayText(catEntry?.key, getLanguage() === 'zh' ? 'zh' : 'en', e.name),
+        );
+        const fxEntry = this.bossFx.get(e.id);
+        const quote = fxEntry?.quote;
+        if (quote && this.worldTime < quote.until) {
+          // 阶段台词气泡（转阶段后短暂展示）
+          const bx = e.x;
+          const by = e.y - e.radius * (e.scaleMult ?? 1) * 1.5 - 44;
+          ctx.save();
+          ctx.font = '600 10px ui-sans-serif, system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          const w = ctx.measureText(quote.text).width + 14;
+          ctx.fillStyle = 'rgba(9, 10, 15, 0.82)';
+          ctx.strokeStyle = 'rgba(244, 63, 94, 0.9)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.roundRect(bx - w / 2, by - 14, w, 20, 4);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(bx - 4, by + 6);
+          ctx.lineTo(bx, by + 12);
+          ctx.lineTo(bx + 4, by + 6);
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(9, 10, 15, 0.82)';
+          ctx.fill();
+          ctx.fillStyle = '#fde047';
+          ctx.fillText(quote.text, bx, by);
+          ctx.restore();
+        }
+      }
+
+      const topOffset = e.isBoss ? Math.round(44 * (e.scaleMult ?? 1)) : 21;
 
       if (e.state === 'windup') {
         ctx.font = 'bold 10px "Press Start 2P", monospace';

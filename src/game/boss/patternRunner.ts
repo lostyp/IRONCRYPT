@@ -10,6 +10,20 @@
 import type { BossCatalogEntry, BossPatternStep, BossProjKind } from './bossCatalog';
 import { BOSS_STEP_GAP_SEC, bossPhaseAt } from './bossCatalog';
 
+/** V1-Playtest-Fix: 进攻步骤前的地面预警时长（红金色预警圈 + 路径线）。 */
+export const BOSS_TELEGRAPH_SEC = 0.45;
+
+/** 进攻型步骤（需要地面预警圈/路径线的步骤）。 */
+function isOffensiveStep(step: BossPatternStep): boolean {
+  return (
+    step.kind === 'charge' ||
+    step.kind === 'ring' ||
+    step.kind === 'wall' ||
+    step.kind === 'aimed' ||
+    step.kind === 'spiral'
+  );
+}
+
 export interface BossPatternActor {
   id: number;
   x: number;
@@ -33,10 +47,16 @@ export interface BossPatternRuntime {
   chargeVx: number;
   chargeVy: number;
   chargeDamage: number;
+  /**
+   * V1-Playtest-Fix: 攻击前预警窗口已开启（下一步是进攻步骤且已广播
+   * `onTelegraph`；窗口结束后才真正执行该步骤）。不提供 `onTelegraph`
+   * 的 host（旧测试 / 无 UI 路径）完全不走这条分支，行为与旧版一致。
+   */
+  telegraphPending: boolean;
 }
 
 export function initBossPatternRuntime(): BossPatternRuntime {
-  return { phaseIdx: 0, stepIdx: 0, timer: 0.6, spiralElapsed: 0, spiralAngle: 0, spiralTick: 0, chargeLeft: 0, chargeVx: 0, chargeVy: 0, chargeDamage: 0 };
+  return { phaseIdx: 0, stepIdx: 0, timer: 0.6, spiralElapsed: 0, spiralAngle: 0, spiralTick: 0, chargeLeft: 0, chargeVx: 0, chargeVy: 0, chargeDamage: 0, telegraphPending: false };
 }
 
 export interface BossPatternHost {
@@ -57,6 +77,12 @@ export interface BossPatternHost {
   damagePlayer(amount: number): void;
   /** Enrage/phase-change juice hook (optional). */
   onPhaseChange?(phaseIdx: number): void;
+  /**
+   * V1-Playtest-Fix: 进攻步骤（charge/ring/wall/aimed/spiral）执行前
+   * `BOSS_TELEGRAPH_SEC` 秒地面预警广播（可选——不提供则行为不变）。
+   * 引擎据此画红金色预警圈 + 路径指示线。
+   */
+  onTelegraph?(step: BossPatternStep, sec: number): void;
 }
 
 /** Map catalog proj ids to engine bullet radius/colors defaults. */
@@ -117,6 +143,17 @@ export function runBossPatterns(
   if (rt.timer > 0) return;
 
   const step = steps[rt.stepIdx % steps.length];
+
+  // V1-Playtest-Fix: 进攻步骤先广播 0.45s 地面预警（可选 hook），窗口
+  // 结束后才真正执行——玩家看得见预警圈/路径线再躲。host 未提供
+  // `onTelegraph` 时完全不走这条分支（行为与旧版一致）。
+  if (host.onTelegraph && isOffensiveStep(step) && !rt.telegraphPending) {
+    rt.telegraphPending = true;
+    rt.timer = BOSS_TELEGRAPH_SEC;
+    host.onTelegraph(step, BOSS_TELEGRAPH_SEC);
+    return;
+  }
+  rt.telegraphPending = false;
   rt.stepIdx += 1;
 
   const angleToPlayer = () => Math.atan2(host.playerPos().y - boss.y, host.playerPos().x - boss.x);

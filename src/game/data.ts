@@ -820,7 +820,15 @@ export const DEFAULT_META: MetaProgress = {
   throneOffer: 'none' as const,
   actBestSeconds: {},
   eliteKills: 0,
-  inventory: createInventoryState(),
+  // V1-Playtest-Fix: 新存档入门体验包 — Act 01 打开背包即可立即体验
+  // 暗黑换装与组合（3 件入门装备 + 1 把错开初始武器的备用武器 + 2 血瓶）。
+  inventory: {
+    equipped: {},
+    bagEquipment: ['eq_iron_sallet', 'eq_recruit_brigandine', 'eq_march_boots'],
+    bagWeapons: [{ uid: 'bw_seed_scattergun', weaponId: 'scattergun' }],
+    consumables: { cons_crimson_vial: 2 },
+    keyItems: [],
+  },
   settings: { ...DEFAULT_SETTINGS },
 };
 

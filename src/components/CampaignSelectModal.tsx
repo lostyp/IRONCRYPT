@@ -7,7 +7,7 @@
  * .weapon-slot-active, capture-phase keyboard + gamepad navigation.
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { audio } from '../game/audio';
 import { RELIC_BY_ID } from '../game/build/relics';
 import type { RelicDef, RelicRarity } from '../game/build/types';
@@ -121,6 +121,30 @@ export const CampaignSelectModal: React.FC<CampaignSelectModalProps> = ({
   const [selectedAct, setSelectedAct] = useState<number>(clampedCurrent);
   const [hoveredRelicId, setHoveredRelicId] = useState<string | null>(null);
   const [iconFailed, setIconFailed] = useState<Record<string, boolean>>({});
+
+  /**
+   * V1-Playtest-Fix: 弹窗对话框引用 — Enter/Space 判定焦点是否在弹窗内，
+   * 挂载时自动聚焦当前选中幕卡（鼠标失效 + 键盘失效双重根治）。
+   */
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  // V1-Playtest-Fix: 弹窗打开（挂载）时自动同步 selectedAct / activeVolume
+  // 到最新 campaign.currentAct（如通完 Act 02 自动落在 Act 03）。
+  useEffect(() => {
+    const nextAct = Math.max(1, Math.min(CAMPAIGN_ACTS.length, campaign.currentAct || 1));
+    setSelectedAct(nextAct);
+    setActiveVolume(volumeForAct(nextAct));
+  }, [campaign.currentAct]);
+
+  // V1-Playtest-Fix: 挂载时自动聚焦当前选中幕卡（键盘操作入口）。
+  useEffect(() => {
+    const el = dialogRef.current?.querySelector<HTMLElement>(
+      `[data-act-card="true"][data-act="${selectedAct}"]`,
+    );
+    el?.focus();
+    // 只在挂载时聚焦一次（后续由键盘/鼠标驱动）。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const clearedSet = useMemo(() => new Set(campaign.clearedActs), [campaign.clearedActs]);
 
@@ -251,21 +275,29 @@ export const CampaignSelectModal: React.FC<CampaignSelectModalProps> = ({
           audio.uiClick();
           onClose();
           break;
-        case 'ArrowLeft':
-          e.preventDefault();
-          moveGrid(-1, 0);
-          break;
-        case 'ArrowRight':
-          e.preventDefault();
-          moveGrid(1, 0);
-          break;
+        case 'w':
+        case 'W':
         case 'ArrowUp':
           e.preventDefault();
           moveGrid(0, -1);
           break;
+        case 's':
+        case 'S':
         case 'ArrowDown':
           e.preventDefault();
           moveGrid(0, 1);
+          break;
+        case 'a':
+        case 'A':
+        case 'ArrowLeft':
+          e.preventDefault();
+          moveGrid(-1, 0);
+          break;
+        case 'd':
+        case 'D':
+        case 'ArrowRight':
+          e.preventDefault();
+          moveGrid(1, 0);
           break;
         case 'q':
         case 'Q':
@@ -273,19 +305,21 @@ export const CampaignSelectModal: React.FC<CampaignSelectModalProps> = ({
           e.preventDefault();
           cycleVolume(-1);
           break;
-        case 'e':
-        case 'E':
         case ']':
           e.preventDefault();
           cycleVolume(1);
           break;
         case 'Enter':
         case ' ': {
-          const activeEl = document.activeElement;
+          const activeEl = document.activeElement as HTMLElement | null;
+          // V1-Playtest-Fix: 只有焦点确实在弹窗内且落在非幕卡控件上时，
+          // 才把 Enter 让给该控件的原生激活——杜绝背后 TitleScreen 按钮
+          // 保焦导致按 Enter 反而关窗 / 无响应。
+          const insideDialog = dialogRef.current?.contains(activeEl) ?? false;
           const isNonActControl =
-            activeEl instanceof HTMLElement &&
-            Boolean(activeEl.closest('button, [role="tab"], [role="button"], a, input, select')) &&
-            activeEl.dataset.actCard !== 'true';
+            insideDialog &&
+            Boolean(activeEl?.closest('button, [role="tab"], [role="button"], a, input, select')) &&
+            activeEl?.dataset.actCard !== 'true';
           if (isNonActControl) {
             // Let native button activation run for relic slots, relic pool, volume tabs, CTA, and close.
             return;
@@ -366,7 +400,7 @@ export const CampaignSelectModal: React.FC<CampaignSelectModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 px-3 py-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 px-3 py-4 overflow-y-auto pointer-events-auto"
       role="dialog"
       aria-modal="true"
       aria-label={isZh ? '三十幕战役选幕' : '30-Act Campaign Select'}
@@ -380,7 +414,8 @@ export const CampaignSelectModal: React.FC<CampaignSelectModalProps> = ({
       }}
     >
       <div
-        className="pixel-frame w-[min(96vw,980px)] max-h-[94vh] flex flex-col gap-3 p-4 sm:p-5 text-[#f1f5f9] overflow-y-auto"
+        ref={dialogRef}
+        className="pixel-frame w-[min(96vw,980px)] max-h-[94vh] flex flex-col gap-3 p-4 sm:p-5 text-[#f1f5f9] overflow-y-auto pointer-events-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header Bar */}
@@ -465,6 +500,7 @@ export const CampaignSelectModal: React.FC<CampaignSelectModalProps> = ({
                 key={actNum}
                 type="button"
                 data-act-card="true"
+                data-act={actNum}
                 onClick={() => {
                   audio.uiClick();
                   setSelectedAct(actNum);
@@ -803,8 +839,8 @@ export const CampaignSelectModal: React.FC<CampaignSelectModalProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-pixel-ui text-[#94a3b8]">
           <span>
             {isZh
-              ? '方向键 / 摇杆 选幕 · Q / E (LB / RB) 切卷 · Enter (A) 进入 · Esc (B) 关闭'
-              : 'Arrows / Stick: Select · Q/E (LB/RB): Volume · Enter (A): Launch · Esc (B): Close'}
+              ? '方向键 / WASD / 摇杆 选幕 · 单击选中 双击进入 · Q / [ (LB) 上一卷 · ] (RB) 下一卷 · Enter (A) 进入 · Esc (B) 关闭'
+              : 'Arrows / WASD / Stick: Select · Click select, double-click launch · Q/[ (LB) prev vol · ] (RB) next vol · Enter (A): Launch · Esc (B): Close'}
           </span>
           <span>
             {isZh ? '点击下方遗物图标即可装备 / 卸下' : 'Click relic icons below to equip / unequip'}

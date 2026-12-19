@@ -33,6 +33,14 @@ interface GameHudProps {
   onEnterDungeon: () => void;
   onInteract: () => void;
   onTriggerSkill: () => void;
+  /** V1-Playtest-Fix: 圣所续战 — 当前战役幕（仅圣所有值；无战役进度为 null）。 */
+  hubCurrentAct?: number | null;
+  /** V1-Playtest-Fix: 已通关幕数（圣所续战条副文案用）。 */
+  hubClearedCount?: number;
+  /** V1-Playtest-Fix: 圣所「继续战役 · 第 XX 幕」直达。 */
+  onHubStartCampaignAct: (act: number) => void;
+  /** V1-Playtest-Fix: 圣所打开「战役选幕」弹窗（App 顶层）。 */
+  onHubOpenCampaignSelect: () => void;
 }
 
 const BuffMicroIcon: React.FC<{ icon: 'sword' | 'shield' | 'coin' | 'bolt' | 'frost' | 'ash'; color: string }> = ({
@@ -114,6 +122,10 @@ export const GameHud: React.FC<GameHudProps> = ({
   onEnterDungeon,
   onInteract,
   onTriggerSkill,
+  hubCurrentAct,
+  hubClearedCount,
+  onHubStartCampaignAct,
+  onHubOpenCampaignSelect,
 }) => {
   const { lang, cycleLang, t, tf, tWeapon, tRoomStatus } = useI18n();
   const inputMode = useInputMode(); // M5-A: [E]/[I]/[Space] hints follow last-used device
@@ -280,6 +292,34 @@ export const GameHud: React.FC<GameHudProps> = ({
 
         {/* Top-Center: Ornate Bronze Boss Health Bar (README Screenshot 2) OR Boss Intro Splash OR Floor Banner */}
         <div className="flex-1 flex flex-col items-center max-w-lg mx-auto">
+          {/* V1-Playtest-Fix: 圣所顶部续战条 — 打完 Act 01/02 回圣所后一眼可见
+              「继续战役 · 第 XX 幕」直达 + 战役选幕入口（Act 01→圣所→Act 02 丝滑衔接）。 */}
+          {hud.mode === 'HUB' && hubCurrentAct != null && hubCurrentAct >= 2 && (
+            <div className="w-full flex items-center justify-center gap-2 mb-2">
+              <button
+                type="button"
+                onClick={() => onHubStartCampaignAct(hubCurrentAct)}
+                className="pixel-btn bg-[#d97706] hover:bg-[#f59e0b] text-[#14110f] font-pixel-display text-[10px] px-4 py-2 cursor-pointer whitespace-nowrap"
+                title={lang === 'zh' ? `直接进入第 ${String(hubCurrentAct).padStart(2, '0')} 幕` : `Enter Act ${String(hubCurrentAct).padStart(2, '0')} directly`}
+              >
+                {lang === 'zh'
+                  ? `▶ 继续战役 · 第 ${String(hubCurrentAct).padStart(2, '0')} 幕`
+                  : `▶ CAMPAIGN · ACT ${String(hubCurrentAct).padStart(2, '0')}`}
+              </button>
+              <button
+                type="button"
+                onClick={onHubOpenCampaignSelect}
+                className="pixel-btn bg-[#5a3e28] hover:bg-[#7a5636] text-[#fde047] font-pixel-display text-[10px] px-3 py-2 cursor-pointer whitespace-nowrap"
+              >
+                {lang === 'zh' ? '战役选幕' : 'ACT SELECT'}
+              </button>
+              {typeof hubClearedCount === 'number' && (
+                <span className="font-pixel-ui text-[10px] text-[#94a3b8] tabular-nums">
+                  {lang === 'zh' ? `已通关 ${hubClearedCount}/30 幕` : `Cleared ${hubClearedCount}/30`}
+                </span>
+              )}
+            </div>
+          )}
           {hud.boss && (
             <div className="w-full flex flex-col items-center px-3">
               <div className="flex items-center justify-center gap-2.5 w-full mb-1">

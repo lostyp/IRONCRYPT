@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AchievementManager, LocalAchievementProvider } from './game/achievements/achievementManager';
 import { AchievementToast } from './components/AchievementToast';
+import { CampaignSelectModal } from './components/CampaignSelectModal';
 import { CodexModal } from './components/CodexModal';
 import { CutsceneOverlay } from './components/CutsceneOverlay';
 import { ForgeModal } from './components/ForgeModal';
@@ -78,6 +79,8 @@ export default function App() {
   const perkOpenRef = useRef<boolean>(false);
   /** E2-b: title-screen campaign select (30 acts + heritage loadout). */
   const [campaignSelectOpen, setCampaignSelectOpen] = useState<boolean>(false);
+  /** V1-Playtest-Fix: 从圣所/局内打开选幕时压的引擎暂停标记（关闭时弹回）。 */
+  const campaignSelectPauseRef = useRef<boolean>(false);
   /** V1-A M3: shrine / forge run overlays (engine holds the pause). */
   const [shrineOffer, setShrineOffer] = useState<{ shrine: ShrineDef; used: boolean } | null>(null);
   const [forgeOpen, setForgeOpen] = useState<boolean>(false);
@@ -114,9 +117,32 @@ export default function App() {
     [handleMetaUpdate],
   );
 
+  /** V1-Playtest-Fix: 选幕弹窗提到 App 顶层 —— 标题页与圣所都能打开。 */
+  const handleOpenCampaignSelect = useCallback(() => {
+    audio.uiClick();
+    const cur = screenRef.current;
+    if (cur === 'PLAYING' || cur === 'HUB') {
+      engineRef.current?.pushPause('modal');
+      campaignSelectPauseRef.current = true;
+    } else {
+      campaignSelectPauseRef.current = false;
+    }
+    setCampaignSelectOpen(true);
+  }, []);
+
+  const handleCloseCampaignSelect = useCallback(() => {
+    audio.uiClick();
+    setCampaignSelectOpen(false);
+    if (campaignSelectPauseRef.current) {
+      campaignSelectPauseRef.current = false;
+      engineRef.current?.popPause('modal');
+    }
+  }, []);
+
   /** E2-b: launch a campaign act from the title campaign select. */
   const handleStartCampaignAct = useCallback((act: number) => {
     setCampaignSelectOpen(false);
+    campaignSelectPauseRef.current = false;
     setHubModal(null);
     setMapOpen(false);
     setRunSummary(null);
@@ -430,13 +456,23 @@ export default function App() {
           return 'skipped';
         },
         openCampaignSelect: () => {
-          setCampaignSelectOpen(true);
+          handleOpenCampaignSelect();
           return 'campaign select open';
         },
         closeCampaignSelect: () => {
-          setCampaignSelectOpen(false);
+          handleCloseCampaignSelect();
           return 'campaign select closed';
         },
+        /* ---- V1-Playtest-Fix: 背包武器仓 + Boss 视觉层 QA hooks ---- */
+        grantBagWeapon: (weaponId?: unknown) =>
+          String(engine.devGrantBagWeapon(weaponId ? String(weaponId) : undefined)),
+        equipBagWeapon: (uid?: unknown, hand?: unknown) =>
+          String(engine.equipBagWeaponToHand(String(uid), (Number(hand) || 0) === 1 ? 1 : 0)),
+        swapHands: () => String(engine.swapHands()),
+        salvageBagWeapon: (uid?: unknown) => JSON.stringify(engine.salvageBagWeaponByUid(String(uid))),
+        bagWeapons: () => JSON.stringify(engine.inventoryState().bagWeapons),
+        bossTelegraph: (kind?: unknown) => String(engine.devBossTelegraph(kind ? String(kind) : 'charge')),
+        bossPhasePulse: () => String(engine.devBossPhasePulse()),
         startCampaignAct: (act: unknown) => {
           setCampaignSelectOpen(false);
           setRunSummary(null);
@@ -794,18 +830,7 @@ export default function App() {
       {screen === 'TITLE_MENU' && (
         <TitleScreen
           meta={meta}
-          campaign={{
-            currentAct: meta.currentAct,
-            clearedActs: meta.clearedActs,
-            maxUnlockedAct: meta.maxUnlockedAct,
-            heritageRelics: meta.heritageRelics,
-          }}
-          actBestSeconds={meta.actBestSeconds}
-          availableRelicIds={availableRelicIds}
           campaignSelectOpen={campaignSelectOpen}
-          onToggleCampaignSelect={() => setCampaignSelectOpen((v) => !v)}
-          onSelectCampaignAct={handleStartCampaignAct}
-          onUpdateHeritage={handleUpdateHeritage}
           onSelectHero={handleSelectHero}
           onImportSave={handleMetaUpdate}
           settings={meta.settings ?? { bgmVolume: 100, sfxVolume: 100, screenShake: true }}
@@ -815,6 +840,26 @@ export default function App() {
           onToggleFullscreen={toggleFullscreen}
           onStartRun={() => handleStartRun(0, 0)}
           onEnterHub={handleEnterHub}
+          onToggleCampaignSelect={handleOpenCampaignSelect}
+        />
+      )}
+
+      {/* V1-Playtest-Fix: 选幕弹窗提升至 App 顶层 —— 标题页与圣所都能打开，
+          根节点强制 pointer-events-auto（鼠标穿透根治）。 */}
+      {campaignSelectOpen && (
+        <CampaignSelectModal
+          campaign={{
+            currentAct: meta.currentAct,
+            clearedActs: meta.clearedActs,
+            maxUnlockedAct: meta.maxUnlockedAct,
+            heritageRelics: meta.heritageRelics,
+          }}
+          lang={lang}
+          availableRelicIds={availableRelicIds}
+          actBestSeconds={meta.actBestSeconds}
+          onSelectAct={handleStartCampaignAct}
+          onUpdateHeritage={handleUpdateHeritage}
+          onClose={handleCloseCampaignSelect}
         />
       )}
 
@@ -836,6 +881,10 @@ export default function App() {
           onEnterDungeon={handleHubEnterCrypt}
           onInteract={() => engineRef.current?.triggerInteract()}
           onTriggerSkill={() => engineRef.current?.triggerSkill()}
+          hubCurrentAct={hud.mode === 'HUB' ? meta.currentAct : null}
+          hubClearedCount={meta.clearedActs.length}
+          onHubStartCampaignAct={handleStartCampaignAct}
+          onHubOpenCampaignSelect={handleOpenCampaignSelect}
         />
       )}
 
@@ -896,6 +945,8 @@ export default function App() {
         onUpdateMeta={handleMetaUpdate}
         onStartBiomeRun={handleStartRun}
         onStartDailyRun={handleStartDailyRun}
+        onHubStartCampaignAct={handleStartCampaignAct}
+        onHubOpenCampaignSelect={handleOpenCampaignSelect}
       />
 
       {/* V1-B M3-C: 背包 / 装备 / 证物 ([I] or HUD button; engine holds the pause) */}
@@ -921,6 +972,18 @@ export default function App() {
           }}
           onUseConsumable={(itemId) => {
             engineRef.current?.useInventoryConsumable(itemId);
+            setInventoryTick((t) => t + 1);
+          }}
+          onEquipBagWeapon={(uid, hand) => {
+            engineRef.current?.equipBagWeaponToHand(uid, hand);
+            setInventoryTick((t) => t + 1);
+          }}
+          onSwapHands={() => {
+            engineRef.current?.swapHands();
+            setInventoryTick((t) => t + 1);
+          }}
+          onSalvageBagWeapon={(uid) => {
+            engineRef.current?.salvageBagWeaponByUid(uid);
             setInventoryTick((t) => t + 1);
           }}
           onClose={handleInventoryClose}

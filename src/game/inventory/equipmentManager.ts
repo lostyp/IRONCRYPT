@@ -27,8 +27,10 @@ import {
   VOL1_EQUIPMENT,
 } from './vol1Items';
 import {
+  BAG_WEAPON_CAP,
   EQUIP_SLOTS,
   EQUIP_SLOT_KIND,
+  type BagWeaponEntry,
   type EquipSlot,
   type EquipmentDef,
   type EquipmentSetDef,
@@ -46,6 +48,7 @@ const KEY_ITEM_IDS = new Set<string>(Object.keys(KEY_ITEM_BY_ID));
 export const DEFAULT_INVENTORY_STATE: InventoryState = {
   equipped: {},
   bagEquipment: [],
+  bagWeapons: [],
   consumables: {},
   keyItems: [],
 };
@@ -55,6 +58,7 @@ export function createInventoryState(): InventoryState {
   return {
     equipped: {},
     bagEquipment: [],
+    bagWeapons: [],
     consumables: {},
     keyItems: [],
   };
@@ -65,6 +69,7 @@ function cloneState(state: InventoryState): InventoryState {
   return {
     equipped: { ...state.equipped },
     bagEquipment: [...state.bagEquipment],
+    bagWeapons: state.bagWeapons.map((w) => ({ ...w })),
     consumables: { ...state.consumables },
     keyItems: [...state.keyItems],
   };
@@ -83,15 +88,32 @@ export function ownsEquipment(state: InventoryState, itemId: string): boolean {
 /* ------------------------------------------------------------------ */
 
 /**
+ * 生成一把背包武器的稳定 uid（`bw_` + 时间戳基36 + 随机尾巴）。
+ * 纯函数层不引引擎状态，用 `Date.now()` + `rng` 保证同毫秒内也不撞号。
+ */
+export function makeBagWeaponUid(rng: () => number = Math.random): string {
+  return `bw_${Date.now().toString(36)}_${Math.floor(rng() * 0xffffff).toString(36)}`;
+}
+
+/**
  * 安全读档：把任意（可能损坏 / 旧版 / 手改过的）数据钳制成合法背包。
  *
  * 处理规则：
- *   - 槽位只保留 3 个合法槽，且装备 id 必须存在、槽位种类必须匹配；
+ *   - 槽位只保留 7 个合法槽，且装备 id 必须存在、槽位种类必须匹配；
+ *   - **旧档迁移（V1-Playtest-Fix）**：读到旧 `accessory1` / `accessory2`
+ *     时，按物品新 `def.slot` 自动迁移到对应新槽（helm/cloak/boots/
+ *     amulet/ring→ring1/ring2）；目标槽已被占则退回 `bagEquipment`，
+ *     **绝不丢装备**；
  *   - 背包列表丢弃未知 id、去重、剔除已穿戴的 id；
+ *   - `bagWeapons` 形状钳制（uid 必填、去重、上限 `BAG_WEAPON_CAP`），
+ *     传入 `validWeaponId` 时额外丢弃未知武器 id（引擎侧提供目录校验）；
  *   - 消耗品只保留已知 id，数量取整且上限 `maxStack`；
  *   - 关键证物只保留已知 id 并去重。
  */
-export function normalizeInventoryState(raw: unknown): InventoryState {
+export function normalizeInventoryState(
+  raw: unknown,
+  opts?: { validWeaponId?: (id: string) => boolean },
+): InventoryState {
   const out = createInventoryState();
   if (!raw || typeof raw !== 'object') return out;
   const src = raw as Partial<InventoryState> & Record<string, unknown>;
@@ -101,6 +123,17 @@ export function normalizeInventoryState(raw: unknown): InventoryState {
     src.equipped && typeof src.equipped === 'object'
       ? (src.equipped as Record<string, unknown>)
       : {};
+
+  const migrateLegacy = (slotValue: unknown): void => {
+    if (typeof slotValue !== 'string' || !slotValue) return;
+    const def = EQUIPMENT_BY_ID[slotValue];
+    if (!def) return;
+    // 按物品新槽位落位；目标槽已被占则退回背包（绝不丢装备）。
+    const target = resolveEquipSlot(def, out, undefined);
+    if (target && !out.equipped[target]) out.equipped[target] = slotValue;
+    else if (!out.bagEquipment.includes(slotValue)) out.bagEquipment.push(slotValue);
+  };
+
   for (const slot of EQUIP_SLOTS) {
     const id = equippedRaw[slot];
     if (typeof id !== 'string' || !id) continue;
@@ -109,6 +142,9 @@ export function normalizeInventoryState(raw: unknown): InventoryState {
     if (def.slot !== EQUIP_SLOT_KIND[slot]) continue;
     out.equipped[slot] = id;
   }
+  // 旧档 accessory1 / accessory2 → 按 def.slot 迁移（V1-Playtest-Fix）。
+  migrateLegacy(equippedRaw.accessory1);
+  migrateLegacy(equippedRaw.accessory2);
 
   /* ----------------------------- bag gear ----------------------------- */
   const wornIds = new Set<string>(Object.values(out.equipped).filter(Boolean) as string[]);
@@ -119,6 +155,29 @@ export function normalizeInventoryState(raw: unknown): InventoryState {
     if (wornIds.has(id)) continue;
     if (out.bagEquipment.includes(id)) continue;
     out.bagEquipment.push(id);
+  }
+  // 迁移/钳制兜底：背包里绝不留已穿戴的 id（含迁移早期直接入包的项）。
+  out.bagEquipment = out.bagEquipment.filter((id) => !wornIds.has(id));
+
+  /* ---------------------------- bag weapons ---------------------------- */
+  const seenUids = new Set<string>();
+  const bagWeaponsRaw = Array.isArray(src.bagWeapons) ? src.bagWeapons : [];
+  for (const entryRaw of bagWeaponsRaw) {
+    if (!entryRaw || typeof entryRaw !== 'object') continue;
+    const entry = entryRaw as Partial<BagWeaponEntry>;
+    if (typeof entry.weaponId !== 'string' || !entry.weaponId) continue;
+    if (opts?.validWeaponId && !opts.validWeaponId(entry.weaponId)) continue;
+    const uid = typeof entry.uid === 'string' && entry.uid ? entry.uid : makeBagWeaponUid();
+    if (seenUids.has(uid)) continue;
+    if (out.bagWeapons.length >= BAG_WEAPON_CAP) break;
+    seenUids.add(uid);
+    out.bagWeapons.push({
+      uid,
+      weaponId: entry.weaponId,
+      ...(Array.isArray(entry.affixes)
+        ? { affixes: entry.affixes.filter((a): a is string => typeof a === 'string') }
+        : {}),
+    });
   }
 
   /* ---------------------------- consumables ---------------------------- */
@@ -151,21 +210,35 @@ export function normalizeInventoryState(raw: unknown): InventoryState {
 /* ------------------------------------------------------------------ */
 
 /**
- * 解析目标槽位：
- *   - 护甲 → 固定 `armor`；
- *   - 饰品 → 指定槽位优先，否则填空槽（accessory1 → accessory2），
- *     都满了则替换 accessory1（换装语义）。
+ * 解析目标槽位（9 槽分型 · V1-Playtest-Fix）：
+ *   - helm / cloak / armor / boots / amulet → 固定对应槽；
+ *   - ring → 指定槽位优先，否则填空槽（ring1 → ring2），
+ *     都满了则替换 ring1（换装语义）。
  */
 function resolveEquipSlot(
   def: EquipmentDef,
   state: InventoryState,
   targetSlot?: EquipSlot,
 ): EquipSlot | null {
-  if (def.slot === 'armor') return 'armor';
-  if (targetSlot === 'accessory1' || targetSlot === 'accessory2') return targetSlot;
-  if (!state.equipped.accessory1) return 'accessory1';
-  if (!state.equipped.accessory2) return 'accessory2';
-  return 'accessory1';
+  switch (def.slot) {
+    case 'helm':
+      return 'helm';
+    case 'cloak':
+      return 'cloak';
+    case 'armor':
+      return 'armor';
+    case 'boots':
+      return 'boots';
+    case 'amulet':
+      return 'amulet';
+    case 'ring':
+      if (targetSlot === 'ring1' || targetSlot === 'ring2') return targetSlot;
+      if (!state.equipped.ring1) return 'ring1';
+      if (!state.equipped.ring2) return 'ring2';
+      return 'ring1';
+    default:
+      return null;
+  }
 }
 
 /**
@@ -468,6 +541,118 @@ export function allEquipment(): EquipmentDef[] {
 }
 
 /** 按槽位种类筛装备（UI 列表分组用）。 */
-export function equipmentBySlotKind(kind: 'armor' | 'accessory'): EquipmentDef[] {
+export function equipmentBySlotKind(kind: EquipmentDef['slot']): EquipmentDef[] {
   return VOL1_EQUIPMENT.filter((e) => e.slot === kind);
+}
+
+/* ------------------------------------------------------------------ */
+/* Bag weapons (V1-Playtest-Fix): 储藏 / 装配 / 分解                    */
+/* ------------------------------------------------------------------ */
+
+/** 背包武器分解返还魂晶（按武器稀有度；装备分解走 EquipmentDef.salvageSoulGems）。 */
+export const BAG_WEAPON_SALVAGE_GEMS: Record<string, number> = {
+  common: 4,
+  rare: 8,
+  epic: 14,
+  legendary: 24,
+};
+
+/** 背包是否还有空位（上限 BAG_WEAPON_CAP）。 */
+export function bagWeaponCapReached(state: InventoryState): boolean {
+  return state.bagWeapons.length >= BAG_WEAPON_CAP;
+}
+
+/** 按 uid 找一把背包武器。 */
+export function findBagWeapon(state: InventoryState, uid: string): BagWeaponEntry | undefined {
+  return state.bagWeapons.find((w) => w.uid === uid);
+}
+
+/** 加入一件背包武器的结果。 */
+export interface AddBagWeaponResult {
+  state: InventoryState;
+  /** false = 未知 uid / 背包已满（BAG_WEAPON_CAP）。 */
+  added: boolean;
+}
+
+/**
+ * 把一把武器收入背包（生成稳定 uid；词条快照跟随入包）。
+ * 上限 `BAG_WEAPON_CAP`（24）满了则拒绝——引擎侧自行兜底（掉回地面等）。
+ */
+export function addBagWeapon(
+  state: InventoryState,
+  weaponId: string,
+  entryOpts?: { uid?: string; affixes?: string[]; rng?: () => number },
+): AddBagWeaponResult {
+  if (!weaponId) return { state, added: false };
+  if (bagWeaponCapReached(state)) return { state, added: false };
+  const next = cloneState(state);
+  next.bagWeapons.push({
+    uid: entryOpts?.uid ?? makeBagWeaponUid(entryOpts?.rng),
+    weaponId,
+    ...(entryOpts?.affixes?.length ? { affixes: [...entryOpts.affixes] } : {}),
+  });
+  return { state: next, added: true };
+}
+
+/** 从背包移除一把武器（不退回；装配 / 分解内部用）。 */
+function removeBagWeaponInternal(state: InventoryState, uid: string): InventoryState {
+  const next = cloneState(state);
+  next.bagWeapons = next.bagWeapons.filter((w) => w.uid !== uid);
+  return next;
+}
+
+/** 装配一把背包武器到主/副手的结果。 */
+export interface EquipBagWeaponResult {
+  state: InventoryState;
+  /** true = uid 命中且已从背包移除。 */
+  ok: boolean;
+  /** 被装配的武器（引擎据此写入主/副手槽 + 词条表）。 */
+  equipped: { weaponId: string; affixes: string[] } | null;
+  /** 原手武器（引擎据此自动退回背包——由调用方再调 addBagWeapon）。 */
+  displaced: { weaponId: string; affixes: string[] } | null;
+}
+
+/**
+ * 从背包装配一把武器到主手（hand=0）或副手（hand=1）。
+ * 原手武器信息随 `displaced` 返回，由引擎侧退回背包（本函数不知道引擎
+ * 的词条表，无法替它打包词条——纯函数层只搬运背包状态）。
+ */
+export function equipBagWeapon(
+  state: InventoryState,
+  uid: string,
+  hand: 0 | 1,
+  currentHands?: Array<{ weaponId?: string; affixes?: string[] }>,
+): EquipBagWeaponResult {
+  const entry = findBagWeapon(state, uid);
+  if (!entry) return { state, ok: false, equipped: null, displaced: null };
+  const removed = removeBagWeaponInternal(state, uid);
+  const cur = currentHands?.[hand];
+  return {
+    state: removed,
+    ok: true,
+    equipped: { weaponId: entry.weaponId, affixes: entry.affixes ?? [] },
+    displaced: cur?.weaponId ? { weaponId: cur.weaponId, affixes: cur.affixes ?? [] } : null,
+  };
+}
+
+/** 分解一把背包武器的结果（gems 按稀有度表；uid 未命中 = 0）。 */
+export interface SalvageBagWeaponResult {
+  state: InventoryState;
+  soulGems: number;
+}
+
+/**
+ * 分解一把背包武器换魂晶（稀有度表 `BAG_WEAPON_SALVAGE_GEMS`）。
+ * 装配中的武器不在背包里，天然不可分解（先卸下 / 先换装）。
+ */
+export function salvageBagWeapon(
+  state: InventoryState,
+  uid: string,
+  rarityOf: (weaponId: string) => keyof typeof BAG_WEAPON_SALVAGE_GEMS | undefined,
+): SalvageBagWeaponResult {
+  const entry = findBagWeapon(state, uid);
+  if (!entry) return { state, soulGems: 0 };
+  const rarity = rarityOf(entry.weaponId);
+  const gems = rarity ? (BAG_WEAPON_SALVAGE_GEMS[rarity] ?? 4) : 4;
+  return { state: removeBagWeaponInternal(state, uid), soulGems: gems };
 }

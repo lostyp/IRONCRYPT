@@ -1,8 +1,9 @@
 /**
  * IRONCRYPT — 卷一「石墓卷」装备 / 消耗品 / 关键证物数据 (M3-C).
  *
- * 设计契约 (bigger 派单 · 并行批 4):
- *   - **14 件卷一专属装备** = 6 件护甲/披风 + 8 件饰品/护符。
+ * 设计契约 (bigger 派单 · 并行批 4; V1-Playtest-Fix 9 槽扩展):
+ *   - **18 件卷一专属装备**（9 槽纸娃娃）：3 头盔 + 2 披风/肩甲 + 2 胸甲
+ *     + 2 靴子 + 4 项链/护符 + 4 戒指（ring 自动落 ring1/ring2）。
  *   - **2 套卷一标志套装**：
  *       `set_warden_oath`    守墓骑士誓约套（3 件）
  *       `set_north_wanderer` 北境旅人套（3 件）
@@ -104,8 +105,10 @@ export const NORTH_WANDERER_SET: EquipmentSetDef = {
 export const EQUIPMENT_SETS: EquipmentSetDef[] = [WARDEN_OATH_SET, NORTH_WANDERER_SET];
 
 /* ------------------------------------------------------------------ */
-/* 装备 — 6 件护甲 / 披风                                              */
+/* 装备 — 9 槽归位（V1-Playtest-Fix）：头盔 / 披风 / 胸甲 / 靴子         */
 /* ------------------------------------------------------------------ */
+/* 契约（老板试玩反馈 · 9 槽纸娃娃）：14 件旧装备全部按新槽位精确归位；   */
+/* 旧档 accessory1/accessory2 由 normalizeInventoryState 无损迁移。      */
 
 const VOL1_ARMOR: EquipmentDef[] = [
   {
@@ -129,10 +132,8 @@ const VOL1_ARMOR: EquipmentDef[] = [
   },
   {
     id: 'eq_warden_greaves',
-    // V1-B wiring fix (work1): authored slot was 'armor', colliding with
-    // eq_warden_plate — the Warden Oath 3-piece would be unwearable. Every
-    // set now spans 1 armor + 2 accessories (slot contract: EQUIP_SLOTS).
-    slot: 'accessory',
+    // V1-Playtest-Fix: 9 槽归位 — 胫甲属 boots 槽（原 accessory，誓约套仍可 3 件齐穿）。
+    slot: 'boots',
     rarity: 'rare',
     setId: WARDEN_OATH_SET.id,
     name: { zh: '誓约胫甲', en: 'Oathbound Greaves' },
@@ -151,7 +152,8 @@ const VOL1_ARMOR: EquipmentDef[] = [
   },
   {
     id: 'eq_rowan_pauldron',
-    slot: 'armor',
+    // V1-Playtest-Fix: 9 槽归位 — 肩甲属 cloak（披风/肩甲）槽。
+    slot: 'cloak',
     rarity: 'rare',
     name: { zh: '残盾的独臂肩甲', en: "Rowan's One-Armed Pauldron" },
     desc: { zh: '最大生命 +18，暴击率 +3%，受到伤害 -4%。', en: '+18 max HP, +3% crit chance, -4% damage taken.' },
@@ -169,7 +171,7 @@ const VOL1_ARMOR: EquipmentDef[] = [
   },
   {
     id: 'eq_wanderer_cloak',
-    slot: 'armor',
+    slot: 'cloak',
     rarity: 'rare',
     setId: NORTH_WANDERER_SET.id,
     name: { zh: '北境旅人斗篷', en: 'North Wanderer Cloak' },
@@ -188,9 +190,8 @@ const VOL1_ARMOR: EquipmentDef[] = [
   },
   {
     id: 'eq_wanderer_leathers',
-    // V1-B wiring fix (work1): same collision as eq_warden_greaves —
-    // keeps North Wanderer wearable as 1 armor (cloak) + 2 accessories.
-    slot: 'accessory',
+    // V1-Playtest-Fix: 9 槽归位 — 硬皮甲属 armor 槽（北境旅人套仍可 3 件齐穿）。
+    slot: 'armor',
     rarity: 'rare',
     setId: NORTH_WANDERER_SET.id,
     name: { zh: '旅人硬皮甲', en: 'Wanderer Hard Leather' },
@@ -209,7 +210,7 @@ const VOL1_ARMOR: EquipmentDef[] = [
   },
   {
     id: 'eq_march_boots',
-    slot: 'armor',
+    slot: 'boots',
     rarity: 'common',
     name: { zh: '雪线行军靴', en: 'Snowline March Boots' },
     desc: { zh: '移动速度 +5%，冲刺冷却 -0.2 秒。', en: '+5% move speed, -0.2s dash cooldown.' },
@@ -227,13 +228,94 @@ const VOL1_ARMOR: EquipmentDef[] = [
 ];
 
 /* ------------------------------------------------------------------ */
-/* 装备 — 8 件饰品 / 护符                                              */
+/* 装备 — 新增 4 件（V1-Playtest-Fix）：头盔×3 + 皮甲×1                 */
+/* 图标已由 bigger 本地 SD 产出入库（public/assets/icons/inventory/）。 */
+/* ------------------------------------------------------------------ */
+
+/** 卷一新增入门 / 套装头盔与学徒皮甲（铁墓哨兵制式）。 */
+const VOL1_NEW_GEAR: EquipmentDef[] = [
+  {
+    id: 'eq_iron_sallet',
+    slot: 'helm',
+    rarity: 'common',
+    name: { zh: '铁墓哨兵轻盔', en: 'Iron-Sentry Sallet' },
+    desc: { zh: '最大生命 +1，受到伤害 -4%。', en: '+1 max HP, -4% damage taken.' },
+    lore: {
+      zh: '守墓骑士团哨兵的制式轻盔，护颊被磨得发亮——数人头的人总要第一个探进门缝里看。五百顶里只剩这一顶还留着系带，其余的都挂在空甲架上，等永远不会回来的人。',
+      en: 'Standard-issue sentry sallet of the Wardens, the cheek guard polished bright by use — whoever counted the heads always peeked through the door crack first. Of five hundred helms, only this one still has its strap; the rest hang on empty racks, waiting for men who will never return.',
+    },
+    modifiers: [
+      { stat: 'maxHp', op: 'add', value: 1 },
+      { stat: 'damageReduction', op: 'add', value: 0.04 },
+    ],
+    salvageSoulGems: 5,
+    iconKey: 'eq_iron_sallet',
+  },
+  {
+    id: 'eq_warden_helm',
+    slot: 'helm',
+    rarity: 'epic',
+    setId: WARDEN_OATH_SET.id,
+    name: { zh: '灰狼誓约铁盔', en: 'Gray Wolf Oath Helm' },
+    desc: { zh: '最大护盾 +2，受到伤害 -6%，暴击伤害 +10%。', en: '+2 max shield, -6% damage taken, +10% crit damage.' },
+    lore: {
+      zh: '团长的誓约铁盔。盔沿内侧刻着一圈小字：「先数人头，再开门。」达里安三年没戴过它——他说戴上就听得见五百个人在门后点名。盔顶的灰狼双角断了一只，是三年前那夜里磕的。',
+      en: 'The captain\'s oath helm. A line is cut into the inner band: "Count the heads, then open the door." Darian has not worn it in three years — he says the moment it settles on his brow he can hear five hundred men answering roll call behind the gate. One of the gray wolf\'s horns broke the night they locked it.',
+    },
+    modifiers: [
+      { stat: 'maxShield', op: 'add', value: 2 },
+      { stat: 'damageReduction', op: 'add', value: 0.06 },
+      { stat: 'critDamage', op: 'add', value: 0.1 },
+    ],
+    salvageSoulGems: 16,
+    iconKey: 'eq_warden_helm',
+  },
+  {
+    id: 'eq_cinder_hood',
+    slot: 'helm',
+    rarity: 'rare',
+    setId: NORTH_WANDERER_SET.id,
+    name: { zh: '灰烬巡墓兜帽', en: 'Cinder Barrow Hood' },
+    desc: { zh: '移动速度 +8%，暴击率 +8%。', en: '+8% move speed, +8% crit chance.' },
+    lore: {
+      zh: '巡墓人在灰堆间穿行时戴的粗呢兜帽，帽檐缝着一圈防火麻线。北境的说法：火星落在兜帽上不死，人就能在灰烬里走完一整夜。凯伦说这帽子真正的用处是压低脸——巡墓人不希望被死者认出来。',
+      en: 'A rough-felt hood the barrow-walkers pull low between the ash heaps, its brim stitched with fire-resistant hemp thread. The northern saying goes: if the sparks landing on your hood do not kill you, you can walk the ash all night. Kaelen says its true purpose is hiding the face — barrow-walkers prefer not to be recognised by the dead.',
+    },
+    modifiers: [
+      { stat: 'moveSpeed', op: 'mul', value: 0.08 },
+      { stat: 'critChance', op: 'add', value: 8 },
+    ],
+    salvageSoulGems: 11,
+    iconKey: 'eq_cinder_hood',
+  },
+  {
+    id: 'eq_recruit_brigandine',
+    slot: 'armor',
+    rarity: 'common',
+    name: { zh: '铁墓学徒皮甲', en: 'Crypt-Recruit Brigandine' },
+    desc: { zh: '最大生命 +1，最大护盾 +1。', en: '+1 max HP, +1 max shield.' },
+    lore: {
+      zh: '新兵入团第一天的学徒皮甲：内衬是旧箭袋拆的皮，铁片是从五百副空甲上撬下来的。军需官的账牌上记着它的去向——发给每一个说「我只是路过」的人。',
+      en: 'A recruit\'s first brigandine, issued on day one: the lining is leather from an old quiver, the plates prised off five hundred empty suits. The quartermaster\'s tally tag records where they all went — issued to everyone who said "I am only passing through."',
+    },
+    modifiers: [
+      { stat: 'maxHp', op: 'add', value: 1 },
+      { stat: 'maxShield', op: 'add', value: 1 },
+    ],
+    salvageSoulGems: 4,
+    iconKey: 'eq_recruit_brigandine',
+  },
+];
+
+/* ------------------------------------------------------------------ */
+/* 装备 — 8 件项链 / 戒指（9 槽归位）                                   */
 /* ------------------------------------------------------------------ */
 
 const VOL1_ACCESSORIES: EquipmentDef[] = [
   {
     id: 'eq_warden_signet',
-    slot: 'accessory',
+    // V1-Playtest-Fix: 9 槽归位 — 印戒属 ring 槽（自动落 ring1/ring2）。
+    slot: 'ring',
     rarity: 'legendary',
     setId: WARDEN_OATH_SET.id,
     name: { zh: '灰狼团长印戒', en: "The Captain's Gray Wolf Signet" },
@@ -253,7 +335,7 @@ const VOL1_ACCESSORIES: EquipmentDef[] = [
   },
   {
     id: 'eq_wanderer_pendant',
-    slot: 'accessory',
+    slot: 'amulet',
     rarity: 'epic',
     setId: NORTH_WANDERER_SET.id,
     name: { zh: '北境兽牙坠', en: 'Northern Fang Pendant' },
@@ -272,7 +354,7 @@ const VOL1_ACCESSORIES: EquipmentDef[] = [
   },
   {
     id: 'eq_otto_tooth',
-    slot: 'accessory',
+    slot: 'amulet',
     rarity: 'rare',
     name: { zh: '断齿铜钥坠', en: 'Broken-Tooth Key Pendant' },
     desc: { zh: '最大护盾 +3，护盾回复 +10%，拾取范围 +10%。', en: '+3 max shield, +10% shield regen, +10% pickup radius.' },
@@ -290,7 +372,8 @@ const VOL1_ACCESSORIES: EquipmentDef[] = [
   },
   {
     id: 'eq_kaelen_insignia',
-    slot: 'accessory',
+    // V1-Playtest-Fix: 9 槽归位 — 碎徽属 ring 槽。
+    slot: 'ring',
     rarity: 'rare',
     name: { zh: '净化骑士碎徽', en: 'Broken Purifier Insignia' },
     desc: { zh: '受到伤害 -5%，最大能量 +10，技能冷却 -6%。', en: '-5% damage taken, +10 max energy, -6% skill cooldown.' },
@@ -308,7 +391,7 @@ const VOL1_ACCESSORIES: EquipmentDef[] = [
   },
   {
     id: 'eq_lampwright_locket',
-    slot: 'accessory',
+    slot: 'amulet',
     rarity: 'epic',
     name: { zh: '执灯人霜纹坠', en: 'Lampwright Frost Locket' },
     desc: { zh: '异常状态持续 +25%，护盾回复延迟 -0.6 秒，武器伤害 +3%。', en: '+25% status duration, -0.6s shield regen delay, +3% weapon damage.' },
@@ -326,7 +409,7 @@ const VOL1_ACCESSORIES: EquipmentDef[] = [
   },
   {
     id: 'eq_tally_tag',
-    slot: 'accessory',
+    slot: 'amulet',
     rarity: 'common',
     name: { zh: '军需官旧账铜牌', en: "Quartermaster's Tally Tag" },
     desc: { zh: '金币获取 +10%，魂晶获取 +5%，拾取范围 +15%。', en: '+10% gold, +5% soul gems, +15% pickup radius.' },
@@ -344,7 +427,8 @@ const VOL1_ACCESSORIES: EquipmentDef[] = [
   },
   {
     id: 'eq_whetstone_ring',
-    slot: 'accessory',
+    // V1-Playtest-Fix: 9 槽归位 — 油石戒属 ring 槽。
+    slot: 'ring',
     rarity: 'rare',
     name: { zh: '磨血油石戒', en: 'Blood-Oiled Whetstone Ring' },
     desc: { zh: '武器伤害 +5%，暴击率 +4%。', en: '+5% weapon damage, +4% crit chance.' },
@@ -361,7 +445,8 @@ const VOL1_ACCESSORIES: EquipmentDef[] = [
   },
   {
     id: 'eq_oathstone_seal',
-    slot: 'accessory',
+    // V1-Playtest-Fix: 9 槽归位 — 封蜡属 amulet 槽（老板派单：项链/护符）。
+    slot: 'amulet',
     rarity: 'epic',
     name: { zh: '誓约石板封蜡', en: 'Oathstone Wax Seal' },
     desc: { zh: '最大生命 +25，受到伤害 -6%，护盾回复 +12%。', en: '+25 max HP, -6% damage taken, +12% shield regen.' },
@@ -379,8 +464,12 @@ const VOL1_ACCESSORIES: EquipmentDef[] = [
   },
 ];
 
-/** 卷一全部装备（6 护甲 + 8 饰品 = 14 件）。 */
-export const VOL1_EQUIPMENT: EquipmentDef[] = [...VOL1_ARMOR, ...VOL1_ACCESSORIES];
+/** 卷一全部装备（9 槽：3 头盔 + 2 披风 + 2 胸甲 + 2 靴子 + 4 项链 + 4 戒指 = 18 件）。 */
+export const VOL1_EQUIPMENT: EquipmentDef[] = [
+  ...VOL1_ARMOR,
+  ...VOL1_NEW_GEAR,
+  ...VOL1_ACCESSORIES,
+];
 
 /* ------------------------------------------------------------------ */
 /* 消耗品 — 5 种                                                       */

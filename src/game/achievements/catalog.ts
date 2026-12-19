@@ -343,10 +343,11 @@ export const ACHIEVEMENTS: readonly CatalogEntry[] = [
     steamApiName: 'ACH_FULL_KIT',
     group: 'sanctum',
     title: { zh: '全套装备', en: 'Full Kit' },
-    desc: { zh: '同时装备护甲与两个饰品槽。', en: 'Fill the armor and both accessory slots.' },
+    desc: { zh: '同时装备头盔、胸甲、披风与靴子。', en: 'Wear a helm, armor, cloak and boots at once.' },
     check: (ctx) => {
+      // V1-Playtest-Fix: 9 槽纸娃娃 — 成就条件改为四大防具位（头/胸/披/靴）。
       const eq = ctx.meta.inventory.equipped ?? {};
-      return Boolean(eq.armor && eq.accessory1 && eq.accessory2);
+      return Boolean(eq.armor && eq.helm && eq.cloak && eq.boots);
     },
   },
   {

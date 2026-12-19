@@ -4,23 +4,19 @@ import { getHeroDef, HEROES, WEAPONS } from '../game/data';
 import { LANGUAGES, useI18n } from '../game/i18n';
 import { getHeroPortraitDataUrl } from '../game/sprites';
 import { GameSettings, HeroId, MetaProgress } from '../game/types';
-import { CampaignSelectModal } from './CampaignSelectModal';
 import { SaveTransferSection } from './SaveTransferSection';
 import { VolumeSlider } from './VolumeSlider';
 import { useInputMode } from './useInputMode';
-import type { CampaignState } from '../game/campaign/actMachine';
 import { useGamepadNav } from './useGamepadNav';
 
 interface TitleScreenProps {
   meta: MetaProgress;
-  /** E2-b campaign select (30 acts + heritage relic loadout). */
-  campaign: CampaignState;
-  actBestSeconds?: Record<number, number>;
-  availableRelicIds: string[];
+  /**
+   * V1-Playtest-Fix: CampaignSelectModal 已提升至 App 顶层（标题页/圣所都能
+   * 打开）；本屏只保留打开按钮 + 手柄/键盘让位状态。
+   */
   campaignSelectOpen: boolean;
   onToggleCampaignSelect(): void;
-  onSelectCampaignAct(act: number): void;
-  onUpdateHeritage(relicIds: string[]): void;
   onSelectHero: (heroId: HeroId) => void;
   /** M5-A: imported save applied through the App commit path (即时生效). */
   onImportSave: (next: MetaProgress) => void;
@@ -40,13 +36,8 @@ interface TitleScreenProps {
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({
   meta,
-  campaign,
-  actBestSeconds,
-  availableRelicIds,
   campaignSelectOpen,
   onToggleCampaignSelect,
-  onSelectCampaignAct,
-  onUpdateHeritage,
   onSelectHero,
   onImportSave,
   settings,
@@ -409,22 +400,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           {inputMode === 'gamepad' ? t('title.controlsPad') : t('title.controls')}
         </div>
       </div>
-
-      {/* E2-b campaign select: 30-act grid + heritage relic loadout (v4 meta) */}
-      {campaignSelectOpen && (
-        <CampaignSelectModal
-          campaign={campaign}
-          lang={lang}
-          availableRelicIds={availableRelicIds}
-          actBestSeconds={actBestSeconds}
-          onSelectAct={onSelectCampaignAct}
-          onUpdateHeritage={onUpdateHeritage}
-          onClose={() => {
-            audio.uiClick();
-            onToggleCampaignSelect();
-          }}
-        />
-      )}
     </div>
   );
 };

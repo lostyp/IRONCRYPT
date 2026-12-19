@@ -54,7 +54,37 @@ export interface BossCatalogEntry {
   /** EnemyType used for the articulated sprite (visual base only). */
   spriteBase: string;
   base: { hp: number; speed: number; radius: number };
+  /**
+   * 体型档（V1-Playtest-Fix · Boss 压迫感重塑）：'large' = 已有压迫体型
+   * 的巨型 Boss（守墓人 / 执灯人等，1.25× 增益），缺省 'mid' = 中型 Boss
+   * （1.85× 放大，彻底区别于普通怪）。
+   */
+  sizeClass?: 'mid' | 'large';
   phases: BossPhaseDef[];
+}
+
+/* ---------------- V1-Playtest-Fix: Boss 视觉放大配置 ---------------- */
+
+/** 中型 Boss 视觉放大倍率（老板派单：1.85×）。 */
+export const BOSS_VISUAL_SCALE_MID = 1.85;
+/** 大型 Boss 视觉放大倍率（守墓人/执灯人等压迫体型，1.25× 增益）。 */
+export const BOSS_VISUAL_SCALE_LARGE = 1.25;
+
+/**
+ * Boss 视觉放大倍率：sizeClass 'large' → 1.25×，缺省（中 Boss）→ 1.85×。
+ * 引擎渲染层对 entityClass 'boss' 强制走此缩放的专属分支。
+ */
+export function bossVisualScale(entry?: BossCatalogEntry | null): number {
+  return entry?.sizeClass === 'large' ? BOSS_VISUAL_SCALE_LARGE : BOSS_VISUAL_SCALE_MID;
+}
+
+/**
+ * 碰撞半径随视觉倍率的**安全增益**：只按放大幅度的 22% 膨胀
+ * （1.85× → ×1.187，1.25× → ×1.055），留安全边距防卡墙——视觉放大
+ * 全额吃进碰撞会把中型 Boss 卡死在走廊里。
+ */
+export function bossCollisionRadiusMult(visualScale: number): number {
+  return 1 + (visualScale - 1) * 0.22;
 }
 
 /** Shared default cadence the interpreter waits between offensive steps. */
@@ -348,6 +378,7 @@ export const BOSS_CATALOG: Record<string, BossCatalogEntry> = {
     accentColor: '#38bdf8',
     spriteBase: 'boss_warden',
     base: { hp: 1020, speed: 70, radius: 24 },
+    sizeClass: 'large',
     phases: [
       {
         untilHpPct: 0.66,
@@ -392,6 +423,7 @@ export const BOSS_CATALOG: Record<string, BossCatalogEntry> = {
     accentColor: '#fbbf24',
     spriteBase: 'slime_bomber',
     base: { hp: 780, speed: 66, radius: 22 },
+    sizeClass: 'large',
     phases: [
       {
         untilHpPct: 0.5,
