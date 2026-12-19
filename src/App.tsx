@@ -336,6 +336,9 @@ export default function App() {
         },
         spawnEliteAtPlayer: (type?: unknown) => String(engine.devSpawnEliteAtPlayer(type ? (String(type) as never) : undefined)),
         spawnNpcAtPlayer: (id?: unknown) => String(engine.devSpawnNpcAtPlayer(id ? String(id) : undefined)),
+        enemyInfo: () => JSON.stringify(engine.devEnemyInfo()),
+        /* direct engine handle for DEV staging (QA screenshots) */
+        engine: () => engine,
       };
     }
 

@@ -666,14 +666,14 @@ export class GameEngine {
     // E1-b segment snapshot: lossless build restore for same-act death retry
     this.build.markSegmentSnapshot(act, segment);
 
-    // E2 story npc: acts with a registered npc spawn it beside the segment-1
-    // start point (bubble '…'/'!', [E] → 'cutscene:npc_interact'; App wires
-    // that to the CutsceneDirector).
+    // E2 story npc: acts with a registered npc spawn it in the segment-1
+    // start room, a clear step away from the spawn point (bubble '…'/'!',
+    // [E] → 'cutscene:npc_interact'; App wires that to the CutsceneDirector).
     if (segment === 1) {
       const npcId = `npc_act${String(act).padStart(2, '0')}_`;
       const registered = Object.keys(NPC_REGISTRY).find((id) => id.startsWith(npcId));
       if (registered) {
-        this.spawnNpc(registered, this.floor.spawnX + 52, this.floor.spawnY - 14);
+        this.spawnNpc(registered, this.floor.spawnX + 118, this.floor.spawnY + 30);
       }
     }
 
@@ -3898,11 +3898,12 @@ export class GameEngine {
     return true;
   }
 
-  /** E2 dev: spawn an elite at the player (screenshot / QA hook, DEV only). */
-  public devSpawnEliteAtPlayer(type: EnemyType = 'bone_knight'): boolean {
+  /** E2 dev: spawn an elite near the player (screenshot / QA hook, DEV only).
+   * Offset defaults keep it out of the player sprite so the gold kit reads. */
+  public devSpawnEliteAtPlayer(type: EnemyType = 'bone_knight', dx: number = -150, dy: number = -24): boolean {
     const room = this.getRoomContaining(this.player.x, this.player.y);
     if (!room) return false;
-    this.spawnElite(type, this.player.x + 64, this.player.y - 12, room.id);
+    this.spawnElite(type, this.player.x + dx, this.player.y + dy, room.id);
     this.emitHud();
     return true;
   }
@@ -3910,6 +3911,20 @@ export class GameEngine {
   /** E2 dev: spawn a story npc near the player (screenshot / QA hook, DEV only). */
   public devSpawnNpcAtPlayer(npcId: string = 'npc_act01_vigil'): boolean {
     return this.spawnNpc(npcId, this.player.x + 76, this.player.y + 10);
+  }
+
+  /** E2 dev: live enemy census (screenshot / QA hook, DEV only). */
+  public devEnemyInfo(): Array<{ id: number; type: string; cls: string; name: string; x: number; y: number; hp: number; state: string }> {
+    return this.enemies.map((e) => ({
+      id: e.id,
+      type: e.type,
+      cls: e.entityClass ?? 'enemy',
+      name: e.name,
+      x: Math.round(e.x),
+      y: Math.round(e.y),
+      hp: Math.round(e.hp),
+      state: e.state,
+    }));
   }
 
   /** Floor id in 'act-level' form (docs §2.2): index 0 → '1-1', 8 → '3-3'. */

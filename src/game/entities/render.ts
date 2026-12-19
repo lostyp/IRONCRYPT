@@ -59,7 +59,8 @@ export function drawEliteHpBar(ctx: CanvasRenderingContext2D, e: EnemyEntity, sc
 
 /** ★ nameplate above an elite. */
 export function drawEliteNameplate(ctx: CanvasRenderingContext2D, e: EnemyEntity): void {
-  const label = `★ ${e.name}`;
+  // e.name may already carry the star prefix (engine eliteNameplate at spawn).
+  const label = e.name.startsWith('★ ') ? e.name : `★ ${e.name}`;
   ctx.save();
   ctx.font = '600 10px ui-sans-serif, system-ui, sans-serif';
   ctx.textAlign = 'center';
