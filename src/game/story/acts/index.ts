@@ -6,7 +6,8 @@
  * Batch 3 (P0): Act 11–15 (卷二 · 霜窟卷 前半) — zh + en.
  * Batch 4 (P0): Act 16–20 (卷二 · 霜窟卷 后半) — zh + en.
  * Batch 5 (P0): Act 21–25 (卷三 · 黑曜堡卷 前半) — zh + en.
- * Next batch lands as `act26.ts` … `act30.ts` (卷三 · 黑曜堡卷 后半) + endings.
+ * Batch 6 (P0): Act 26–30 (卷三 · 黑曜堡卷 后半) + endings (4) + epilogues (2) — zh + en.
+ *               (Act 30 has no act boss; its Final Trial = Boss Rush tier entrance.)
  *
  * Wiring (work1 E2/E3): each bundle's `intro/outro` carry `presentation`
  * and `beats` per docs/STORY_AND_PROGRESSION.md §7.2 v2.1; the CutsceneDirector
@@ -39,6 +40,12 @@ import { ACT22 } from './act22';
 import { ACT23 } from './act23';
 import { ACT24 } from './act24';
 import { ACT25 } from './act25';
+import { ACT26 } from './act26';
+import { ACT27 } from './act27';
+import { ACT28 } from './act28';
+import { ACT29 } from './act29';
+import { ACT30 } from './act30';
+import { ENDING_SCRIPTS, EPILOGUE_SCRIPTS, validateEndingScripts } from './endings';
 
 export const ACT_BUNDLES: ActBundle[] = [
   ACT01, ACT02, ACT03, ACT04, ACT05,
@@ -46,7 +53,11 @@ export const ACT_BUNDLES: ActBundle[] = [
   ACT11, ACT12, ACT13, ACT14, ACT15,
   ACT16, ACT17, ACT18, ACT19, ACT20,
   ACT21, ACT22, ACT23, ACT24, ACT25,
+  ACT26, ACT27, ACT28, ACT29, ACT30,
 ];
+
+export { ENDING_SCRIPTS, EPILOGUE_SCRIPTS, validateEndingScripts };
+export type { EndingScript, EpilogueScript } from './endings';
 
 export const ACT_BUNDLES_BY_ACT: Record<number, ActBundle> = Object.fromEntries(
   ACT_BUNDLES.map((b) => [b.act, b]),
