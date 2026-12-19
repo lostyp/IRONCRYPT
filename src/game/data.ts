@@ -9,7 +9,7 @@ import {
   WeaponDef,
 } from './types';
 import { DEFAULT_STORY_FLAGS, type StoryFlags } from './story/types';
-import { storage } from './storage/saveStore';
+import { storage, loadJsonWithBackup, saveJsonWithBackup, exportSaveJson } from './storage/saveStore';
 import type { ResolvedBuildStats } from './build/types';
 import { RELIC_BY_ID } from './build/relics';
 import { CAMPAIGN_ACTS, HERITAGE_SLOTS_MAX } from './campaign/actMachine';
@@ -770,7 +770,7 @@ const PRE_V4_KEYS = ['ironcrypt_meta_v3', 'ironcrypt_meta_v2', 'ironcrypt_meta_v
 /** Cascade: unreadable/missing v3 falls back to v2, then v1 (older saves migrate up). */
 
 /** Save schema version — aligned with STORAGE_KEY `ironcrypt_meta_v4` (E1-b). */
-const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 4;
 
 export const DEFAULT_META: MetaProgress = {
   schemaVersion: SCHEMA_VERSION,
@@ -951,61 +951,78 @@ export function normalizeCampaignFields(parsed: Partial<MetaProgress>): Pick<
 
 export function loadMetaProgress(): MetaProgress {
   try {
-    const raw = storage.getItem(STORAGE_KEY) || PRE_V4_KEYS.map((k) => storage.getItem(k)).find(Boolean);
-    if (!raw) return structuredClone(DEFAULT_META);
-    const parsed = JSON.parse(raw) as Partial<MetaProgress>;
-    const unlockedBiomes: BiomeId[] = Array.isArray(parsed.unlockedBiomes)
-      ? Array.from(new Set<BiomeId>(['catacombs', ...parsed.unlockedBiomes]))
-      : ['catacombs'];
+    // V1-E: 主档走 `.bak` 镜像通道 — 主档 JSON 损坏时自动回退镜像并自愈；
+    // 镜像也无效时再试 pre-v4 旧键（迁移路径保持不变）。
+    const parsed = loadJsonWithBackup(storage, STORAGE_KEY);
+    if (parsed) return normalizeMetaProgress(parsed as Partial<MetaProgress>);
 
-    // Automatically grant biome shortcuts if matching bosses were already defeated
-    const defeated = Array.isArray(parsed.bossesDefeated) ? parsed.bossesDefeated : [];
-    if (defeated.includes('THE IRON WARDEN') && !unlockedBiomes.includes('frost')) {
-      unlockedBiomes.push('frost');
+    const legacyRaw = PRE_V4_KEYS.map((k) => storage.getItem(k)).find(Boolean);
+    if (!legacyRaw) return structuredClone(DEFAULT_META);
+    try {
+      return normalizeMetaProgress(JSON.parse(legacyRaw) as Partial<MetaProgress>);
+    } catch {
+      return structuredClone(DEFAULT_META);
     }
-    if (defeated.includes('CRYO ARCHLICH') && !unlockedBiomes.includes('citadel')) {
-      unlockedBiomes.push('citadel');
-    }
-
-    const validHero: HeroId =
-      parsed.selectedHero && parsed.selectedHero in HERO_MAP
-        ? parsed.selectedHero
-        : 'iron_knight';
-
-    return {
-      ...DEFAULT_META,
-      ...parsed,
-      selectedHero: validHero,
-      upgrades: {
-        ...DEFAULT_META.upgrades,
-        ...(parsed.upgrades || {}),
-      },
-      unlockedWeapons:
-        Array.isArray(parsed.unlockedWeapons) && parsed.unlockedWeapons.length > 0
-          ? Array.from(new Set(['rusty_revolver', 'butchers_knife', ...parsed.unlockedWeapons]))
-          : [...DEFAULT_META.unlockedWeapons],
-      unlockedBiomes,
-      bossesDefeated: defeated,
-      autoAim: Boolean(parsed.autoAim),
-      totalPlaySeconds: Math.max(0, Number(parsed.totalPlaySeconds) || 0),
-      ...normalizeStoryFields(parsed),
-      ...normalizeCampaignFields(parsed),
-      // V1-B: bag always normalized (old v4 saves without it → empty bag;
-      // corrupt/hand-edited bags are clamped, never crash).
-      inventory: normalizeInventoryState(parsed.inventory),
-      // V1-D: hero skill branches + boss rush records normalized (old v4
-      // saves without them → all-A branches / no record; garbage clamped).
-      heroSkillChoice: normalizeHeroSkillChoice(parsed.heroSkillChoice),
-      bossRushBestSeconds: normalizeBossRushRecords(parsed.bossRushBestSeconds),
-    };
   } catch {
     return structuredClone(DEFAULT_META);
   }
 }
 
+/**
+ * V1-E: meta 全量钳制管线（loadMetaProgress 与 importSaveJson 共用的
+ * 纯函数）— 老档缺字段 / 手改垃圾值 / 越界值全部收敛到安全默认。
+ */
+export function normalizeMetaProgress(parsed: Partial<MetaProgress>): MetaProgress {
+  const unlockedBiomes: BiomeId[] = Array.isArray(parsed.unlockedBiomes)
+    ? Array.from(new Set<BiomeId>(['catacombs', ...parsed.unlockedBiomes]))
+    : ['catacombs'];
+
+  // Automatically grant biome shortcuts if matching bosses were already defeated
+  const defeated = Array.isArray(parsed.bossesDefeated) ? parsed.bossesDefeated : [];
+  if (defeated.includes('THE IRON WARDEN') && !unlockedBiomes.includes('frost')) {
+    unlockedBiomes.push('frost');
+  }
+  if (defeated.includes('CRYO ARCHLICH') && !unlockedBiomes.includes('citadel')) {
+    unlockedBiomes.push('citadel');
+  }
+
+  const validHero: HeroId =
+    parsed.selectedHero && parsed.selectedHero in HERO_MAP
+      ? parsed.selectedHero
+      : 'iron_knight';
+
+  return {
+    ...DEFAULT_META,
+    ...parsed,
+    selectedHero: validHero,
+    upgrades: {
+      ...DEFAULT_META.upgrades,
+      ...(parsed.upgrades || {}),
+    },
+    unlockedWeapons:
+      Array.isArray(parsed.unlockedWeapons) && parsed.unlockedWeapons.length > 0
+        ? Array.from(new Set(['rusty_revolver', 'butchers_knife', ...parsed.unlockedWeapons]))
+        : [...DEFAULT_META.unlockedWeapons],
+    unlockedBiomes,
+    bossesDefeated: defeated,
+    autoAim: Boolean(parsed.autoAim),
+    totalPlaySeconds: Math.max(0, Number(parsed.totalPlaySeconds) || 0),
+    ...normalizeStoryFields(parsed),
+    ...normalizeCampaignFields(parsed),
+    // V1-B: bag always normalized (old v4 saves without it → empty bag;
+    // corrupt/hand-edited bags are clamped, never crash).
+    inventory: normalizeInventoryState(parsed.inventory),
+    // V1-D: hero skill branches + boss rush records normalized (old v4
+    // saves without them → all-A branches / no record; garbage clamped).
+    heroSkillChoice: normalizeHeroSkillChoice(parsed.heroSkillChoice),
+    bossRushBestSeconds: normalizeBossRushRecords(parsed.bossRushBestSeconds),
+  };
+}
+
 export function saveMetaProgress(meta: MetaProgress): void {
   try {
-    storage.setItem(STORAGE_KEY, JSON.stringify({ ...meta, schemaVersion: SCHEMA_VERSION }));
+    // V1-E: canonical v4 JSON + `.bak` 镜像（Steam Cloud 磁盘存档前置）。
+    saveJsonWithBackup(storage, STORAGE_KEY, exportSaveJson(meta));
   } catch {
     // Ignore storage quota errors
   }

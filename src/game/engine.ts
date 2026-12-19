@@ -11,7 +11,11 @@ import { buildBossRushArena, buildHubWorld, GeneratedFloor, generateDungeonFloor
 import { isAdvancedMechanic, resolveHeroSkill, type HeroSkillBranchDef } from './heroes/skillBranches';
 import {
   BOSS_RUSH_VOL1,
+  BOSS_RUSH_BREATH_ENERGY_PCT,
+  BOSS_RUSH_BREATH_SHIELD,
+  bossRushBreathApply,
   bossRushClearBonusGems,
+  bossRushInterlude,
   bossRushSupplyIndex,
   effectiveOathLevel,
   isBossRushVol1Unlocked,
@@ -409,6 +413,11 @@ export class GameEngine {
   private mouseScreenX = 0;
   private mouseScreenY = 0;
   private mouseDown = false;
+  // V1-E: gamepad bridge state (twin-stick mapping onto keyboard/mouse pathways)
+  private padFire = false;
+  private padAimAngle: number | null = null;
+  private padPrevButtons = new Set<number>();
+  private padMoveKeys = new Set<string>();
   private zoom = 1.85;
 
   private boundKeyDown: (e: KeyboardEvent) => void;
@@ -523,6 +532,7 @@ export class GameEngine {
     if (paused) {
       this.heldKeys.clear();
       this.mouseDown = false;
+      this.padFire = false;
     }
   }
 
@@ -1549,7 +1559,9 @@ export class GameEngine {
     const zh = getLanguage() === 'zh';
     this.showBanner(
       zh ? rushDef.name.zh : rushDef.name.en,
-      zh ? `10 位卷一 Boss 连战 · 第 5 位后补给 · 当前誓约 ${this.runOathLevel}` : `10 vol-1 bosses · supply after #5 · oath ${this.runOathLevel}`,
+      zh
+        ? `10 位卷一 Boss 连战 · 每杀喘息回复 · 第 5 位后补给 · 当前誓约 ${this.runOathLevel}`
+        : `10 vol-1 bosses · breath heal per kill · supply after #5 · oath ${this.runOathLevel}`,
       3.4,
     );
     gameBus.emit('bossrush:started', { bossCount: rushDef.bossKeys.length, oathLevel: this.runOathLevel });
@@ -1590,8 +1602,9 @@ export class GameEngine {
       return;
     }
 
-    // ---- 中场补给：第 supplyIndex 位 Boss 后（回满 + 三选一）----
-    if (rush.index === bossRushSupplyIndex(BOSS_RUSH_VOL1) && !rush.supplyDone) {
+    // ---- 间歇补给（V1-E 节奏曲线：每杀轻喘息 · 第 5 位后一次性中场补给）----
+    const interlude = bossRushInterlude(rush.index, BOSS_RUSH_VOL1, rush.supplyDone);
+    if (interlude === 'supply') {
       rush.supplyDone = true;
       this.player.hp = this.player.maxHp;
       this.player.shield = this.player.maxShield;
@@ -1604,6 +1617,32 @@ export class GameEngine {
       }
       const zh = getLanguage() === 'zh';
       this.showBanner(zh ? '中场补给' : 'SUPPLY DROP', zh ? '状态回满 · 三选一强化' : 'Fully restored · pick 1 of 3', 2.8);
+    } else if (interlude === 'breath') {
+      // V1-E: 每击杀 1 位 Boss 后的轻量喘息回复（+1 护盾 + 20% 能量，飘字反馈）。
+      const healed = bossRushBreathApply(
+        this.player.shield,
+        this.player.energy,
+        this.player.maxShield,
+        this.player.maxEnergy,
+      );
+      this.player.shield = healed.shield;
+      this.player.energy = healed.energy;
+      const zh = getLanguage() === 'zh';
+      this.addFloatingText(
+        this.player.x,
+        this.player.y - 22,
+        zh ? `+${BOSS_RUSH_BREATH_SHIELD} 护盾` : `+${BOSS_RUSH_BREATH_SHIELD} SHIELD`,
+        '#94a3b8',
+        0.95,
+      );
+      this.addFloatingText(
+        this.player.x,
+        this.player.y - 40,
+        zh ? `+${Math.round(BOSS_RUSH_BREATH_ENERGY_PCT * 100)}% 能量` : `+${Math.round(BOSS_RUSH_BREATH_ENERGY_PCT * 100)}% ENERGY`,
+        '#60a5fa',
+        0.95,
+      );
+      this.spawnBurst(this.player.x, this.player.y, '#38bdf8', 8, 70);
     }
 
     // ---- 下一场 Boss ----
@@ -1920,6 +1959,7 @@ export class GameEngine {
   private handleBlur() {
     this.heldKeys.clear();
     this.mouseDown = false;
+    this.padFire = false;
     audio.setPaused(true);
   }
 
@@ -1986,6 +2026,95 @@ export class GameEngine {
 
   private handleKeyUp(e: KeyboardEvent) {
     this.heldKeys.delete(e.code);
+  }
+
+  /**
+   * V1-E: Gamepad bridge — polls the first connected pad every unpaused frame
+   * and mirrors it onto the existing keyboard/mouse pathways, so the vol-1
+   * full loop (hub walk · oath stone · boss-rush door · daily board · combat ·
+   * dash · swap · auto-aim · pause · map) is playable pad-only:
+   *   左摇杆/十字键 → WASD；右摇杆 → aim；RT → fire；A → interact(E)；
+   *   B → dash(Space)；Y → 背包(I)；LB/RB → weapon slot 1/2；
+   *   X → PLAYING swap(Q) / HUB daily board(B)；Start → pause(Esc)；
+   *   Select → auto-aim(Tab)。暂停时引擎不轮询 — 弹窗由 React 侧自管导航，
+   *   恢复后边沿缓存自然对齐（按下发生在暂停期间不会误触发）。
+   */
+  private pollGamepad(): void {
+    const pads = typeof navigator !== 'undefined' ? navigator.getGamepads?.() : null;
+    const pad = pads ? Array.from(pads).find((p) => p && p.connected) : null;
+    const pressed = new Set<number>();
+    let mvX = 0;
+    let mvY = 0;
+    if (pad) {
+      const moveDz = 0.3;
+      const ax = pad.axes[0] ?? 0;
+      const ay = pad.axes[1] ?? 0;
+      const len = Math.hypot(ax, ay);
+      if (len > moveDz) {
+        mvX = ax / Math.max(1, len);
+        mvY = ay / Math.max(1, len);
+      }
+      pad.buttons.forEach((b, i) => {
+        if (b && (b.pressed || (b.value ?? 0) > 0.5)) pressed.add(i);
+      });
+      if (pressed.has(12)) mvY = -1; // dpad up
+      if (pressed.has(13)) mvY = 1; // dpad down
+      if (pressed.has(14)) mvX = -1; // dpad left
+      if (pressed.has(15)) mvX = 1; // dpad right
+
+      const aax = pad.axes[2] ?? 0;
+      const aay = pad.axes[3] ?? 0;
+      this.padAimAngle = Math.hypot(aax, aay) > 0.45 ? Math.atan2(aay, aax) : null;
+      this.padFire = (this.mode === 'PLAYING' || this.mode === 'HUB') && pressed.has(7); // RT only
+      if (pressed.size > 0) audio.unlock();
+    } else {
+      this.padAimAngle = null;
+      this.padFire = false;
+    }
+
+    // Movement: synthesize WASD into heldKeys (unions with the real keyboard;
+    // dash direction and all movement readers pick it up for free).
+    const want = new Set<string>();
+    if (mvX < -0.01) want.add('KeyA');
+    if (mvX > 0.01) want.add('KeyD');
+    if (mvY < -0.01) want.add('KeyW');
+    if (mvY > 0.01) want.add('KeyS');
+    for (const k of this.padMoveKeys) {
+      if (!want.has(k)) {
+        this.heldKeys.delete(k);
+        this.padMoveKeys.delete(k);
+      }
+    }
+    for (const k of want) {
+      if (!this.padMoveKeys.has(k)) {
+        this.heldKeys.add(k);
+        this.padMoveKeys.add(k);
+      }
+    }
+
+    // Button press edges → the exact same handlers the keyboard uses.
+    const canAct = !this.isPaused && (this.mode === 'PLAYING' || this.mode === 'HUB');
+    const edge = (i: number) => pressed.has(i) && !this.padPrevButtons.has(i);
+    if (canAct) {
+      if (edge(0)) this.handleInteract(); // A — 圣像/誓约碑/Boss Rush 门/NPC
+      if (edge(1)) this.tryDash(); // B
+      if (edge(3)) this.openInventory(); // Y — 背包/装备（I 同款）
+      if (edge(4)) this.swapWeapon(0); // LB
+      if (edge(5)) this.swapWeapon(1); // RB
+      if (edge(2)) {
+        if (this.mode === 'HUB') {
+          if (this.dailyUnlocked) {
+            audio.uiClick();
+            this.callbacks.onOpenModal('daily');
+          }
+        } else {
+          this.swapWeapon(); // X — quick swap (Q)
+        }
+      }
+      if (edge(9)) this.callbacks.onTogglePause(); // Start
+      if (edge(8)) this.toggleAutoAim(); // Select — auto-aim toggle (Tab 同款)
+    }
+    this.padPrevButtons = pressed;
   }
 
   private handleMouseMove(e: MouseEvent) {
@@ -2788,6 +2917,7 @@ export class GameEngine {
     if (this.screenFlashTimer > 0) this.screenFlashTimer = Math.max(0, this.screenFlashTimer - dt);
 
     if (!this.isPaused) {
+      this.pollGamepad();
       this.update(dt);
     }
     this.render();
@@ -3121,6 +3251,11 @@ export class GameEngine {
       const worldMouseY = this.camY - viewH / 2 + this.mouseScreenY / activeZoom;
       this.player.aimAngle = Math.atan2(worldMouseY - this.player.y, worldMouseX - this.player.x);
     }
+    // V1-E: right-stick aim wins over auto-aim/mouse while deflected (twin-stick).
+    if (this.padAimAngle !== null) {
+      this.player.aimAngle = this.padAimAngle;
+      this.lockedTarget = null;
+    }
     this.player.facing = Math.cos(this.player.aimAngle) >= 0 ? 1 : -1;
 
     const hasteMoveMult = this.player.hasteTimer > 0 ? 1.38 : 1.0;
@@ -3251,12 +3386,16 @@ export class GameEngine {
       }
     }
 
-    if (this.mouseDown && this.player.fireCooldown <= 0) {
+    if ((this.mouseDown || this.padFire) && this.player.fireCooldown <= 0) {
       this.fireActiveWeapon();
     }
     const activeWeapon = this.player.weapons[this.player.activeWeaponIdx];
     if (activeWeapon) {
-      const fireNow = weaponMechanics.chargeUpdate(activeWeapon.id, this.mouseDown && this.player.fireCooldown <= 0, dt);
+      const fireNow = weaponMechanics.chargeUpdate(
+        activeWeapon.id,
+        (this.mouseDown || this.padFire) && this.player.fireCooldown <= 0,
+        dt,
+      );
       if (fireNow) this.fireActiveWeapon();
     }
   }
@@ -3265,7 +3404,7 @@ export class GameEngine {
     const weapon = this.player.weapons[this.player.activeWeaponIdx];
     if (!weapon) return;
     // echo_longbow charge_pierce: holding charges the shot; fires on release
-    if (weapon.mechanic === 'charge_pierce' && this.mouseDown) return;
+    if (weapon.mechanic === 'charge_pierce' && (this.mouseDown || this.padFire)) return;
     const stats = this.runStats();
 
     if (weapon.energyCost > 0 && this.player.energy < weapon.energyCost) {

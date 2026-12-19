@@ -982,6 +982,21 @@ const UI_STRINGS = {
 
 export type TranslationKey = keyof typeof UI_STRINGS.en;
 
+/**
+ * V1-E QA hook: keys missing from each non-en UI_STRINGS table vs en
+ * (all-empty = full parity; missing keys already fall back to en in t()).
+ */
+export function translationKeyParity(): Record<LanguageCode, string[]> {
+  const enKeys = Object.keys(UI_STRINGS.en);
+  const out = {} as Record<LanguageCode, string[]>;
+  for (const lang of Object.keys(UI_STRINGS) as LanguageCode[]) {
+    if (lang === 'en') continue;
+    const dict = UI_STRINGS[lang] as Record<string, string | undefined>;
+    out[lang] = enKeys.filter((k) => !dict[k]);
+  }
+  return out;
+}
+
 export function t(key: TranslationKey, lang: LanguageCode = currentLanguage): string {
   const dict = UI_STRINGS[lang] || UI_STRINGS.en;
   return dict[key] ?? UI_STRINGS.en[key];

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { audio } from '../game/audio';
 import { BIOME_SHORTCUTS, getUpgradeCost, HEROES, RARITY_COLORS, UPGRADES, WEAPONS } from '../game/data';
 import { BossKey, useI18n } from '../game/i18n';
@@ -32,6 +32,7 @@ import {
 import { getEntityIconDataUrl, getHeroPortraitDataUrl, getWeaponIconDataUrl } from '../game/sprites';
 import { HeroId, HubModalType, MetaProgress, UpgradeId } from '../game/types';
 import { CodexModal } from './CodexModal';
+import { activateFocusedIn, moveNavFocus, useGamepadNav } from './useGamepadNav';
 
 /** Module-level local daily board (localStorage store; provider is stateless). */
 const dailyBoard = new LocalLeaderboardProvider(createWebLeaderboardStore());
@@ -61,6 +62,67 @@ export const HubModals: React.FC<HubModalsProps> = ({
   onStartDailyRun,
 }) => {
   const { t, tf, tHero, tWeapon, tUpgrade, tBiome, tBoss, tBossByName, tRarity, tWeaponKind, lang } = useI18n();
+  const bodyRef = useRef<HTMLDivElement>(null);
+
+  /* ---------------- V1-E: full gamepad + keyboard modal navigation --------
+     Focus-based: d-pad/left-stick (and arrows/WASD) walk every enabled
+     button in DOM order, A/Enter/Space activates, B closes. Covers 英雄台
+     A/B 分支切换、誓约碑前的圣所全弹窗、每日挑战面板与 Codex（chronicle）。 */
+  useGamepadNav(
+    {
+      onA: () => activateFocusedIn(bodyRef.current),
+      onB: () => {
+        audio.uiClick();
+        onClose();
+      },
+      onUp: () => moveNavFocus(bodyRef.current, -1),
+      onDown: () => moveNavFocus(bodyRef.current, 1),
+      onLeft: () => moveNavFocus(bodyRef.current, -1),
+      onRight: () => moveNavFocus(bodyRef.current, 1),
+    },
+    Boolean(activeModal),
+  );
+
+  useEffect(() => {
+    if (!activeModal) return;
+    const onKey = (e: KeyboardEvent) => {
+      // Capture phase + stopPropagation: keys must not leak into the paused
+      // engine (Esc / arrows / Enter must not toggle pause, move or fire).
+      e.stopPropagation();
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        audio.uiClick();
+        onClose();
+        return;
+      }
+      const navKeys: string[] = ['ArrowUp', 'ArrowLeft', 'KeyW', 'KeyA'];
+      const navKeysDown: string[] = ['ArrowDown', 'ArrowRight', 'KeyS', 'KeyD'];
+      if (navKeys.includes(e.code)) {
+        e.preventDefault();
+        moveNavFocus(bodyRef.current, -1);
+        return;
+      }
+      if (navKeysDown.includes(e.code)) {
+        e.preventDefault();
+        moveNavFocus(bodyRef.current, 1);
+        return;
+      }
+      if (e.code === 'Enter' || e.code === 'Space' || e.code === 'NumpadEnter') {
+        // Never steal activation from a focused control: a focused button
+        // keeps its native Enter / Space activation.
+        const active = document.activeElement;
+        const interactive =
+          active instanceof HTMLElement &&
+          Boolean(active.closest('button, a, input, select, textarea, [role="button"], [role="tab"]'));
+        if (interactive) return;
+        e.preventDefault();
+        moveNavFocus(bodyRef.current, 1); // nothing focused yet → land on first
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onClose, activeModal]);
+
   if (!activeModal) return null;
 
   const handleBuyUpgrade = (id: UpgradeId) => {
@@ -207,7 +269,7 @@ export const HubModals: React.FC<HubModalsProps> = ({
         </div>
 
         {/* Body */}
-        <div className="p-5 overflow-y-auto pixel-scroll">
+        <div ref={bodyRef} className="p-5 overflow-y-auto pixel-scroll">
           {activeModal === 'upgrades' && (
             <>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
@@ -641,7 +703,7 @@ export const HubModals: React.FC<HubModalsProps> = ({
                             key={br}
                             onClick={() => handlePickHeroBranch(hero.id, br)}
                             title={zh ? def.desc.zh : def.desc.en}
-                            className={`pixel-btn py-1.5 px-1 font-pixel-display text-[9px] cursor-pointer text-left truncate ${
+                            className={`pixel-btn py-1.5 px-1 font-pixel-display text-[9px] cursor-pointer text-left leading-tight break-words line-clamp-2 ${
                               active
                                 ? 'bg-[#2a3040] text-[#fde047] border-[#facc15]'
                                 : 'bg-[#12141c] text-[#94a3b8] border-[#2f3548] hover:text-[#e2e8f0]'

@@ -167,6 +167,45 @@ export function bossRushSupplyIndex(def: BossRushDef = BOSS_RUSH_VOL1): number {
   return Math.min(def.bossKeys.length - 1, Math.max(0, def.supplyAfterBossCount));
 }
 
+/* ---- V1-E: 每杀喘息回复（轻量补给）---- */
+
+/** 每击杀 1 位 Boss 后的喘息回复：护盾 +1（钳到上限）。 */
+export const BOSS_RUSH_BREATH_SHIELD = 1;
+/** 每击杀 1 位 Boss 后的喘息回复：能量 +20%（钳到上限）。 */
+export const BOSS_RUSH_BREATH_ENERGY_PCT = 0.2;
+
+/** 击败 Boss 后进入下一位前的间歇类型。 */
+export type BossRushInterlude = 'supply' | 'breath' | 'none';
+
+/**
+ * 击败第 `bossesKilled` 位 Boss 后的间歇类型（V1-E 节奏曲线：张弛有度）：
+ *   - 连战全部打完 → 'none'（终盘结算）；
+ *   - 中场补给点（默认第 5 位后，一次性）→ 'supply'（回满 + 三选一）；
+ *   - 其余每一杀 → 'breath'（护盾 +1 · 能量 +20%，飘字反馈）。
+ */
+export function bossRushInterlude(
+  bossesKilled: number,
+  def: BossRushDef = BOSS_RUSH_VOL1,
+  supplyDone = false,
+): BossRushInterlude {
+  if (bossesKilled >= def.bossKeys.length) return 'none';
+  if (bossesKilled === bossRushSupplyIndex(def) && !supplyDone) return 'supply';
+  return 'breath';
+}
+
+/** 喘息回复落点（钳到上限；引擎加血加能前后的差异校验用）。 */
+export function bossRushBreathApply(
+  shield: number,
+  energy: number,
+  maxShield: number,
+  maxEnergy: number,
+): { shield: number; energy: number } {
+  return {
+    shield: Math.min(maxShield, shield + BOSS_RUSH_BREATH_SHIELD),
+    energy: Math.min(maxEnergy, energy + maxEnergy * BOSS_RUSH_BREATH_ENERGY_PCT),
+  };
+}
+
 /** Boss Rush 解锁门禁用的最小 meta 视图。 */
 export interface BossRushGateMeta {
   clearedActs?: number[];

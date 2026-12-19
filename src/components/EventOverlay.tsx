@@ -13,6 +13,7 @@ import type { LanguageCode } from '../game/i18n';
 import type { LocalizedText } from '../game/story/types';
 import type { StoryEventChoice, StoryEventDef } from '../game/story/events';
 import { t } from '../game/i18n';
+import { useGamepadNav } from './useGamepadNav';
 
 interface EventOverlayProps {
   event: StoryEventDef;
@@ -46,6 +47,34 @@ export function EventOverlay({ event, lang, onChoose, onClose }: EventOverlayPro
     audio.pickupGem();
     onChoose(c);
   };
+
+  /* V1-E: gamepad — A advances/chooses/closes, d-pad walks choices (mirrors
+     the keyboard handler below so event rooms are pad-only playable). */
+  useGamepadNav({
+    onA: () => {
+      if (phase === 'lines') advance();
+      else if (phase === 'choices') {
+        const c = event.choices[selectedChoice];
+        if (c) choose(c);
+      } else onClose();
+    },
+    onB: () => {
+      if (phase === 'lines') advance();
+      else if (phase === 'outcome') onClose();
+    },
+    onUp: () => {
+      if (phase === 'choices') {
+        audio.uiClick();
+        setSelectedChoice((s) => Math.max(0, s - 1));
+      }
+    },
+    onDown: () => {
+      if (phase === 'choices') {
+        audio.uiClick();
+        setSelectedChoice((s) => Math.min(event.choices.length - 1, s + 1));
+      }
+    },
+  });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

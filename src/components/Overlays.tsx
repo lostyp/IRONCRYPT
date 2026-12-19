@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { audio } from '../game/audio';
 import { LANGUAGES, useI18n } from '../game/i18n';
 import { HudSnapshot, RunSummary } from '../game/types';
 import { MinimapGrid } from './GameHud';
+import { activateFocusedIn, moveNavFocus, useGamepadNav } from './useGamepadNav';
 
 interface PauseModalProps {
   mode: 'HUB' | 'PLAYING';
@@ -34,10 +35,45 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   onReturnTitle,
 }) => {
   const { lang, setLang, t } = useI18n();
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  /* --------------- V1-E: gamepad + keyboard navigation (pad-only loop) ---
+     d-pad/stick/arrows walk the buttons, A/Enter activates, B/Start resumes.
+     Escape stays with the engine (it already toggles pause). */
+  useGamepadNav({
+    onA: () => activateFocusedIn(panelRef.current),
+    onB: () => {
+      audio.uiClick();
+      onResume();
+    },
+    onStart: () => {
+      audio.uiClick();
+      onResume();
+    },
+    onUp: () => moveNavFocus(panelRef.current, -1),
+    onDown: () => moveNavFocus(panelRef.current, 1),
+    onLeft: () => moveNavFocus(panelRef.current, -1),
+    onRight: () => moveNavFocus(panelRef.current, 1),
+  });
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      e.stopPropagation();
+      if (
+        ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)
+      ) {
+        e.preventDefault();
+        const up = e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'ArrowLeft' || e.code === 'KeyA';
+        moveNavFocus(panelRef.current, up ? -1 : 1);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
 
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/75 p-4">
-      <div className="pixel-frame w-full max-w-sm p-6 flex flex-col items-center gap-4">
+      <div ref={panelRef} className="pixel-frame w-full max-w-sm p-6 flex flex-col items-center gap-4">
         <h2 className="font-pixel-display text-lg text-[#fde047] tracking-wider">{t('pause.title')}</h2>
 
         {/* Codex / Archive */}
@@ -156,6 +192,9 @@ interface FloorMapModalProps {
 export const FloorMapModal: React.FC<FloorMapModalProps> = ({ hud, onClose }) => {
   const { t, tf } = useI18n();
 
+  // V1-E: pad loop — B closes (map stays mouse/Esc/M like before).
+  useGamepadNav({ onB: onClose });
+
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/80 p-4">
       <div className="pixel-frame w-full max-w-lg p-5 flex flex-col gap-4">
@@ -237,6 +276,49 @@ export const RunSummaryModal: React.FC<RunSummaryModalProps> = ({
   onReturnHub,
 }) => {
   const { t, tf } = useI18n();
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  /* V1-E: victory/defeat screen is pad-reachable — d-pad walks the two
+     actions, A confirms, B returns to the sanctuary hub, Start replays. */
+  useGamepadNav({
+    onA: () => {
+      const active = document.activeElement;
+      const isButton = active instanceof HTMLElement && active.matches('button:not([disabled])');
+      if (isButton && panelRef.current?.contains(active)) {
+        (active as HTMLElement).click();
+      } else {
+        moveNavFocus(panelRef.current, 1);
+      }
+    },
+    onB: () => {
+      audio.uiClick();
+      onReturnHub();
+    },
+    onStart: () => {
+      audio.uiClick();
+      onPlayAgain();
+    },
+    onUp: () => moveNavFocus(panelRef.current, -1),
+    onDown: () => moveNavFocus(panelRef.current, 1),
+    onLeft: () => moveNavFocus(panelRef.current, -1),
+    onRight: () => moveNavFocus(panelRef.current, 1),
+  });
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      e.stopPropagation();
+      if (
+        ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)
+      ) {
+        e.preventDefault();
+        const up = e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'ArrowLeft' || e.code === 'KeyA';
+        moveNavFocus(panelRef.current, up ? -1 : 1);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+
   const mins = Math.floor(summary.timeSeconds / 60);
   const secs = summary.timeSeconds % 60;
   const timeStr = `${mins}:${secs.toString().padStart(2, '0')}`;
@@ -244,7 +326,7 @@ export const RunSummaryModal: React.FC<RunSummaryModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/80 p-4">
-      <div className="pixel-frame w-full max-w-md p-6 flex flex-col gap-5">
+      <div ref={panelRef} className="pixel-frame w-full max-w-md p-6 flex flex-col gap-5">
         <div className="text-center border-b-2 border-[#14110f] pb-4">
           <h2
             className={`font-pixel-display text-xl tracking-wider ${

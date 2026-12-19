@@ -6,6 +6,7 @@ import { getHeroPortraitDataUrl } from '../game/sprites';
 import { HeroId, MetaProgress } from '../game/types';
 import { CampaignSelectModal } from './CampaignSelectModal';
 import type { CampaignState } from '../game/campaign/actMachine';
+import { useGamepadNav } from './useGamepadNav';
 
 interface TitleScreenProps {
   meta: MetaProgress;
@@ -38,6 +39,29 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const { lang, setLang, t, tf, tHero } = useI18n();
   const activeHero = getHeroDef(meta.selectedHero);
   const activeHeroLoc = tHero(activeHero);
+
+  /* V1-E: title screen pad loop — A/Start launches, stick/d-pad cycles heroes.
+     Campaign select owns the pad while open (its own polling handler). */
+  useGamepadNav({
+    onA: () => {
+      if (!campaignSelectOpen) onStartRun();
+    },
+    onStart: () => {
+      if (!campaignSelectOpen) onStartRun();
+    },
+    onLeft: () => {
+      if (campaignSelectOpen) return;
+      const idx = HEROES.findIndex((h) => h.id === activeHero.id);
+      audio.uiClick();
+      onSelectHero(HEROES[(idx - 1 + HEROES.length) % HEROES.length].id);
+    },
+    onRight: () => {
+      if (campaignSelectOpen) return;
+      const idx = HEROES.findIndex((h) => h.id === activeHero.id);
+      audio.uiClick();
+      onSelectHero(HEROES[(idx + 1) % HEROES.length].id);
+    },
+  });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
