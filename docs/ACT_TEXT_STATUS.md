@@ -7,50 +7,44 @@
 
 | 批次 | 幕 | 状态 | 脚本数 | 事件数 | 对白行（script lines） | 日期 |
 |---|---|---|---|---|---|---|
-| Batch 1 | Act 01–05（卷一 · 石墓卷 前半） | ✅ 已交付 | 21（4×5 + `hub_after_act03`） | 12（2/2/3/3/2） | 108 | 2026-12-19 |
-| Batch 2 | Act 06–10（卷一 · 石墓卷 后半） | ✅ 已交付 | 21（4×5 + `hub_after_act09`） | 11（3/2/2/2/2） | 100 | 2026-12-19 |
-| Batch 3 | Act 11–15（卷二 · 霜窟卷） | ⏳ 待开工（下一批） | — | — | — | — |
-| Batch 4 | Act 16–20（卷二 · 霜窟卷） | 待开工 | — | — | — | — |
-| Batch 5 | Act 21–25（卷三 · 黑曜堡卷） | 待开工 | — | — | — | — |
-| Batch 6 | Act 26–30（卷三 · 黑曜堡卷） | 待开工 | — | — | — | — |
-| 汇总 | **卷一 01–10 已完工** | 42 脚本 / 23 事件 / 208 行 | | | | |
-| 附加 | 6 条大幕间 `hub_after_actNN`（03/09/13/19/24/29） | 2/6（03、09 已随卷一） | — | — | — | — |
-| 附加 | 隐藏 Boss 脚本 3、结局 4+2、英雄任务 18 | 待开工（随对应卷批次） | — | — | — | — |
+| Batch 1 | Act 01–05（卷一 · 石墓卷 前半） | ✅ 已交 / 已入库（`8ab02d9`） | 21（4×5 + `hub_after_act03`） | 12（2/2/3/3/2） | 108 | 2026-12-19 |
+| Batch 2 | Act 06–10（卷一 · 石墓卷 后半） | ✅ 已交 / 已入库（`e7ab7ce`）；**act10 已重写对齐大纲**（霜下低语/执灯人，待再次入库） | 21（4×5 + `hub_after_act09`） | 11（3/2/2/2/2） | 100 | 2026-12-19 |
+| Batch 3 | Act 11–15（卷二 · 霜窟卷 前半） | ✅ 已交付（待 work1 入库） | 22（4×5 + `hub_after_act13` + `hidden_pale_mirror`） | 12（2/2/3/2/3） | 107 | 2026-12-19 |
+| Batch 4 | Act 16–20（卷二 · 霜窟卷 后半） | ⏳ 待开工（下一批） | — | 11（3/3/2/2/1） | — | — |
+| Batch 5 | Act 21–25（卷三 · 黑曜堡卷 前半） | 待开工 | — | — | — | — |
+| Batch 6 | Act 26–30（卷三 · 黑曜堡卷 后半） | 待开工 | — | — | — | — |
+| 汇总 | **Act 01–15 已完工（15/30）** | 64 脚本 / 35 事件 / 315 行 | | | | |
+| 附加 | 6 条大幕间 `hub_after_actNN`（03/09/13/19/24/29） | 3/6（03、09、13 已交） | — | — | — | — |
+| 附加 | 隐藏 Boss 脚本 3（`hidden_pale_mirror` / `hidden_gareth` / `hidden_abyssecho`） | 1/3（14 已交） | — | — | — | — |
+| 附加 | 结局 4+2、英雄任务 18 | 待开工（随卷三批次） | — | — | — | — |
 
-## Batch 1 清单（Act 01–05）
+## Batch 3 清单（Act 11–15，卷二 · 霜窟卷前半）
 
-| 幕 | 标题 | 文件 | intro CG | 事件 IDs | Boss（展示 ID / 名称） | bossOutro 落点 | hubAfter |
+| 幕 | 标题 | 文件 | 入场 CG | 事件 IDs | Boss（展示 ID / 名称） | 幕尾 / 关键剧情 | 大幕间 |
 |---|---|---|---|---|---|---|---|
-| 01 | 灰烬的召唤 | `acts/act01.ts` | `cg_act01_open` + `cg_act1_gate` | `act01_ev01` `act01_ev02` | `boss_act01_otto` 门枢守卫·奥托 | 铜钥「吾等守门，非守门后之物」 | — |
-| 02 | 守墓者长廊 | `acts/act02.ts` | `cg_act02_open` | `act02_ev01` `act02_ev02` | `boss_act02_twinfang` 殉葬獒·双牙 | 撕裂兵器库封条（道廷朱印） | — |
-| 03 | 无名者墓穴 | `acts/act03.ts` | `cg_act03_open` | `act03_ev01` `act03_ev02` `act03_ev03` | `boss_act03_shade` 凿名者·无名之影 | **F1 通缉令**「第五百个」 | `hub_after_act03`（编年史+每日挑战解锁） |
-| 04 | 屠村旧账 | `acts/act04.ts` | `cg_act04_open` + `cg_act04_close` | `act04_ev01` `act04_ev02` `act04_ev03` | `boss_act04_rin` 净袍百夫长·凛 | 撕通缉令→净化前哨在铁墓 | — |
-| 05 | 净化骑士团 | `acts/act05.ts` | `cg_act05_open` | `act05_ev01` `act05_ev02` | `boss_act05_cagemaster` 笼主·符文执手 | **F2 信标重铸计划残页**「可成门，亦可成神」；凯伦登场 | — |
+| 11 | 霜葬之门 | `acts/act11.ts` | `cg_act11_open` | `act11_ev01` `act11_ev02` | `boss_act11_gatekeeper` 霜铠守门人 | 守夜人向导；开启 Codex「献祭者」页；冰下三千人自走入霜 | — |
+| 12 | 深坑回廊 | `acts/act12.ts` | `cg_act12_open` | `act12_ev01` `act12_ev02` | `boss_act12_drowned` 溺魂 | 水渠回声还原扣信；取得档案「信使的遗言」（伊莱） | — |
+| 13 | 冰封骑士 | `acts/act13.ts` | `cg_act13_open` + `cg_act13_close` | `act13_ev01` `act13_ev02` `act13_ev03` | `boss_act13_frostblade` 冰封骑士长·凛霜（立绘 `portrait_rin`） | **F4 道廷密令**（`act13_ev03` 选「收好密令」/「抄关键段」→ `fragment_F4:true`）；密令背面「艾莉娅·候选锚」 | `hub_after_act13`（档案台中变） |
+| 14 | 镜中的另一人（霜镜回廊） | `acts/act14.ts` | `cg_act14_open` | `act14_ev01` `act14_ev02` | 普通 `boss_act14_mirror_sentinel` 镜影哨兵；隐藏 `boss_pale_mirror` 霜镜女妖·白魇 | `hiddenIntro` 脚本 id **`hidden_pale_mirror`**（复用 `cg_boss_pale_mirror`）；`act14_ev02` 选「踏入镜中」→ `set:{hidden_pale_mirror:true}`；跳过无奖励不阻塞 | — |
+| 15 | 信仰的裂口 | `acts/act15.ts` | `cg_act15_open` | `act15_ev01` `act15_ev02` `act15_ev03` | `boss_act15_ignis` 焚典大祭司·伊格尼斯（立绘 `portrait_ignis`） | **F5 信标劫持计划**（`act15_ev03` 选「抢救卷宗」/「只翻信标章节」→ `fragment_F5:true`）；取得「信标重铸计划·整页」+ 道廷祷文；指向王陵铸坊 | — |
 
-## Batch 2 清单（Act 06–10，卷一收束）
+**新增 CG key（Batch 3）**：`cg_act11_open`、`cg_act12_open`、`cg_act13_open`、`cg_act13_close`、`cg_act14_open`、`cg_act15_open`；复用 `cg_boss_pale_mirror`（Act 14 隐藏入场）。
+**新立绘 key**：`portrait_lampwright`（Act 10 Boss / Act 11 残影）、`portrait_ignis`（Act 15）、`portrait_rin`（沿用，Act 13 凛霜）。
 
-| 幕 | 标题 | 文件 | intro CG | 事件 IDs | Boss（展示 ID / 名称） | bossOutro 落点 / 关键剧情 | hubAfter |
-|---|---|---|---|---|---|---|---|
-| 06 | 五百人的誓约 | `acts/act06.ts` | `cg_act06_open` | `act06_ev01` `act06_ev02` `act06_ev03` | `boss_act06_hall` 断盟者·霍尔 | `cg_act06_close` 誓约石板五百名字亮起，罗文军令纹未断；残盾留话 | — |
-| 07 | 血誓回廊 | `acts/act07.ts` | `cg_act07_open` | `act07_ev01` `act07_ev02` | `boss_act07_deacon` 血誓执事·缄默 | **F3 达里安致皇帝亲笔信**；艾莉娅被押往黑曜堡 | — |
-| 08 | 被侵蚀的守望者 | `acts/act08.ts` | `cg_act08_open` | `act08_ev01` `act08_ev02` | `boss_act08_ironvisage` 铁面守望者 | 铁面碎；门后又站着一个「达里安」 | — |
-| 09 | 钢铁守望者 | `acts/act09.ts` | `cg_boss_warden`（现） | `act09_ev01` `act09_ev02` | **`boss_warden` 钢铁守望者·达里安（卷末大 Boss，3 阶段）** | `cg_act09_close` 交付血誓徽记；尤里安在霜下；霜光初现 | `hub_after_act09`（军械库+铁砧解锁） |
-| 10 | 焚旗与霜 | `acts/act10.ts` | `cg_act10_open` | `act10_ev01` `act10_ev02` | `boss_act10_sevil` 焚旗官·塞维尔 | `cg_act10_close` 霜窟仍有活口；下霜窟，卷二开 | — |
+**Batch 3 事件线索 flag**：`clue_act11_column`、`clue_act11_vigil_age`、`clue_act12_chancery_seal`、`clue_act12_buried_order`、`clue_act13_seal_pattern`、`clue_act13_captain_signature`、`clue_act13_secret_order` + `fragment_F4`、`clue_act14_hidden_door`、`clue_act14_question` + `hidden_pale_mirror`、`clue_act15_two_purposes`、`clue_act15_gospel`、`clue_act15_hijack_plan` + `fragment_F5`。
 
-**新增 CG key（Batch 2）**：`cg_act06_open`、`cg_act06_close`、`cg_act07_open`、`cg_act08_open`、`cg_act09_close`、`cg_act10_open`、`cg_act10_close`（待卷一 CG 批次 1 出图前由 work1 按 key 占位 fallback；`cg_act09_close` 属批次 1 的 13 新 CG 清单）。
-**复用现有**：`cg_boss_warden`（Act 09 intro/bossIntro）、`cg_prologue_beacon`（`hub_after_act09`）。
+## 对齐修正记录（2026-12-19，Batch 3 交付时）
 
-**可接线 flag 线索（Batch 2 事件 `set`）**：`clue_act06_seal_order`、`clue_act06_rowan_armor`、`clue_act06_tablet`、`clue_act07_rowan_shard`、`clue_act07_darian_letter` + `fragment_F3`、`clue_act08_aria_note`、`clue_act08_beacon_veins`、`clue_act09_missing_five_hundredth`、`clue_act09_aria_drawing`、`clue_act10_banner_cloth`、`clue_act10_ledger`。（Batch 1 线索见前版记录，仍有效。）
+- **Act 10 重写对齐大纲 §4.1**：初版误写为「焚旗官·塞维尔/焚旗与霜」，现改为大纲口径 **`act10` 霜下低语 / Whispers Beneath Frost**，Boss = **寒潮执灯人**（`boss_act10_lampwright`，立绘 `portrait_lampwright`），幕尾 `cg_act10_close` + 「往霜里走，孩子的哭声在下面」→ `next: act11_intro`；2 事件重写为「霜纹与抉择」「破灯与旧名」。`actMachine.ts` 的 Act 10 标题原本即为「霜下低语」，现与脚本一致。
+- **Act 15 为 3 条事件**：按 §4.4 的 `act15_ev03` 落点要求，Act 15 设 `act15_ev01..03`（validate 允许 2–3 条），F5 在 `act15_ev03` 取得。
+- Act 14 隐藏 Boss id 用 `boss_pale_mirror`（与 `actMachine.ts` 的 `hiddenBossType` 一致）；脚本 id 用 `hidden_pale_mirror`（§4.5 / §7.2）。
 
-## 卷一全量汇总（Act 01–10）
+## 已入库批次要点（01–10，work1 `8ab02d9` / `e7ab7ce`）
 
-- 脚本 42 条：`actNN_intro` / `actNN_boss_intro` / `actNN_boss_outro` / `actNN_outro` ×10 + `hub_after_act03`、`hub_after_act09`。
-- 事件 23 条（2–3 条/幕），每事件 2–3 选项 + outcome + effect（可选 `set`）。
-- 对白 208 行（zh+en 齐）；`validateActBundles()` 0 错；`npx tsc --noEmit` 通过。
-- 结局不变：`bossesDefeated` 仍只记 3 大 Boss（`boss_warden` 在 Act 09）；26 中型 Boss 不写入。
-- 碎片落点：F1=Act 03 通缉令、F2=Act 05 残页、F3=Act 07 亲笔信；F4=Act 13、F5=Act 15、F6=Act 24（卷二/三）。
+- 卷一 01–10 全量：42 脚本 / 23 事件 / 208 行；F1=Act 03 通缉令、F2=Act 05 残页、F3=Act 07 达里安亲笔信（`act07_ev02` 选项 `set:{fragment_F3:true}`）；`boss_warden` 卷末大 Boss 在 Act 09；`hub_after_act03`（编年史+每日挑战）、`hub_after_act09`（军械库+铁砧）。
+- 卷一新增 CG key：`cg_act01_open`…`cg_act10_close`（13 张，含 `cg_act04_close`/`cg_act09_close` 等）+ 立绘 `portrait_rin`/`portrait_lampwright` —— 待 P1 批次 1 出图前由 work1 占位 fallback。
 
 ## 下一步
 
-1. 卷二 Batch 3（Act 11–15，霜窟卷前半，10 条事件，含 Act 13 F4、Act 14 隐藏 Boss 白魇 `boss_pale_mirror` 入场脚本）。
-2. 卷一 CG 批次 1（13 新 CG + `portrait_rin`/`portrait_lampwright` = 15 张）：待 work1 E2 接近完工信号，按 bigger P1 启动；出图后替换占位 key，不改脚本。
+1. Batch 4（Act 16–20，卷二后半）：16 初代锚定者（`boss_act16_faceless` 祭魂使·无面 / `portrait_faceless`，`cg_act16_open`+`cg_act16_close`，3 事件）→ 17 王陵铸坊（熔芯巨偶，`cg_act17_open`，2 事件，熔炉·重铸权能）→ 18 黎明之火（焰冠骑士，`cg_act18_open`，2 事件）→ 19 冰霜大巫妖（**`boss_archlich` 卷末大 Boss**，复用 `cg_boss_archlich`，`cg_act19_close`，`hub_after_act19`）→ 20 导火之线（绯红先驱，`cg_act20_open`+`cg_act20_close`，转入卷三 `act21_intro`）。
+2. 卷一 CG 批次 1（15 张）：等 work1 E2 接近完工信号后按 bigger P1 启动。

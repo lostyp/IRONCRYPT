@@ -4,7 +4,7 @@ import type { ActBundle, CutsceneBeat } from './types';
 const N = {
   ash: { zh: '灰烬', en: 'Ash' },
   soot: { zh: '煤球', en: 'Soot' },
-  sevil: { zh: '焚旗官·塞维尔', en: 'Banner-Burner Sevil' },
+  lampwright: { zh: '寒潮执灯人', en: 'The Lampwright of Coldtide' },
   keeper: { zh: '军需官亡魂', en: 'Quartermaster Wraith' },
 } satisfies Record<string, LocalizedText>;
 
@@ -26,8 +26,8 @@ const line = (
 export const ACT10: ActBundle = {
   act: 10,
   volume: 'catacombs',
-  title: { zh: '焚旗与霜', en: 'Burnt Banners, Coming Frost' },
-  boss: { id: 'boss_act10_sevil', name: N.sevil, kind: 'mid' },
+  title: { zh: '霜下低语', en: 'Whispers Beneath Frost' },
+  boss: { id: 'boss_act10_lampwright', name: N.lampwright, kind: 'mid' },
 
   intro: {
     id: 'act10_intro',
@@ -37,65 +37,67 @@ export const ACT10: ActBundle = {
     once: true,
     skippable: true,
     beats: [
-      { kind: 'cg', cg: 'cg_act10_open', holdMs: 2800, kenBurns: 'in', ambientFx: 'embers' },
+      { kind: 'cg', cg: 'cg_act10_open', holdMs: 2800, kenBurns: 'in', ambientFx: 'snow' },
       {
         kind: 'line',
         side: 'narrator',
         text: {
-          zh: '封印外殿之后的甬道里，守墓骑士团的战旗被一面面扯下来，堆成一座小山，正在烧。',
-          en: 'In the passage beyond the outer seal, Warden banners have been torn down one by one and piled into a burning heap.',
+          zh: '内殿的地缝里透出冰蓝色的光。霜沿着石阶往上爬，一寸一寸把达里安留下的甲血封进石纹。',
+          en: 'Ice-blue light seeps from a crack in the inner floor. Frost climbs the steps inch by inch, sealing Darian\'s spilled blood into the stone.',
         },
       },
       {
         kind: 'line',
         side: 'narrator',
         text: {
-          zh: '火堆旁站着几个披净袍的人，正把烧剩的旗杆一根根折断，动作熟练得像在做一件日常的活。',
-          en: 'Purifiers stand by the fire, snapping the burnt poles one by one with the ease of routine work.',
+          zh: '达里安最后说了一个名字：尤里安。初代锚定者。霜下面有人在等。',
+          en: 'Darian\'s last word was a name: Yurian. The first Anchor. Someone waits beneath the frost.',
         },
       },
       line(
         'soot',
         'left',
         {
-          zh: '（煤球盯着火堆，胡须被热气吹得向后倒。）',
-          en: '(Soot stares at the fire, whiskers blown back by the heat.)',
+          zh: '（煤球的胡须结了一层白霜。它没有后退，只是死死盯着地缝深处。）',
+          en: '(Frost rimes Soot\'s whiskers. The cat does not back away — it only stares down into the crack.)',
         },
         'portrait_cat',
+      ),
+      {
+        kind: 'line',
+        side: 'narrator',
+        text: {
+          zh: '裂缝深处亮起一点摇晃的暖光。一盏破旧的提灯，从下面慢慢升上来。',
+          en: 'Deep in the crack a wavering warm light kindles. An old, cracked lantern rises slowly from below.',
+        },
+        effect: 'flash',
+      },
+      line(
+        'lampwright',
+        'left',
+        {
+          zh: '「灯还亮着，说明下面还有活人。……别那样看我，这盏灯我提了不止三千年。」',
+          en: '\"The lamp still burns, so there is still someone alive down there... Don\'t look at me like that. I have carried this lantern for more than three thousand years.\"',
+        },
+        'portrait_lampwright',
       ),
       line(
         'ash',
         'right',
         {
-          zh: '「三年前屠村，三年后烧旗。道廷倒是很擅长替人收尾。」',
-          en: '"A massacre three years ago, banners burning now. The Synod is very good at tidying up after itself."',
+          zh: '「尤里安就在下面？」',
+          en: '"Yurian is down there?"',
         },
       ),
-      {
-        kind: 'line',
-        side: 'narrator',
-        text: {
-          zh: '甬道尽头传来一阵极轻的碎裂声。石壁上的霜正在变厚——不是冬天的霜，是从地底往上爬的。',
-          en: 'From the end of the passage comes a faint cracking. Frost thickens on the walls — not winter frost, but frost climbing up from below.',
-        },
-      },
       line(
-        'sevil',
-        'center',
+        'lampwright',
+        'left',
         {
-          zh: '「看得挺仔细。可惜，看清楚了也带不出去。」',
-          en: '"You look closely. A pity — seeing it clearly will not get you out."',
+          zh: '「霜下不是坟墓，是长廊。三千年前，有三千个人是自己走进去的。你想下去，得先问我手里的灯答不答应。」',
+          en: '\"Beneath the frost is no tomb — it is a corridor. Three thousand years ago, three thousand souls walked in of their own accord. If you would go down, first ask my lantern whether it agrees.\"',
         },
-        'portrait_npc_page',
+        'portrait_lampwright',
       ),
-      {
-        kind: 'line',
-        side: 'narrator',
-        text: {
-          zh: '火堆后走出一个瘦高的净袍官员，手里提着一只还在滴油的灯。',
-          en: 'From behind the fire steps a tall, lean Purifier official, carrying a lamp still dripping oil.',
-        },
-      },
       { kind: 'fade', to: 'black', ms: 450 },
     ],
   },
@@ -104,90 +106,83 @@ export const ACT10: ActBundle = {
     {
       id: 'act10_ev01',
       act: 10,
-      title: { zh: '旗堆里的名字', en: 'Names in the Banner Pyre' },
+      title: { zh: '霜纹与抉择', en: 'Frost Veins and a Choice' },
       lines: [
         {
-          zh: '火堆边缘有一角没烧透的旗布，上面还留着一行绣名：「北境守备队·第三列」。',
-          en: 'At the edge of the pyre lies a corner of unsinged banner cloth, still bearing stitched letters: "Northern Garrison, Third Rank".',
+          zh: '地缝边的石壁上结着一层薄冰，冰里封着半截断掉的箭杆，尾羽还是守墓骑士团的黑白色。',
+          en: 'A thin sheet of ice seals the wall by the crack, and inside it lies half a snapped arrow, its fletching still Warden black-and-white.',
         },
         {
-          zh: '旗布背面用炭笔写着：「我们不是叛徒。旗是被人换掉的。」',
-          en: 'On the back, in charcoal: "We are not traitors. The banner was swapped."',
+          zh: '箭头不是朝下的，是朝上的——有人从霜窟里往外射过箭。下面的人，曾经想出去。',
+          en: 'The arrowhead points not down but up — someone shot from below the frost. Those beneath once tried to get out.',
         },
       ],
       choices: [
         {
-          id: 'save',
-          text: { zh: '把没烧透的旗布抽出来收好', en: 'Pull the unsinged cloth out and keep it' },
+          id: 'ice',
+          text: { zh: '掰开薄冰取出箭杆', en: 'Break the ice and take the arrow' },
           outcome: {
-            zh: '旗布上还有灰烬的温度。这面旗，总得有人带回去。',
-            en: 'The cloth still holds the heat of ash. Someone has to carry this banner home.',
+            zh: '箭杆上缠着一条褪色的布条，写着：「霜下有人。勿封门。」', en: 'A faded strip of cloth winds the shaft: \"There are people below the frost. Do not seal the gate.\"',
           },
           effect: 'clue',
-          set: { clue_act10_banner_cloth: true },
-        },
-        {
-          id: 'stomp',
-          text: { zh: '踩灭火堆，别再让它烧下去', en: 'Stamp out the pyre' },
-          outcome: {
-            zh: '火熄了。焦味里混进一点湿冷的土腥气——霜已经到了。',
-            en: 'The fire dies. A damp, cold smell of earth joins the char — the frost has arrived.',
-          },
-          effect: 'buff-shield',
+          set: { clue_act10_arrow: true },
         },
         {
           id: 'warm',
-          text: { zh: '在火堆边暖一暖手', en: 'Warm your hands at the pyre' },
+          text: { zh: '在灯旁暖一暖手', en: 'Warm your hands by the lantern' },
           outcome: {
-            zh: '掌心回暖，你才发觉手指一直在抖。',
-            en: 'As your palms warm, you notice your fingers have been shaking.',
+            zh: '光不大，却把冻僵的指节一点点烘开。', en: 'The light is small, yet it loosens your frozen knuckles bit by bit.',
           },
           effect: 'heal-small',
+        },
+        {
+          id: 'search',
+          text: { zh: '搜检裂缝边散落的旧行囊', en: 'Check the old packs strewn by the crack' },
+          outcome: {
+            zh: '干粮、几枚银币、一小瓶没冻住的油——提灯的人大概用得上。', en: 'Rations, a few silvers, a vial of oil that never froze — the lamp-bearer could use it.',
+          },
+          effect: 'energy-small',
         },
       ],
     },
     {
       id: 'act10_ev02',
       act: 10,
-      title: { zh: '焚旗官的账册', en: 'The Burner\'s Ledger' },
+      title: { zh: '破灯与旧名', en: 'The Cracked Lantern and an Old Name' },
       lines: [
         {
-          zh: '甬道边的木箱里塞着一本账册，记的不是钱，是「已焚旗面数」「已销名册卷数」「待焚：霜窟」。',
-          en: 'In a crate by the passage lies a ledger. It records no money, only "banners burned", "rosters destroyed", and "pending: Frost Hollow".',
+          zh: '执灯人靠着断裂的封印石柱歇脚，提灯的玻璃上布满裂纹，可火苗没有一丝晃动。',
+          en: 'The Lampwright rests against a broken seal pillar. The lantern\'s glass is webbed with cracks, yet the flame does not waver.',
         },
         {
-          zh: '最后一页的墨还是湿的：「霜窟中仍有活口，须以旧法封口。」',
-          en: 'The last page\'s ink is still wet: "The Hollow still has survivors. Seal them by the old method."',
+          zh: '灯座上刻着一个很小的「守」字，边缘被摩挲得发亮。', en: 'A tiny word is carved into the lantern\'s base — \"Guard\" — its edge worn bright by years of touching.',
         },
       ],
       choices: [
         {
-          id: 'copy',
-          text: { zh: '把账册最后几页抄下来', en: 'Copy the last pages of the ledger' },
+          id: 'ask',
+          text: { zh: '问他为什么守在这里', en: 'Ask why he keeps watch here' },
           outcome: {
-            zh: '「霜窟中仍有活口」——这是三年来第一句像希望的话。',
-            en: '"The Hollow still has survivors" — the first hopeful words in three years.',
+            zh: '「我答应过一个人，灯不能在我手里灭。就这么简单。」', en: '\"I promised someone the flame would not die in my hand. As simple as that.\"',
           },
           effect: 'clue',
-          set: { clue_act10_ledger: true },
+          set: { clue_act10_promise: true },
         },
         {
-          id: 'ammo',
-          text: { zh: '搜走木箱底下的补给', en: 'Take the supplies under the crate' },
+          id: 'oil',
+          text: { zh: '把找到的灯油递给他', en: 'Offer him the oil you found' },
           outcome: {
-            zh: '几枚符文弹、两瓶冻得发稠的药剂，还有一小袋银币。',
-            en: 'A few rune rounds, two vials thickened by cold, and a small pouch of silver.',
+            zh: '他看了你一会儿，接过去，添了半盏。', en: 'He studies you a while, takes the vial, and fills the lamp halfway.',
+          },
+          effect: 'buff-shield',
+        },
+        {
+          id: 'gold',
+          text: { zh: '默默收好地上的银币', en: 'Quietly gather the scattered silver' },
+          outcome: {
+            zh: '金属冰凉，落在袋里响了一声。执灯人没回头。', en: 'The metal is cold and clicks once in your pouch. The Lampwright does not look back.',
           },
           effect: 'gold-small',
-        },
-        {
-          id: 'burn',
-          text: { zh: '把账册扔回火堆', en: 'Throw the ledger back into the pyre' },
-          outcome: {
-            zh: '纸页卷起来，那些数字在火里一个个消失。',
-            en: 'The pages curl, and the numbers vanish one by one in the fire.',
-          },
-          effect: 'energy-small',
         },
       ],
     },
@@ -201,41 +196,41 @@ export const ACT10: ActBundle = {
     once: true,
     skippable: true,
     beats: [
-      { kind: 'cg', cg: 'cg_act10_open', holdMs: 1600, kenBurns: 'in', ambientFx: 'embers' },
+      { kind: 'cg', cg: 'cg_act10_open', holdMs: 1600, kenBurns: 'in', ambientFx: 'snow' },
       {
         kind: 'line',
         side: 'narrator',
         text: {
-          zh: '塞维尔把灯举高，火光在他脸上投下两道深沟。他身后的霜，正顺着墙往上爬。',
-          en: 'Sevil raises the lamp; the flame casts two deep furrows on his face. Behind him the frost climbs the wall.',
+          zh: '执灯人把灯举过头顶。暖光一颤，转成凛冽的冰蓝。',
+          en: 'The Lampwright raises the lantern overhead. Its warm light shivers, and turns to piercing ice-blue.',
         },
         effect: 'flash',
       },
       line(
-        'sevil',
+        'lampwright',
         'center',
         {
-          zh: '「道廷不需要英雄，只需要干净的史书。你活着，史书就脏了。」',
-          en: '"The Synod needs no heroes, only clean histories. While you live, the history stays dirty."',
+          zh: '「想下去，先证明你不是被霜引来的饵。灯只替活人照路——替死人，照的是坟。」',
+          en: '\"To go down, prove you are no bait drawn here by the frost. The lantern lights the way for the living; for the dead it only lights a grave.\"',
         },
-        'portrait_npc_page',
+        'portrait_lampwright',
       ),
       line(
         'ash',
         'right',
         {
-          zh: '「那就让史书脏一次。」',
-          en: '"Then let the history be dirty for once."',
+          zh: '「三千年前你也是这么问他们的？」',
+          en: '"Is this how you questioned them three thousand years ago?"',
         },
       ),
       line(
-        'sevil',
+        'lampwright',
         'center',
         {
-          zh: '「很好。烧完这面旗，就轮到你的名字。」',
-          en: '"Excellent. Once this banner burns, your name is next."',
+          zh: '「……不。那次，我没来得及问。所以这一次，我要问个够。」',
+          en: '\"...No. That time, I never got to ask. So this time, I ask in full.\"',
         },
-        'portrait_npc_page',
+        'portrait_lampwright',
       ),
     ],
   },
@@ -252,44 +247,52 @@ export const ACT10: ActBundle = {
         kind: 'line',
         side: 'narrator',
         text: {
-          zh: '灯摔在石地上，油泼开，火顺着裂缝烧成一条细长的线，又很快被霜压灭。',
-          en: 'The lamp strikes the stone; oil spreads, fire threads along the cracks — then the frost smothers it.',
+          zh: '提灯落在地上，滚了半圈，停在地缝边沿。火光暗下去，却没有灭。',
+          en: 'The lantern drops, rolls half a turn, and stops at the edge of the crack. The flame dims, but does not go out.',
         },
       },
       line(
-        'sevil',
+        'lampwright',
         'center',
         {
-          zh: '「……霜……已经下来了……你们都会……被冻在门这边……」',
-          en: '"...The frost... is already down here... you will all... freeze on this side of the gate..."',
+          zh: '「……往霜里走。孩子的哭声在下面……我听见很多年了。」',
+          en: '\"...Walk into the frost. A child is crying down there... I have heard it for many years.\"',
         },
-        'portrait_npc_page',
+        'portrait_lampwright',
       ),
-      {
-        kind: 'line',
-        side: 'narrator',
-        text: {
-          zh: '他最后看了一眼那座烧塌的旗堆，眼里的东西忽然松了。',
-          en: 'He glances one last time at the collapsed pyre, and something in his eyes lets go.',
-        },
-      },
       line(
         'soot',
         'left',
         {
-          zh: '（煤球绕到甬道尽头，对着向下的石阶叫了一声。）',
-          en: '(Soot trots to the passage\'s end and calls down the descending steps.)',
+          zh: '（煤球凑近熄灭的灯，用鼻尖碰了碰灯座。）',
+          en: '(Soot noses close to the dying lantern and touches its base.)',
         },
         'portrait_cat',
       ),
-      line(
-        'ash',
-        'right',
-        {
-          zh: '「霜窟还有活口。走，趁霜还没封死路。」',
-          en: '"There are still survivors in the Hollow. Move, before the frost seals the way."',
+      {
+        kind: 'cg',
+        cg: 'cg_act10_close',
+        holdMs: 2600,
+        kenBurns: 'out',
+        ambientFx: 'snow',
+      },
+      {
+        kind: 'line',
+        side: 'narrator',
+        text: {
+          zh: '地缝在灯光里向两侧裂开。冰阶一路向下，没入蓝黑色的深处。',
+          en: 'In the lantern\'s glow the crack widens to both sides. Steps of ice run down, vanishing into blue-black depth.',
         },
-      ),
+        effect: 'flash',
+      },
+      {
+        kind: 'line',
+        side: 'narrator',
+        text: {
+          zh: '台阶的最上方，执灯人蜷着身子，像睡着了一样。',
+          en: 'At the top of the steps the Lampwright lies curled, as if asleep.',
+        },
+      },
     ],
   },
 
@@ -301,15 +304,32 @@ export const ACT10: ActBundle = {
     once: true,
     skippable: true,
     beats: [
-      { kind: 'cg', cg: 'cg_act10_close', holdMs: 2600, kenBurns: 'out', ambientFx: 'snow' },
+      { kind: 'cg', cg: 'cg_act10_close', holdMs: 2400, kenBurns: 'in', ambientFx: 'snow' },
       {
         kind: 'line',
         side: 'narrator',
         text: {
-          zh: '石阶向下延伸，霜层一寸寸加厚，最后连脚印都留不下来。',
-          en: 'The steps descend, the frost thickening inch by inch until even footprints no longer hold.',
+          zh: '霜窟入口开启。冷风从下面灌上来，带着铁锈、旧蜡和某种极轻的、像是有人在远处哭的声音。',
+          en: 'The Frost Crypt opens. Cold air pours up from below, carrying rust, old wax, and something very faint that sounds like distant crying.',
         },
       },
+      line(
+        'ash',
+        'right',
+        {
+          zh: '「孩子的哭声……三千年了，这霜下面到底埋了什么？」',
+          en: '"A child\'s crying... Three thousand years. What on earth is buried beneath this frost?"',
+        },
+      ),
+      line(
+        'soot',
+        'left',
+        {
+          zh: '（煤球站在第一级冰阶上，回头看你，尾巴在风里轻轻一摆。）',
+          en: '(Soot stands on the first ice step, glances back at you, tail swaying lightly in the wind.)',
+        },
+        'portrait_cat',
+      ),
       {
         kind: 'line',
         side: 'narrator',
@@ -319,23 +339,6 @@ export const ACT10: ActBundle = {
         },
         effect: 'flash',
       },
-      line(
-        'ash',
-        'right',
-        {
-          zh: '「尤里安……初代锚定者。他到底在霜下守了多久？」',
-          en: '"Yurian... the first Anchor. How long has he held the frost below?"',
-        },
-      ),
-      line(
-        'soot',
-        'left',
-        {
-          zh: '（煤球停在最后一级台阶上，回头看你，像在等一个决定。）',
-          en: '(Soot stops on the last step and looks back at you, as if waiting for a decision.)',
-        },
-        'portrait_cat',
-      ),
       { kind: 'fade', to: 'black', ms: 600 },
     ],
     next: 'act11_intro',
