@@ -49,3 +49,15 @@
 - 按 bigger 精简原则：全部改用轻量 **PIL 32×32 像素精绘脚本** `scripts/sd/draw_m2_icons.py` 一次批量出齐（#171d29 底 + 26×26 主体居中 3px 呼吸边 + 1px #120c08 描边/外框，2× nearest → 64×64；毒系图标加入 status 绿 #4ade80）。
 - 覆盖：`public/assets/icons/relics/*.png` 30/30、`public/assets/icons/perks/*.png` 30/30；含 Batch A 已过审的 6 枚（`relic_oathbreakers_crest` / `relic_winters_verdict` / `relic_carapace_crown` / `relic_eclipse_idol` / `perk_melee_deflect` / `perk_shield_gate` 保持定稿版）+ 新增 54 枚（Batch B）。
 - 未跑 SD，0 原画耗时；`PerkChoiceModal` 64×64 与 HUD 遗物栏 28×28 路径已由 work1 接好，落盘即自动亮起；manifest 已更新（status=batchB-delivered）。
+
+
+---
+
+## 5. M3-A 图标与场景道具（2026-12-19 已落盘，待 bigger 过目）
+- 按 bigger 拍板的「M3 全部沿用 PIL 像素管线」执行：`scripts/sd/draw_m3_icons.py`，透明底 RGBA + 1px `#120c08` 轮廓 + 自动裁剪居中（统一边距）→ 2× nearest。
+- **10 把新武器** `public/assets/icons/weapons/<id>.png`，64×64，45° 斜置，ID 严格对齐 `docs/M3_CONTENT_DESIGN.md` §2：
+  `thunder_halberd` / `cinderflask_launcher` / `frost_nova_shard` / `ricochet_chakram` / `spirit_whistle` / `bloodletter_whip` / `gravity_censer` / `obsidian_fan` / `echo_longbow` / `solar_thurible`。
+- **5 座圣像** `public/assets/icons/shrines/<id>.png`，64×96，石像+台座+专属象征元素，底部对齐（站地），ID 对齐 `docs/M3_CONTENT_DESIGN.md` §3：
+  `shrine_war`（战戟+绯红战旗）/ `shrine_guard`（塔盾+青色屏障弧）/ `shrine_venom`（兜帽绿眼+蛇杖）/ `shrine_sage`（尖帽+法球+书）/ `shrine_echo`（同心回音环）。
+- **重铸熔炉** `public/assets/icons/props/reforging_furnace.png`，96×96，铁砧+炉口炽火+飞溅火星。
+- manifest 已加 16 条（status=`M3-A-delivered`）；`src/game/weapons/mechanics.ts` 等 work1 工程接入后即可直接用这些 PNG 路径。未跑 SD。

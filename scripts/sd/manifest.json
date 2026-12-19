@@ -1,6 +1,6 @@
 {
   "pipeline": "postprocess.py",
-  "updated": "2026-12-19-batchB-icons",
+  "updated": "2026-12-19-m3a-icons",
   "assets": [
     {
       "key": "cg_act1_gate",
@@ -1646,6 +1646,198 @@
       "seed": null,
       "sha256_16": "69001f95b1c6c753",
       "status": "batchB-delivered"
+    },
+    {
+      "key": "bloodletter_whip",
+      "kind": "icon-64-weapon",
+      "version": "M3-A",
+      "file": "public/assets/icons/weapons/bloodletter_whip.png",
+      "outputSize": "64x64",
+      "model": "none (PIL pixel art)",
+      "method": "scripts/sd/draw_m3_icons.py (transparent RGBA, 1px #120c08 outline, 2x nearest)",
+      "seed": null,
+      "sha256_16": "3b12939729bc248e",
+      "status": "M3-A-delivered"
+    },
+    {
+      "key": "cinderflask_launcher",
+      "kind": "icon-64-weapon",
+      "version": "M3-A",
+      "file": "public/assets/icons/weapons/cinderflask_launcher.png",
+      "outputSize": "64x64",
+      "model": "none (PIL pixel art)",
+      "method": "scripts/sd/draw_m3_icons.py (transparent RGBA, 1px #120c08 outline, 2x nearest)",
+      "seed": null,
+      "sha256_16": "dde9db4e24d9c994",
+      "status": "M3-A-delivered"
+    },
+    {
+      "key": "echo_longbow",
+      "kind": "icon-64-weapon",
+      "version": "M3-A",
+      "file": "public/assets/icons/weapons/echo_longbow.png",
+      "outputSize": "64x64",
+      "model": "none (PIL pixel art)",
+      "method": "scripts/sd/draw_m3_icons.py (transparent RGBA, 1px #120c08 outline, 2x nearest)",
+      "seed": null,
+      "sha256_16": "53b022f7c54ab046",
+      "status": "M3-A-delivered"
+    },
+    {
+      "key": "frost_nova_shard",
+      "kind": "icon-64-weapon",
+      "version": "M3-A",
+      "file": "public/assets/icons/weapons/frost_nova_shard.png",
+      "outputSize": "64x64",
+      "model": "none (PIL pixel art)",
+      "method": "scripts/sd/draw_m3_icons.py (transparent RGBA, 1px #120c08 outline, 2x nearest)",
+      "seed": null,
+      "sha256_16": "bc67a46753bc4ea2",
+      "status": "M3-A-delivered"
+    },
+    {
+      "key": "gravity_censer",
+      "kind": "icon-64-weapon",
+      "version": "M3-A",
+      "file": "public/assets/icons/weapons/gravity_censer.png",
+      "outputSize": "64x64",
+      "model": "none (PIL pixel art)",
+      "method": "scripts/sd/draw_m3_icons.py (transparent RGBA, 1px #120c08 outline, 2x nearest)",
+      "seed": null,
+      "sha256_16": "eec3c6729fca75ed",
+      "status": "M3-A-delivered"
+    },
+    {
+      "key": "obsidian_fan",
+      "kind": "icon-64-weapon",
+      "version": "M3-A",
+      "file": "public/assets/icons/weapons/obsidian_fan.png",
+      "outputSize": "64x64",
+      "model": "none (PIL pixel art)",
+      "method": "scripts/sd/draw_m3_icons.py (transparent RGBA, 1px #120c08 outline, 2x nearest)",
+      "seed": null,
+      "sha256_16": "c6af17ddf5c70a54",
+      "status": "M3-A-delivered"
+    },
+    {
+      "key": "ricochet_chakram",
+      "kind": "icon-64-weapon",
+      "version": "M3-A",
+      "file": "public/assets/icons/weapons/ricochet_chakram.png",
+      "outputSize": "64x64",
+      "model": "none (PIL pixel art)",
+      "method": "scripts/sd/draw_m3_icons.py (transparent RGBA, 1px #120c08 outline, 2x nearest)",
+      "seed": null,
+      "sha256_16": "3d8ea80d41528784",
+      "status": "M3-A-delivered"
+    },
+    {
+      "key": "solar_thurible",
+      "kind": "icon-64-weapon",
+      "version": "M3-A",
+      "file": "public/assets/icons/weapons/solar_thurible.png",
+      "outputSize": "64x64",
+      "model": "none (PIL pixel art)",
+      "method": "scripts/sd/draw_m3_icons.py (transparent RGBA, 1px #120c08 outline, 2x nearest)",
+      "seed": null,
+      "sha256_16": "3f729af20679c253",
+      "status": "M3-A-delivered"
+    },
+    {
+      "key": "spirit_whistle",
+      "kind": "icon-64-weapon",
+      "version": "M3-A",
+      "file": "public/assets/icons/weapons/spirit_whistle.png",
+      "outputSize": "64x64",
+      "model": "none (PIL pixel art)",
+      "method": "scripts/sd/draw_m3_icons.py (transparent RGBA, 1px #120c08 outline, 2x nearest)",
+      "seed": null,
+      "sha256_16": "ca28e07c50b815e8",
+      "status": "M3-A-delivered"
+    },
+    {
+      "key": "thunder_halberd",
+      "kind": "icon-64-weapon",
+      "version": "M3-A",
+      "file": "public/assets/icons/weapons/thunder_halberd.png",
+      "outputSize": "64x64",
+      "model": "none (PIL pixel art)",
+      "method": "scripts/sd/draw_m3_icons.py (transparent RGBA, 1px #120c08 outline, 2x nearest)",
+      "seed": null,
+      "sha256_16": "a0dc3dca21087b5f",
+      "status": "M3-A-delivered"
+    },
+    {
+      "key": "shrine_echo",
+      "kind": "icon-64x96-shrine",
+      "version": "M3-A",
+      "file": "public/assets/icons/shrines/shrine_echo.png",
+      "outputSize": "64x96",
+      "model": "none (PIL pixel art)",
+      "method": "scripts/sd/draw_m3_icons.py (transparent RGBA, 1px #120c08 outline, 2x nearest)",
+      "seed": null,
+      "sha256_16": "2951f0705a7c1928",
+      "status": "M3-A-delivered"
+    },
+    {
+      "key": "shrine_guard",
+      "kind": "icon-64x96-shrine",
+      "version": "M3-A",
+      "file": "public/assets/icons/shrines/shrine_guard.png",
+      "outputSize": "64x96",
+      "model": "none (PIL pixel art)",
+      "method": "scripts/sd/draw_m3_icons.py (transparent RGBA, 1px #120c08 outline, 2x nearest)",
+      "seed": null,
+      "sha256_16": "80dbc708fe923f62",
+      "status": "M3-A-delivered"
+    },
+    {
+      "key": "shrine_sage",
+      "kind": "icon-64x96-shrine",
+      "version": "M3-A",
+      "file": "public/assets/icons/shrines/shrine_sage.png",
+      "outputSize": "64x96",
+      "model": "none (PIL pixel art)",
+      "method": "scripts/sd/draw_m3_icons.py (transparent RGBA, 1px #120c08 outline, 2x nearest)",
+      "seed": null,
+      "sha256_16": "9243882f494eb6fe",
+      "status": "M3-A-delivered"
+    },
+    {
+      "key": "shrine_venom",
+      "kind": "icon-64x96-shrine",
+      "version": "M3-A",
+      "file": "public/assets/icons/shrines/shrine_venom.png",
+      "outputSize": "64x96",
+      "model": "none (PIL pixel art)",
+      "method": "scripts/sd/draw_m3_icons.py (transparent RGBA, 1px #120c08 outline, 2x nearest)",
+      "seed": null,
+      "sha256_16": "4ef0319a4ac2aad8",
+      "status": "M3-A-delivered"
+    },
+    {
+      "key": "shrine_war",
+      "kind": "icon-64x96-shrine",
+      "version": "M3-A",
+      "file": "public/assets/icons/shrines/shrine_war.png",
+      "outputSize": "64x96",
+      "model": "none (PIL pixel art)",
+      "method": "scripts/sd/draw_m3_icons.py (transparent RGBA, 1px #120c08 outline, 2x nearest)",
+      "seed": null,
+      "sha256_16": "292f157a2317b101",
+      "status": "M3-A-delivered"
+    },
+    {
+      "key": "reforging_furnace",
+      "kind": "prop-96x96",
+      "version": "M3-A",
+      "file": "public/assets/icons/props/reforging_furnace.png",
+      "outputSize": "96x96",
+      "model": "none (PIL pixel art)",
+      "method": "scripts/sd/draw_m3_icons.py (transparent RGBA, 1px #120c08 outline, 2x nearest)",
+      "seed": null,
+      "sha256_16": "155ffdbb02e4f279",
+      "status": "M3-A-delivered"
     }
   ]
 }

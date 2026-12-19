@@ -50,6 +50,7 @@ import {
   type RoomType,
 } from './types';
 import { gameBus } from './events/gameBus';
+import { weaponMechanics } from './weapons/mechanics';
 
 export interface EngineCallbacks {
   onHudUpdate: (snapshot: HudSnapshot) => void;
@@ -1312,6 +1313,29 @@ export class GameEngine {
     this.updateRoomTriggers();
     this.updateEnemies(dt);
     this.updateProjectiles(dt);
+    // M3-A: gravity wells pull then explode; burn pools tick; orbit flames decay
+    const explodedWells = weaponMechanics.updateWells(dt, (wx, wy, radius) => {
+      for (const e of this.enemies) {
+        const d = Math.hypot(e.x - wx, e.y - wy);
+        if (d < radius && d > 4) {
+          const ang = Math.atan2(wy - e.y, wx - e.x);
+          e.x += Math.cos(ang) * 90 * dt;
+          e.y += Math.sin(ang) * 90 * dt;
+          e.slowTimer = Math.max(e.slowTimer, 0.3);
+        }
+      }
+    });
+    for (const w of explodedWells) {
+      this.triggerExplosion(w.x, w.y, w.explodeRadius, w.explodeDamage, true);
+    }
+    weaponMechanics.updateBurnPools(dt, (x, y, radius, dmg) => {
+      for (const e of this.enemies) {
+        if (Math.hypot(e.x - x, e.y - y) <= radius + e.radius) {
+          this.damageEnemy(e, Math.max(1, Math.round(dmg * this.runStats().damageMult)), false, 0, 0, true);
+        }
+      }
+    });
+    weaponMechanics.updateOrbit(dt);
     this.updateHazards(dt);
     this.updatePickups(dt);
     this.updateParticles(dt);
@@ -1604,11 +1628,18 @@ export class GameEngine {
     if (this.mouseDown && this.player.fireCooldown <= 0) {
       this.fireActiveWeapon();
     }
+    const activeWeapon = this.player.weapons[this.player.activeWeaponIdx];
+    if (activeWeapon) {
+      const fireNow = weaponMechanics.chargeUpdate(activeWeapon.id, this.mouseDown && this.player.fireCooldown <= 0, dt);
+      if (fireNow) this.fireActiveWeapon();
+    }
   }
 
   private fireActiveWeapon() {
     const weapon = this.player.weapons[this.player.activeWeaponIdx];
     if (!weapon) return;
+    // echo_longbow charge_pierce: holding charges the shot; fires on release
+    if (weapon.mechanic === 'charge_pierce' && this.mouseDown) return;
     const stats = this.runStats();
 
     if (weapon.energyCost > 0 && this.player.energy < weapon.energyCost) {
@@ -1638,7 +1669,7 @@ export class GameEngine {
     const critRoll = Math.random() * 100 < weapon.critChance + stats.critBonus;
     // critDamage: engine baseline 1.85 + build increments incl. overflow (M2 docs v1.2)
     const critMult = this.build.stats.critDamage;
-    const dmg = Math.max(1, Math.round(weapon.damage * stats.damageMult * (critRoll ? critMult : 1)));
+    const dmg = Math.max(1, Math.round(weapon.damage * stats.damageMult * this.runDamageBuffMult * weaponMechanics.activeDamageMult() * (critRoll ? critMult : 1)));
 
     audio.shoot(weapon.kind);
 
@@ -1684,6 +1715,17 @@ export class GameEngine {
           const angDiff = Math.abs(this.angleDiff(Math.atan2(dy, dx), this.player.aimAngle));
           if (angDiff <= 1.2) {
             this.damageEnemy(e, dmg, critRoll, Math.cos(this.player.aimAngle) * 160, Math.sin(this.player.aimAngle) * 160);
+            const ch = weaponMechanics.meleeHitForChain(weapon.id);
+            if (ch.chain) {
+              const others = this.enemies
+                .filter((o) => o !== e && o.state !== 'spawning')
+                .sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(b.x - e.x, b.y - e.y))
+                .slice(0, ch.targets);
+              for (const o of others) {
+                this.damageEnemy(o, Math.max(1, Math.round(dmg * ch.dmgPct)), false, 0, 0, true);
+                this.spawnBurst(o.x, o.y, '#facc15', 8, 100);
+              }
+            }
           }
         }
       }
@@ -1806,6 +1848,7 @@ export class GameEngine {
         crit: critRoll,
         color: weapon.color,
         coreColor: weapon.accentColor,
+        weaponId: weapon.id,
         life: weapon.kind === 'spread' ? 0.55 : 1.35,
         maxLife: 1.35,
         pierceLeft: (weapon.pierce || 0) + this.build.stats.extraPierce,
@@ -1813,6 +1856,33 @@ export class GameEngine {
         homing: weapon.kind === 'homing',
         hitIds: new Set<number>(),
       });
+
+      // M3-A obsidian_fan: crit fires one extra projectile free of charge
+      if (weaponMechanics.critExtraProjectile(weapon.id, critRoll)) {
+        const spread = weapon.spread * (Math.PI / 180);
+        const extraAng = this.player.aimAngle + (Math.random() - 0.5) * spread;
+        this.projectiles.push({
+          id: this.nextProjId++,
+          fromPlayer: true,
+          kind: 'bullet',
+          x: muzzleX,
+          y: muzzleY,
+          vx: Math.cos(extraAng) * weapon.projectileSpeed,
+          vy: Math.sin(extraAng) * weapon.projectileSpeed,
+          radius: 6,
+          damage: dmg,
+          crit: critRoll,
+          color: weapon.color,
+          coreColor: weapon.accentColor,
+          weaponId: weapon.id,
+          life: 0.55,
+          maxLife: 0.55,
+          pierceLeft: (weapon.pierce || 0) + this.build.stats.extraPierce,
+          blastRadius: 0,
+          homing: false,
+          hitIds: new Set<number>(),
+        });
+      }
     }
 
     this.spawnBurst(muzzleX, muzzleY, weapon.accentColor, 3, 75);
@@ -2806,6 +2876,10 @@ export class GameEngine {
       }
 
       if (this.isSolidTileAt(p.x, p.y)) {
+        // M3-A weapon mechanics: cinderflask burn pool / gravity well on impact
+        const wallImpact = weaponMechanics.rocketImpactEffect(p.weaponId || '');
+        if (wallImpact === 'burn_pool') weaponMechanics.spawnBurnPool(p.x, p.y);
+        else if (wallImpact === 'gravity_well') weaponMechanics.spawnGravityWell(p.x, p.y);
         // perk_bullet_bounce: player bullets bounce off walls once at 70% damage
         if (
           p.fromPlayer &&
@@ -2877,6 +2951,15 @@ export class GameEngine {
               // relic_plague_vial: direct hits on poisoned targets stack +12% tick dmg
               if (e.poisonTimer > 0 && this.build.hasTriggerEffect('on_hit', 'poison_amplify')) {
                 this.poisonAmpStacks.set(e.id, Math.min(5, (this.poisonAmpStacks.get(e.id) || 0) + 1));
+              }
+              // M3-A frost_nova_shard: 3rd hit on the same target freezes it
+              if (p.weaponId) {
+                const fr = weaponMechanics.frostHit(p.weaponId, e.id);
+                if (fr.freeze) {
+                  e.slowTimer = Math.max(e.slowTimer, 1.2);
+                  this.spawnBurst(e.x, e.y, '#a5f3fc', 10, 95);
+                  this.addFloatingText(e.x, e.y - 18, 'FROZEN', '#a5f3fc', 1.0);
+                }
               }
               // M2 coatings (frost_coating / venom_coating / frost_salt)
               for (const fx of this.build.onDirectHit(p.crit)) {

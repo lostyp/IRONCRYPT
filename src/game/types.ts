@@ -30,6 +30,8 @@ export interface WeaponDef {
   unlockCost: number; // 0 = unlocked by default, >0 = Soul Gems
   bossUnlock?: string;
   description: string;
+  /** M3-A special mechanic key — see weapons/mechanics.ts. */
+  mechanic?: string;
 }
 
 export type UpgradeId = 'vitality' | 'aegis' | 'arcane' | 'quickstep' | 'sharpshooter' | 'scavenger';
@@ -251,6 +253,8 @@ export interface EnemyEntity {
 
 export interface Projectile {
   id: number;
+  /** Originating weapon id — drives M3-A weapon mechanics. */
+  weaponId?: string;
   fromPlayer: boolean;
   kind: WeaponKind | 'enemy_orb' | 'enemy_needle' | 'enemy_fire' | 'enemy_ice_scythe';
   x: number;

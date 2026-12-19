@@ -1276,6 +1276,16 @@ interface WeaponLocale {
 
 const WEAPON_LOCALES: Record<Exclude<LanguageCode, 'en'>, Record<string, WeaponLocale>> = {
   zh: {
+    thunder_halberd: { name: '雷鸣战戟', description: '宽幅劈砍战戟；每第三次命中召来链式闪电，跃向 3 名敌人（60% 伤害）。', bossUnlock: '残誓骑士' },
+    cinderflask_launcher: { name: '烬火掷瓶器', description: '投出的瓶子留下 4 秒燃烧池，持续灼烧并阻挡深渊推进。', bossUnlock: '' },
+    frost_nova_shard: { name: '霜星碎片', description: '扇形三枚冰晶，命中减速；同一目标 3 层即冻结 1.2 秒。', bossUnlock: '' },
+    ricochet_chakram: { name: '回旋飞盘', description: '重型飞盘可在墙面弹射最多 4 次，每次保留 80% 伤害。', bossUnlock: '' },
+    spirit_whistle: { name: '唤灵骨笛', description: '追踪灵体箭矢；击杀目标后唤起 6 秒的临时魂灵助战。', bossUnlock: '' },
+    bloodletter_whip: { name: '噬血鞭', description: '中距离鞭击穿透 2 名敌人；暴击击杀回复 1 点生命（每房 2 次）。', bossUnlock: '' },
+    gravity_censer: { name: '引力香炉', description: '投出引力球吸附 90px 内敌人 1.5 秒，随后 60 点爆炸。', bossUnlock: '霜镜女妖' },
+    obsidian_fan: { name: '黑曜飞刃', description: '扇形三枚穿透黑曜刃；暴击时额外放出 1 枚（不耗能）。', bossUnlock: '' },
+    echo_longbow: { name: '回音长弓', description: '蓄力 0.6 秒释放贯穿光束箭；击杀引发 80px 音爆。', bossUnlock: '' },
+    solar_thurible: { name: '日轮香炉', description: '展开 3 枚环绕日火自动追踪敌人；同时存在时全队伤害 +8%。', bossUnlock: '深渊回响' },
     rusty_revolver: { name: '铁制左轮', description: '可靠的地牢手枪。零能量消耗，精准稳定。' },
     butchers_knife: { name: '屠夫斩刀', description: '沉重利刃，近身劈砍敌人并斩碎来袭弹幕。' },
     scattergun: { name: '地牢霰弹枪', description: '一次轰出 5 枚鹿弹，轻松清扫密集敌群。' },
