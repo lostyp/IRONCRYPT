@@ -226,6 +226,9 @@ export type EnemyType =
   | 'boss_archlich'
   | 'boss_overlord';
 
+/** E2: entity class. 'boss' mirrors isBoss; 'npc' = non-hostile story entity. */
+export type EntityClass = 'enemy' | 'elite' | 'boss' | 'npc';
+
 export interface EnemyEntity {
   id: number;
   type: EnemyType;
@@ -259,6 +262,23 @@ export interface EnemyEntity {
   roomId: number;
   enraged: boolean;
   bossPhase2Triggered?: boolean;
+  /* ---- E2 entity classes (entities/classes.ts + boss/bossCatalog.ts) ---- */
+  /** Defaults to isBoss ? 'boss' : 'enemy' when absent. */
+  entityClass?: EntityClass;
+  /** Elite rolled affix ids (4–6 from ELITE_AFFIXES). */
+  affixes?: string[];
+  /** Elite/boss visual scale (elites 1.25–1.35×). */
+  scaleMult?: number;
+  /** Campaign act-boss catalog key (boss/bossCatalog.ts). */
+  catalogKey?: string;
+  /** Campaign act provenance (elite kill credit, catalog resolution). */
+  campaignAct?: number;
+  /* ---- E2 story npc (non-hostile) ---- */
+  /** npc id in NPC_REGISTRY. */
+  npcId?: string;
+  /** Head bubble: '!' near player (press [E]), '…' idle, null hidden. */
+  bubble?: '!' | '…' | null;
+  bubbleTimer?: number;
 }
 
 export interface Projectile {
@@ -397,6 +417,8 @@ export interface BossHudInfo {
   hp: number;
   maxHp: number;
   enraged: boolean;
+  /** E2: phase-change thresholds as fractions of maxHp, ascending (bar tick lines). */
+  phaseMarks?: number[];
 }
 
 export interface BossIntroInfo {

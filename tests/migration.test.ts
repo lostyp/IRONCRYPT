@@ -37,7 +37,7 @@ test('normalizeStoryFields — out-of-range values are clamped', () => {
   assert.equal(n.oathLevel, 0);
 });
 
-test('DEFAULT_META carries schemaVersion 3 and playtime counter', () => {
-  assert.equal(DEFAULT_META.schemaVersion, 3);
+test('DEFAULT_META carries schemaVersion 4 (ironcrypt_meta_v4) and playtime counter', () => {
+  assert.equal(DEFAULT_META.schemaVersion, 4);
   assert.equal(DEFAULT_META.totalPlaySeconds, 0);
 });

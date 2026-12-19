@@ -45,6 +45,12 @@ export interface GameEventMap {
   /* BuildManager → UI: a perk 3-choice is due (engine paused via hook). */
   'perk:offer': import('../build/buildManager').PerkOffer;
   'relic:acquired': { id: string; name: string; rarity: string };
+  /* ---- E2 cutscene director / story NPCs (engine ↔ CutsceneOverlay) ---- */
+  /** A cutscene (ActCutsceneScript) started / finished via CutsceneDirector. */
+  'cutscene:started': { scriptId: string };
+  'cutscene:ended': { scriptId: string; skipped: boolean };
+  /** The player pressed [E] near a story NPC (npcId → cutscene/script id). */
+  'cutscene:npc_interact': { npcId: string; scriptId: string };
   /* ---- E1-b campaign (act machine → BuildManager) ---- */
   /** An act was entered from the Sanctuary (fresh attempt — resets act nodes). */
   'campaign:act_entered': { act: number };

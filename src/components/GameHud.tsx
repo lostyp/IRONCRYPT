@@ -286,6 +286,15 @@ export const GameHud: React.FC<GameHudProps> = ({
                     <span className="absolute inset-0 flex items-center justify-end pr-2 text-[8px] font-pixel-display text-white/90 drop-shadow-[1px_1px_0_#000] tabular-nums">
                       {Math.ceil(hud.boss.hp)}/{hud.boss.maxHp}
                     </span>
+                    {/* E2: phase-change tick marks (bossCatalog phases) */}
+                    {(hud.boss.phaseMarks ?? []).map((m) => (
+                      <div
+                        key={`pm-${m}`}
+                        className="absolute top-0 bottom-0 w-[2px] -translate-x-1/2 bg-[#fbbf24]/90 shadow-[0_0_3px_rgba(251,191,36,0.8)]"
+                        style={{ left: `${m * 100}%` }}
+                        aria-hidden="true"
+                      />
+                    ))}
                   </div>
                 </div>
 

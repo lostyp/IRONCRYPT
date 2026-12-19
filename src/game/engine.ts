@@ -7,7 +7,26 @@ import {
 } from './characterRig';
 import { computePlayerStats, computeRunStats, RARITY_COLORS, STAGES, TILE_SIZE, WEAPON_MAP, WEAPONS } from './data';
 import { BuildManager, type BuildEffect, type DamageTargetCtx } from './build/buildManager';
-import { buildHubWorld, GeneratedFloor, generateDungeonFloor } from './dungeon';
+import { buildHubWorld, GeneratedFloor, generateDungeonFloor, generateCampaignFloor } from './dungeon';
+import {
+  ELITE_AFFIX_BY_ID,
+  eliteDamageTakenMult,
+  eliteEnrageBelow,
+  eliteExtraBullets,
+  eliteHpMult,
+  eliteNameplate,
+  eliteScaleMult,
+  eliteSpeedMult,
+  npcBubbleState,
+  npcDef,
+  rollEliteAffixes,
+  type NpcDef,
+} from './entities/classes';
+import { drawEliteHpBar, drawEliteNameplate, drawEliteRuneRing, drawNpcBubble } from './entities/render';
+import { bossEntry, bossPhaseTicks, type BossCatalogEntry } from './boss/bossCatalog';
+import { initBossPatternRuntime, runBossPatterns, type BossPatternRuntime } from './boss/patternRunner';
+import { ACT_BUNDLES_BY_ACT } from './story/acts';
+import { actBossKey, actConfig, actFloorConfigs, advanceAct, normalizeHeritageRelics } from './campaign/actMachine';
 import { t, getLanguage, tBiome, tBoss, tBossByName, tf, tHero, tPropLabel, tWeapon } from './i18n';
 import {
   renderArticulatedCat,
@@ -30,6 +49,7 @@ import {
   BossIntroInfo,
   EnemyEntity,
   EnemyType,
+  EntityClass,
   FloatingText,
   GroundWeaponInspect,
   HazardZone,
@@ -220,6 +240,21 @@ export class GameEngine {
 
   private lockedTarget: { x: number; y: number; radius: number } | null = null;
   private hubGateCooldown = 0;
+
+  /* ---- E2 campaign run state (act machine — docs/ACT30_ENGINEERING_PLAN §1) ---- */
+  /** Act being run, or null in classic arena mode. */
+  private campaignAct: number | null = null;
+  private campaignSegment: 1 | 2 | 3 | null = null;
+  /** Resolved act boss key (actMachine bossType → bundle mid boss). */
+  private campaignBossKey: string | null = null;
+  /** ActFloorConfig.enemiesPerWave for the current segment. */
+  private campaignWaveRange: [number, number] = [5, 7];
+  /** Room ids whose final wave includes an elite (eliteCount per segment). */
+  private campaignEliteRooms = new Set<number>();
+  private campaignActStartMs = 0;
+  /** Per-boss catalog runtime (patternRunner) keyed by enemy id. */
+  private bossPatterns = new Map<number, BossPatternRuntime>();
+  private bossCatalogByKey = new Map<number, BossCatalogEntry>();
 
   // Run stats
   private runCoins = 0;
@@ -487,6 +522,203 @@ export class GameEngine {
     this.loadDungeonFloor(startFloorIndex);
   }
 
+  /* ------------------- E2 campaign act runner (Act01 loop) ------------------ */
+
+  /** True while a campaign act is being run (portal/room flow branches). */
+  public get isCampaignRun(): boolean {
+    return this.campaignAct !== null;
+  }
+
+  /**
+   * Enter a campaign act (App: Continue Campaign / Act Select). Applies
+   * heritage relics to the run build, resets run counters, emits
+   * `campaign:act_entered` (BuildManager re-arms perk nodes; App plays the
+   * intro cutscene), then loads segment 1 (3 segments × ActFloorConfig).
+   */
+  public startCampaignAct(act: number, heritageRelics: string[] = []): boolean {
+    const cfg = actConfig(act);
+    if (!cfg) return false;
+    const relics = normalizeHeritageRelics(heritageRelics, act);
+
+    audio.unlock();
+    this.clearTransientPauses();
+    this.mode = 'PLAYING';
+    this.campaignAct = act;
+    this.campaignBossKey = actBossKey(act) ?? ACT_BUNDLES_BY_ACT[act]?.boss?.id ?? null;
+    this.runCoins = 0;
+    this.runGems = 0;
+    this.runKills = 0;
+    this.runBossesSlain = 0;
+    this.runTime = 0;
+    this.runDamageBuffMult = 1;
+    this.runNewlyUnlocked = [];
+    this.runNewlyUnlockedBiomes = [];
+    this.bossIntro = null;
+    this.bossIntroTimer = 0;
+    this.campaignActStartMs = performance.now();
+
+    const stats = this.runStats();
+    const starter = WEAPON_MAP[this.meta.equippedStarter] || WEAPON_MAP.rusty_revolver;
+    const heroSec = WEAPON_MAP[stats.hero.secondaryWeaponId] || WEAPON_MAP.butchers_knife;
+    const secondary =
+      heroSec.id === starter.id
+        ? starter.id === 'butchers_knife'
+          ? WEAPON_MAP.rusty_revolver
+          : WEAPON_MAP.butchers_knife
+        : heroSec;
+    this.player.hp = stats.maxHp;
+    this.player.maxHp = stats.maxHp;
+    this.player.shield = stats.maxShield;
+    this.player.maxShield = stats.maxShield;
+    this.player.energy = stats.maxEnergy;
+    this.player.maxEnergy = stats.maxEnergy;
+    this.player.dashCooldown = 0;
+    this.player.dashMaxCooldown = stats.dashCooldown;
+    this.player.hasteTimer = 0;
+    this.player.skillAnimTimer = 0;
+    this.player.iFrames = 0;
+    this.player.critFrenzyTimer = 0;
+    this.player.phantomTimer = 0;
+    this.player.weapons = [starter, secondary];
+    this.player.activeWeaponIdx = 0;
+    this.pet.shotTimer = 3;
+    this.runWeaponsUsed = new Set([starter.name]);
+
+    // Fresh act run build; heritage relics carry over between acts (v4).
+    this.build.newRun();
+    this.build.enterCampaignAct(act);
+    for (const id of relics) this.build.addRelic(id);
+    this.applyBuildStats();
+
+    const updatedMeta: MetaProgress = { ...this.meta, currentAct: act, heritageRelics: relics };
+    this.meta = updatedMeta;
+    this.callbacks.onMetaUpdate(updatedMeta);
+
+    gameBus.emit('campaign:act_entered', { act });
+    this.loadCampaignSegment(1);
+    return true;
+  }
+
+  /**
+   * Load one act segment: ActFloorConfig-driven floor (7–9 rooms, waves 2–3,
+   * segment 3 ends in the act-boss room). Marks the lossless build snapshot
+   * (E1-b) and emits `campaign:segment_entered`.
+   */
+  private loadCampaignSegment(segment: 1 | 2 | 3): void {
+    const act = this.campaignAct!;
+    const actCfg = actConfig(act)!;
+    const segCfg = actFloorConfigs(act).find((s) => s.segment === segment)!;
+    const bundle = ACT_BUNDLES_BY_ACT[act];
+    const catalog = bossEntry(this.campaignBossKey);
+    const bossName = catalog?.name ?? this.campaignBossKey ?? '';
+
+    this.floor = generateCampaignFloor(
+      act,
+      segment,
+      {
+        volume: actCfg.volume,
+        title: { zh: actCfg.title.zh, en: actCfg.title.en },
+        rooms: segCfg.rooms,
+        waves: segCfg.waves,
+        bossKey: this.campaignBossKey ?? undefined,
+        bossName,
+        bossSubtitle: catalog?.subtitle ?? '',
+      },
+      act,
+    );
+    this.campaignSegment = segment;
+    this.campaignWaveRange = segCfg.enemiesPerWave;
+    this.clearDynamicEntities();
+    this.bossIntro = null;
+    this.bossIntroTimer = 0;
+    audio.setMusicTrack('dungeon');
+
+    // Elite rooms: up to eliteCount combat rooms per segment (deepest first).
+    this.campaignEliteRooms.clear();
+    if (segCfg.eliteCount > 0) {
+      const combatRooms = this.floor.rooms
+        .filter((r) => r.type === 'combat')
+        .sort((a, b) => b.gx + b.gy - (a.gx + a.gy));
+      for (const r of combatRooms.slice(0, segCfg.eliteCount)) this.campaignEliteRooms.add(r.id);
+    }
+
+    this.player.x = this.floor.spawnX;
+    this.player.y = this.floor.spawnY;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.moveBlend = 0;
+    this.player.recoil = 0;
+    this.player.pumpTimer = 0;
+    this.player.meleeSwingTimer = 0;
+    this.player.shield = this.player.maxShield;
+    this.pet.x = this.player.x - 24;
+    this.pet.y = this.player.y + 8;
+    this.camX = this.player.x;
+    this.camY = this.player.y;
+
+    // E1-b segment snapshot: lossless build restore for same-act death retry
+    this.build.markSegmentSnapshot(act, segment);
+    gameBus.emit('campaign:segment_entered', { act, segment });
+
+    this.showBanner(
+      `ACT ${act} · ${getLanguage() === 'zh' ? actCfg.title.zh : actCfg.title.en}`,
+      `${segment}/3`,
+      2.5,
+    );
+    this.emitHud();
+  }
+
+  /**
+   * Same-act death → segment-level retry (docs v2.2): restore the lossless
+   * build captured at segment start, refill vitals, regenerate the segment.
+   */
+  private retryCampaignSegment(): void {
+    const act = this.campaignAct!;
+    const segment = this.campaignSegment ?? 1;
+    this.build.restoreSegmentSnapshot(act, segment);
+    this.player.hp = this.player.maxHp;
+    this.player.shield = this.player.maxShield;
+    this.player.energy = this.player.maxEnergy;
+    this.player.iFrames = 1.2;
+    this.loadCampaignSegment(segment);
+  }
+
+  /** Segment-3 boss-room portal: act clear → meta v4 advance → Sanctuary. */
+  private completeCampaignAct(): void {
+    const act = this.campaignAct!;
+    const elapsed = Math.max(1, Math.round((performance.now() - this.campaignActStartMs) / 1000));
+    const prevBest = this.meta.actBestSeconds[act];
+    const actBestSeconds: Record<number, number> = {
+      ...this.meta.actBestSeconds,
+      [act]: prevBest === undefined ? elapsed : Math.min(prevBest, elapsed),
+    };
+
+    const advanced = advanceAct({
+      currentAct: act,
+      clearedActs: this.meta.clearedActs,
+      maxUnlockedAct: this.meta.maxUnlockedAct,
+      heritageRelics: this.meta.heritageRelics,
+    });
+
+    const actClearGems = 40 + act * 6;
+    const updatedMeta: MetaProgress = {
+      ...this.meta,
+      soulGems: this.meta.soulGems + this.runGems + actClearGems,
+      currentAct: advanced.currentAct,
+      clearedActs: advanced.clearedActs,
+      maxUnlockedAct: advanced.maxUnlockedAct,
+      heritageRelics: advanced.heritageRelics,
+      actBestSeconds,
+    };
+    this.meta = updatedMeta;
+    this.callbacks.onMetaUpdate(updatedMeta);
+
+    this.campaignAct = null;
+    this.campaignSegment = null;
+    this.campaignBossKey = null;
+    this.enterHub();
+  }
+
   public swapWeapon(index?: number) {
     if (this.player.weapons.length < 2) return;
     if (typeof index === 'number') {
@@ -642,6 +874,8 @@ export class GameEngine {
     this.lockedTarget = null;
     this.frostVerdictHits.clear();
     this.poisonAmpStacks.clear();
+    this.bossPatterns.clear();
+    this.bossCatalogByKey.clear();
   }
 
   private showBanner(title: string, subtitle: string, duration: number = 2.4) {
@@ -1084,13 +1318,33 @@ export class GameEngine {
       }
       if (prop.interactAction === 'next_floor') {
         audio.roomClear();
-        if (this.floorIndex + 1 >= STAGES.length) {
+        if (this.campaignAct !== null) {
+          // E2 campaign: portal in segment 1/2 → next segment; segment-3 boss room → act clear
+          if (this.campaignSegment !== null && this.campaignSegment < 3) {
+            this.loadCampaignSegment((this.campaignSegment + 1) as 1 | 2 | 3);
+          } else {
+            this.completeCampaignAct();
+          }
+        } else if (this.floorIndex + 1 >= STAGES.length) {
           this.finishRun(true);
         } else {
           this.loadDungeonFloor(this.floorIndex + 1);
         }
         return;
       }
+    }
+
+    // E2 story npc: [E] near one triggers its cutscene via the bus (App wires
+    // CutsceneDirector to 'cutscene:npc_interact')
+    const npc = this.findNearestNpc();
+    if (npc && npc.npcId) {
+      const def = npcDef(npc.npcId);
+      if (def) {
+        npc.bubble = '!';
+        npc.bubbleTimer = 0.8;
+        gameBus.emit('cutscene:npc_interact', { npcId: def.id, scriptId: def.cutsceneId });
+      }
+      return;
     }
 
     const pickup = this.findNearestInteractPickup();
@@ -1387,7 +1641,7 @@ export class GameEngine {
     let bestDist = 290;
 
     for (const e of this.enemies) {
-      if (e.state === 'spawning') continue;
+      if (e.state === 'spawning' || e.entityClass === 'npc') continue;
       const d = Math.hypot(e.x - this.player.x, e.y - this.player.y);
       if (d < bestDist && this.hasLineOfSight(this.player.x, this.player.y, e.x, e.y)) {
         bestDist = d;
@@ -1906,7 +2160,7 @@ export class GameEngine {
     if (this.mode === 'PLAYING' && this.enemies.length > 0) {
       let minDist = 115;
       for (const e of this.enemies) {
-        if (e.state === 'spawning') continue;
+        if (e.state === 'spawning' || e.entityClass === 'npc') continue;
         const d = Math.hypot(e.x - this.player.x, e.y - this.player.y);
         if (d < minDist) {
           minDist = d;
@@ -1963,7 +2217,7 @@ export class GameEngine {
       if (this.pet.shotTimer <= 0) {
         this.pet.shotTimer = 3;
         const target = this.enemies
-          .filter((en) => en.state !== 'spawning')
+          .filter((en) => en.state !== 'spawning' && en.entityClass !== 'npc')
           .sort((a, b) => Math.hypot(a.x - this.pet.x, a.y - this.pet.y) - Math.hypot(b.x - this.pet.x, b.y - this.pet.y))[0];
         const weapon = this.player.weapons[this.player.activeWeaponIdx];
         if (target && weapon) {
@@ -2076,8 +2330,15 @@ export class GameEngine {
   }
 
   private spawnRoomWave(room: RoomDef) {
-    const baseCount = 3 + Math.floor(this.floorIndex * 0.65) + (room.wave - 1);
-    const count = Math.min(7, baseCount);
+    // E2 campaign: ActFloorConfig wave sizes (enemiesPerWave 5–10)
+    const campaign = this.campaignAct !== null;
+    const baseCount = campaign
+      ? this.campaignWaveRange[0] + Math.floor(Math.random() * (this.campaignWaveRange[1] - this.campaignWaveRange[0] + 1))
+      : 3 + Math.floor(this.floorIndex * 0.65) + (room.wave - 1);
+    const count = campaign ? baseCount : Math.min(7, baseCount);
+    // Elite rooms roll their elite in the final wave (eliteCount per segment)
+    const eliteWave =
+      campaign && room.maxWaves > 0 && room.wave === room.maxWaves && this.campaignEliteRooms.has(room.id);
 
     const biomePools: Record<string, EnemyType[]> = {
       catacombs: ['goblin_grunt', 'goblin_sniper', 'bone_knight', 'slime_bomber'],
@@ -2089,7 +2350,8 @@ export class GameEngine {
     for (let i = 0; i < count; i++) {
       const type = pool[Math.floor(Math.random() * pool.length)];
       const pos = this.findSafeSpawnInRoom(room);
-      this.createEnemy(type, pos.x, pos.y, room.id);
+      if (eliteWave && i === count - 1) this.spawnElite(type, pos.x, pos.y, room.id);
+      else this.createEnemy(type, pos.x, pos.y, room.id);
     }
   }
 
@@ -2097,8 +2359,25 @@ export class GameEngine {
     const cx = (room.tx + room.tw / 2) * TILE_SIZE;
     const cy = (room.ty + room.th / 2) * TILE_SIZE;
     const bossType = this.floor.bossType || 'boss_warden';
-    const boss = this.createEnemy(bossType, cx, cy, room.id);
+    const catalog = bossEntry(this.campaignBossKey);
+    const boss = this.createEnemy(((catalog?.spriteBase as EnemyType) || bossType) as EnemyType, cx, cy, room.id, {
+      entityClass: 'boss',
+      ...(this.campaignBossKey ? { catalogKey: this.campaignBossKey } : {}),
+      ...(this.campaignAct !== null ? { campaignAct: this.campaignAct } : {}),
+      ...(catalog
+        ? {
+            name: catalog.name,
+            hpOverride: catalog.base.hp,
+            speedOverride: catalog.base.speed,
+            radiusOverride: catalog.base.radius,
+          }
+        : {}),
+    });
     boss.stateTimer = 1.65; // dramatic entrance synced with boss intro splash
+    if (catalog) {
+      this.bossCatalogByKey.set(boss.id, catalog);
+      this.bossPatterns.set(boss.id, initBossPatternRuntime());
+    }
   }
 
   private findSafeSpawnInRoom(room: RoomDef): { x: number; y: number } {
@@ -2115,7 +2394,27 @@ export class GameEngine {
     };
   }
 
-  private createEnemy(type: EnemyType, x: number, y: number, roomId: number): EnemyEntity {
+  /** E2 spawn overrides (entity classes — entities/classes.ts + bossCatalog). */
+  private createEnemy(
+    type: EnemyType,
+    x: number,
+    y: number,
+    roomId: number,
+    spawnOpts: {
+      entityClass?: EntityClass;
+      npcId?: string;
+      catalogKey?: string;
+      campaignAct?: number;
+      name?: string;
+      affixes?: string[];
+      scaleMult?: number;
+      hpMul?: number;
+      speedMul?: number;
+      hpOverride?: number;
+      speedOverride?: number;
+      radiusOverride?: number;
+    } = {},
+  ): EnemyEntity {
     const scale = 1 + this.floorIndex * 0.14;
     const configs: Record<EnemyType, { name: string; hp: number; speed: number; radius: number; isBoss: boolean }> = {
       goblin_grunt: { name: 'Goblin Grunt', hp: 24, speed: 88, radius: 11, isBoss: false },
@@ -2132,21 +2431,28 @@ export class GameEngine {
     };
 
     const cfg = configs[type];
-    const maxHp = cfg.isBoss ? cfg.hp : Math.round(cfg.hp * scale);
+    const maxHp =
+      spawnOpts.hpOverride !== undefined
+        ? Math.round(spawnOpts.hpOverride)
+        : cfg.isBoss
+          ? cfg.hp
+          : Math.round(cfg.hp * scale * (spawnOpts.hpMul ?? 1));
+    const speed = Math.round(spawnOpts.speedOverride ?? cfg.speed * (spawnOpts.speedMul ?? 1));
+    const radius = spawnOpts.radiusOverride ?? cfg.radius * (spawnOpts.scaleMult ?? 1);
 
     const enemy: EnemyEntity = {
       id: this.nextEntityId++,
       type,
-      isBoss: cfg.isBoss,
-      name: cfg.name,
+      isBoss: spawnOpts.entityClass === 'npc' ? false : cfg.isBoss,
+      name: spawnOpts.name ?? cfg.name,
       x,
       y,
       vx: 0,
       vy: 0,
-      radius: cfg.radius,
+      radius,
       hp: maxHp,
       maxHp,
-      speed: cfg.speed,
+      speed,
       facing: 1,
       state: 'spawning',
       stateTimer: cfg.isBoss ? 1.5 : 0.65,
@@ -2166,11 +2472,67 @@ export class GameEngine {
       prevStepSign: 1,
       roomId,
       enraged: false,
+      entityClass: spawnOpts.entityClass ?? (cfg.isBoss ? 'boss' : 'enemy'),
+      ...(spawnOpts.affixes ? { affixes: spawnOpts.affixes } : {}),
+      ...(spawnOpts.scaleMult !== undefined ? { scaleMult: spawnOpts.scaleMult } : {}),
+      ...(spawnOpts.catalogKey ? { catalogKey: spawnOpts.catalogKey } : {}),
+      ...(spawnOpts.campaignAct !== undefined ? { campaignAct: spawnOpts.campaignAct } : {}),
+      ...(spawnOpts.npcId ? { npcId: spawnOpts.npcId } : {}),
     };
 
     this.enemies.push(enemy);
     this.spawnBurst(x, y, cfg.isBoss ? this.floor.biome.accent : '#c084fc', cfg.isBoss ? 22 : 8, 85);
     return enemy;
+  }
+
+  /* ----------------- E2 entity classes: elite / npc mounts ----------------- */
+
+  /** Elite variant: 1.25–1.35× scale, 4–6 strong affixes, gold visuals. */
+  private spawnElite(type: EnemyType, x: number, y: number, roomId: number): EnemyEntity {
+    const affixes = rollEliteAffixes();
+    const e = this.createEnemy(type, x, y, roomId, {
+      entityClass: 'elite',
+      affixes,
+      scaleMult: eliteScaleMult(),
+      hpMul: eliteHpMult(affixes),
+      speedMul: eliteSpeedMult(affixes),
+    });
+    e.name = eliteNameplate(e.name);
+    this.spawnShockwave(e.x, e.y, 42, '#fbbf24', 0.35, 3);
+    return e;
+  }
+
+  /** Story npc (non-hostile): bubbles, [E] interact → cutscene (App wires). */
+  public spawnNpc(npcId: string, x: number, y: number, roomId: number = 0): boolean {
+    const def: NpcDef | undefined = npcDef(npcId);
+    if (!def) return false;
+    const e = this.createEnemy(def.spriteBase as EnemyType, x, y, roomId, {
+      entityClass: 'npc',
+      npcId,
+      name: getLanguage() === 'zh' ? def.name.zh : def.name.en,
+    });
+    e.state = 'idle';
+    e.stateTimer = 0;
+    e.attackCooldown = Number.MAX_SAFE_INTEGER;
+    e.bubble = '…';
+    e.bubbleTimer = 0;
+    return true;
+  }
+
+  /** Nearest in-range npc for [E] interact, or null. */
+  private findNearestNpc(): EnemyEntity | null {
+    let best: EnemyEntity | null = null;
+    let bestD = Infinity;
+    for (const e of this.enemies) {
+      if (e.entityClass !== 'npc' || !e.npcId) continue;
+      const d = Math.hypot(e.x - this.player.x, e.y - this.player.y);
+      if (d < bestD) {
+        bestD = d;
+        best = e;
+      }
+    }
+    const def = best ? npcDef(best.npcId!) : undefined;
+    return best && def && bestD <= def.interactRange ? best : null;
   }
 
   private onRoomCleared(room: RoomDef) {
@@ -2190,7 +2552,7 @@ export class GameEngine {
         solid: false,
         destructible: false,
         hitFlash: 0,
-        label: this.floorIndex + 1 >= STAGES.length ? 'CLAIM VICTORY' : 'DESCEND PORTAL',
+        label: this.campaignAct !== null ? 'ACT CLEAR' : this.floorIndex + 1 >= STAGES.length ? 'CLAIM VICTORY' : 'DESCEND PORTAL',
         interactAction: 'next_floor',
         roomId: room.id,
       });
@@ -2287,6 +2649,17 @@ export class GameEngine {
       const oldX = e.x;
       const oldY = e.y;
 
+      // E2 story npc: non-hostile — no AI, no contact, bubble only
+      if (e.entityClass === 'npc') {
+        const def = npcDef(e.npcId ?? '');
+        if (def) {
+          e.bubbleTimer = Math.max(0, (e.bubbleTimer ?? 0) - dt);
+          const d = Math.hypot(this.player.x - e.x, this.player.y - e.y);
+          e.bubble = npcBubbleState(def, d, false);
+        }
+        continue;
+      }
+
       const dx = this.player.x - e.x;
       const dy = this.player.y - e.y;
       const dist = Math.hypot(dx, dy) || 1;
@@ -2294,6 +2667,61 @@ export class GameEngine {
       e.facing = dx >= 0 ? 1 : -1;
 
       const speedMult = e.slowTimer > 0 ? this.build.chillSpeedFactor() : 1; // M2: deep_chill strength
+
+      // E2 catalog boss: data-driven phases/patterns (bossCatalog.ts) — no legacy AI
+      if (e.catalogKey) {
+        const entry = this.bossCatalogByKey.get(e.id);
+        const rt = this.bossPatterns.get(e.id);
+        if (entry && rt) {
+          runBossPatterns(entry, dt, rt, {
+            boss: () => e,
+            playerPos: () => ({ x: this.player.x, y: this.player.y }),
+            playerRadius: () => this.player.radius,
+            spawnBullet: (x, y, ang, speed, damage, color, radius, kind) =>
+              this.spawnEnemyBullet(
+                x,
+                y,
+                ang,
+                speed,
+                damage,
+                color,
+                radius,
+                kind === 'needle' ? 'enemy_needle' : kind === 'fire' ? 'enemy_fire' : kind === 'ice' ? 'enemy_ice_scythe' : 'enemy_orb',
+              ),
+            summon: (type, sx, sy) => {
+              if (this.enemies.length < 14) this.createEnemy(type as EnemyType, sx, sy, e.roomId);
+            },
+            damagePlayer: (amount) => this.damagePlayer(amount),
+            onPhaseChange: (phaseIdx) => {
+              this.spawnShockwave(e.x, e.y, 90, entry.accentColor, 0.45, 5);
+              e.enraged = phaseIdx >= entry.phases.length - 1;
+            },
+          });
+          // Gentle approach drift between charges (arenas are open rooms)
+          if (rt.chargeLeft <= 0 && dist > 150) {
+            e.x += (dx / dist) * entry.base.speed * 0.45 * speedMult * dt;
+            e.y += (dy / dist) * entry.base.speed * 0.45 * speedMult * dt;
+          }
+        }
+        continue;
+      }
+
+      // E2 elites: frenzy enrage + barrage periodic volley
+      if (e.entityClass === 'elite') {
+        const below = eliteEnrageBelow(e.affixes ?? []);
+        if (below !== null && !e.enraged && e.hp <= e.maxHp * below) {
+          e.enraged = true;
+          e.speed = Math.round(e.speed * 1.22);
+          this.spawnShockwave(e.x, e.y, 48, '#f43f5e', 0.35, 3);
+        }
+        const extra = eliteExtraBullets(e.affixes ?? []);
+        if (extra > 0 && e.attackCooldown <= 0 && dist < 460) {
+          for (let i = 0; i < extra; i++) {
+            this.spawnEnemyBullet(e.x, e.y, angleToPlayer + (i - (extra - 1) / 2) * 0.22, 235, 1, '#fbbf24', 4, 'enemy_needle');
+          }
+          e.attackCooldown = 1.7;
+        }
+      }
 
       // Ambient elemental & aura particles for NPCs & Bosses
       if ((e.type === 'flame_imp' || e.type === 'boss_overlord') && Math.random() < dt * (e.isBoss ? 14 : 7)) {
@@ -2933,7 +3361,7 @@ export class GameEngine {
       if (p.fromPlayer) {
         let consumed = false;
         for (const e of [...this.enemies]) {
-          if (e.state === 'spawning' || p.hitIds.has(e.id)) continue;
+          if (e.state === 'spawning' || e.entityClass === 'npc' || p.hitIds.has(e.id)) continue;
           if (Math.hypot(e.x - p.x, e.y - p.y) <= e.radius + p.radius) {
             p.hitIds.add(e.id);
             if (p.blastRadius > 0) {
@@ -3019,6 +3447,7 @@ export class GameEngine {
         if (h.tickTimer <= 0) {
           h.tickTimer = 0.45;
           for (const e of [...this.enemies]) {
+            if (e.entityClass === 'npc') continue;
             if (Math.hypot(e.x - h.x, e.y - h.y) <= h.radius + e.radius) {
               this.damageEnemy(e, h.damage, false, 0, 0, true);
             }
@@ -3140,6 +3569,10 @@ export class GameEngine {
     silent: boolean = false,
     source: 'direct' | 'aoe' | 'pet' = 'direct',
   ) {
+    // E2 story npc: absolute damage immunity (auto-aim/pet/projectiles skip npc)
+    if (e.entityClass === 'npc') return;
+    // E2 elite 'affix_bulwark': flat incoming-damage reduction
+    if (e.entityClass === 'elite') damage *= eliteDamageTakenMult(e.affixes ?? []);
     /* M2: conditional damage (frostbite_lamp / prism_round / hazard_ward …)
      * resolved here, before HP is touched (docs §2.2 on_hit). */
     let final = damage;
@@ -3219,6 +3652,16 @@ export class GameEngine {
     this.poisonAmpStacks.delete(e.id);
     this.runKills++;
     audio.enemyDie();
+
+    // E2 elites: meta counter + guaranteed sustain drops (docs v2.2)
+    if (e.entityClass === 'elite') {
+      this.spawnPickup('heart', e.x - 10, e.y, 1);
+      this.spawnPickup('energy', e.x + 10, e.y, 45);
+      const eliteMeta: MetaProgress = { ...this.meta, eliteKills: (this.meta.eliteKills || 0) + 1 };
+      this.meta = eliteMeta;
+      this.callbacks.onMetaUpdate(eliteMeta);
+    }
+
     this.spawnBurst(e.x, e.y, e.isBoss ? '#fbbf24' : '#f97316', e.isBoss ? 44 : 18, e.isBoss ? 220 : 135);
     this.spawnImpactFlash(e.x, e.y, e.isBoss ? '#fef08a' : '#fb923c', e.isBoss ? 52 : 22);
     this.spawnShockwave(e.x, e.y, e.isBoss ? 96 : 32, e.isBoss ? '#fbbf24' : '#fb923c', e.isBoss ? 0.45 : 0.22, e.isBoss ? 5 : 2.5);
@@ -3260,6 +3703,11 @@ export class GameEngine {
       const bossesSet = new Set(this.meta.bossesDefeated);
       bossesSet.add(e.name);
       gameBus.emit('boss:defeated', { bossKey: e.type });
+      // E2 campaign: act boss node defeated (BuildManager arms the boss perk node;
+      // App plays bossOutro / act outro on this)
+      if (this.campaignAct !== null && this.campaignBossKey) {
+        gameBus.emit('campaign:boss_defeated', { act: this.campaignAct, bossKey: this.campaignBossKey });
+      }
       const weaponSet = new Set(this.meta.unlockedWeapons);
       const biomeSet = new Set<BiomeId>(this.meta.unlockedBiomes);
 
@@ -3295,6 +3743,10 @@ export class GameEngine {
         bossesDefeated: Array.from(bossesSet),
         unlockedWeapons: Array.from(weaponSet),
         unlockedBiomes: Array.from(biomeSet),
+        // E2 campaign: act boss registry (meta v4)
+        ...(this.campaignAct !== null && this.campaignBossKey && !this.meta.actBossesDefeated.includes(this.campaignBossKey)
+          ? { actBossesDefeated: [...this.meta.actBossesDefeated, this.campaignBossKey] }
+          : {}),
       };
       this.meta = updatedMeta;
       this.callbacks.onMetaUpdate(updatedMeta);
@@ -3385,7 +3837,12 @@ export class GameEngine {
         return;
       }
       gameBus.emit('player:died', null);
-      this.finishRun(false);
+      if (this.campaignAct !== null) {
+        // E2 campaign: same-act death → segment-level retry (docs v2.2)
+        this.retryCampaignSegment();
+      } else {
+        this.finishRun(false);
+      }
     }
   }
 
@@ -5300,8 +5757,21 @@ export class GameEngine {
         ctx.restore();
       }
 
-      // Render Multi-Joint Articulated Enemy or Boss Rig!
-      renderArticulatedEnemy(ctx, e, this.worldTime);
+      // Render Multi-Joint Articulated Enemy or Boss Rig! (E2 elites draw scaled)
+      if (e.entityClass === 'elite' && e.scaleMult && e.scaleMult !== 1) {
+        ctx.save();
+        ctx.translate(e.x, e.y);
+        ctx.scale(e.scaleMult, e.scaleMult);
+        ctx.translate(-e.x, -e.y);
+        renderArticulatedEnemy(ctx, e, this.worldTime);
+        ctx.restore();
+      } else {
+        renderArticulatedEnemy(ctx, e, this.worldTime);
+      }
+
+      // E2 entity classes: elite rune ring + npc bubble
+      if (e.entityClass === 'elite') drawEliteRuneRing(ctx, e, this.worldTime);
+      if (e.entityClass === 'npc') drawNpcBubble(ctx, e, this.worldTime);
 
       const topOffset = e.isBoss ? 44 : 21;
 
@@ -5314,7 +5784,11 @@ export class GameEngine {
         ctx.fillText('!', e.x, e.y - topOffset - 6);
       }
 
-      if (!e.isBoss && e.hp < e.maxHp) {
+      if (e.entityClass === 'elite') {
+        // E2 elite: gold-framed bar + ★ nameplate (docs v2.2)
+        drawEliteHpBar(ctx, e, 1);
+        drawEliteNameplate(ctx, e);
+      } else if (!e.isBoss && e.hp < e.maxHp) {
         const bw = 26;
         const bx = e.x - bw / 2;
         const by = e.y - topOffset - 7;
@@ -6059,6 +6533,10 @@ export class GameEngine {
           hp: Math.max(0, activeBoss.hp),
           maxHp: activeBoss.maxHp,
           enraged: activeBoss.enraged,
+          // E2: catalog boss phase tick marks (BossHud bar lines)
+          ...(activeBoss.catalogKey && this.bossCatalogByKey.has(activeBoss.id)
+            ? { phaseMarks: bossPhaseTicks(this.bossCatalogByKey.get(activeBoss.id)!) }
+            : {}),
         }
       : null;
 

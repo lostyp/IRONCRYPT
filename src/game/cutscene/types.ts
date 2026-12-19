@@ -8,6 +8,7 @@
 export type {
   ActScript as ActCutsceneScript,
   ActPresentation as Presentation,
+  ActTrigger,
   ActTrigger as ActCutsceneTrigger,
   ActVolume,
   CutsceneBeat,

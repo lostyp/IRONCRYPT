@@ -1,0 +1,204 @@
+/**
+ * IRONCRYPT — entity class system (E2-a): enemy / elite / boss / npc.
+ *
+ * Pure logic + data, no DOM. The engine keeps only thin mount points:
+ *  - `rollEliteAffixes()` at elite spawn, numeric mults applied in createEnemy;
+ *  - `eliteDamageTakenMult()` inside damageEnemy, `eliteSpeedMult()` in AI;
+ *  - guaranteed sustain drops + meta.eliteKills on elite kill;
+ *  - npc entities are non-hostile: absolute damage immunity, excluded from
+ *    player auto-aim / pet attacks / projectiles, bubble + [E] interact.
+ *
+ * Bosses are data-driven via `../boss/bossCatalog.ts` (phase bullet tables).
+ */
+
+import type { EntityClass } from '../types';
+import type { LocalizedText } from '../story/types';
+
+export type { EntityClass };
+
+/* ------------------------------ elite affixes ----------------------------- */
+
+export interface EliteAffixDef {
+  id: string;
+  name: LocalizedText;
+  desc: LocalizedText;
+  /** Multiplies base max hp (stacks multiplicatively, applied once per roll). */
+  hpMul?: number;
+  /** Multiplies move speed. */
+  speedMul?: number;
+  /** Multiplies incoming damage (below 1 = tanky). */
+  damageTakenMul?: number;
+  /** Heals this many hp each time the elite damages the player. */
+  lifesteal?: number;
+  /** Enrage below this hp fraction (engine sets `enraged`). */
+  enrageBelow?: number;
+  /** Fires extra aimed bullets on its ranged attack. */
+  extraBullets?: number;
+}
+
+/**
+ * Strong-affix pool — exactly 6 entries (docs v2.2: elites roll 4–6 affixes).
+ * Kept aggressive but simple so the engine executes each with one hook.
+ */
+export const ELITE_AFFIXES: EliteAffixDef[] = [
+  {
+    id: 'affix_bulwark',
+    name: { zh: '铁壁', en: 'Bulwark' },
+    desc: { zh: '受到的伤害降低 15%', en: 'Takes 15% less damage' },
+    damageTakenMul: 0.85,
+  },
+  {
+    id: 'affix_vital',
+    name: { zh: '坚韧', en: 'Vital' },
+    desc: { zh: '生命值提高 40%', en: '+40% health' },
+    hpMul: 1.4,
+  },
+  {
+    id: 'affix_swift',
+    name: { zh: '迅捷', en: 'Swift' },
+    desc: { zh: '移动速度提高 25%', en: '+25% move speed' },
+    speedMul: 1.25,
+  },
+  {
+    id: 'affix_frenzy',
+    name: { zh: '狂怒', en: 'Frenzy' },
+    desc: { zh: '生命低于 35% 时狂暴', en: 'Enrages below 35% health' },
+    enrageBelow: 0.35,
+  },
+  {
+    id: 'affix_vampiric',
+    name: { zh: '嗜血', en: 'Vampiric' },
+    desc: { zh: '击中玩家时回复 2 点生命', en: 'Heals 2 hp when it hits you' },
+    lifesteal: 2,
+  },
+  {
+    id: 'affix_barrage',
+    name: { zh: '弹幕', en: 'Barrage' },
+    desc: { zh: '远程攻击额外发射 2 发弹丸', en: 'Ranged attacks fire 2 extra shots' },
+    extraBullets: 2,
+  },
+];
+
+export const ELITE_AFFIX_BY_ID: Record<string, EliteAffixDef> = Object.fromEntries(
+  ELITE_AFFIXES.map((a) => [a.id, a]),
+);
+
+/**
+ * Roll an elite's affixes: between `min` (4) and `max` (6) distinct affixes,
+ * shuffled from the pool. Deterministic under the injected rng (tests).
+ */
+export function rollEliteAffixes(rng: () => number = Math.random, min = 4, max = 6): string[] {
+  const pool = [...ELITE_AFFIXES.map((a) => a.id)];
+  // Fisher–Yates with the injected rng
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  const count = min + Math.floor(rng() * (max - min + 1));
+  return pool.slice(0, Math.min(count, pool.length));
+}
+
+/** Product of hpMul over rolled affixes (1 when none). */
+export function eliteHpMult(affixes: string[]): number {
+  return affixes.reduce((m, id) => m * (ELITE_AFFIX_BY_ID[id]?.hpMul ?? 1), 1);
+}
+
+export function eliteSpeedMult(affixes: string[]): number {
+  return affixes.reduce((m, id) => m * (ELITE_AFFIX_BY_ID[id]?.speedMul ?? 1), 1);
+}
+
+export function eliteDamageTakenMult(affixes: string[]): number {
+  return affixes.reduce((m, id) => m * (ELITE_AFFIX_BY_ID[id]?.damageTakenMul ?? 1), 1);
+}
+
+export function eliteLifesteal(affixes: string[]): number {
+  return affixes.reduce((a, id) => a + (ELITE_AFFIX_BY_ID[id]?.lifesteal ?? 0), 0);
+}
+
+export function eliteExtraBullets(affixes: string[]): number {
+  return affixes.reduce((a, id) => a + (ELITE_AFFIX_BY_ID[id]?.extraBullets ?? 0), 0);
+}
+
+/** Enrage threshold as an hp fraction, or null when no frenzy affix rolled. */
+export function eliteEnrageBelow(affixes: string[]): number | null {
+  for (const id of affixes) {
+    const below = ELITE_AFFIX_BY_ID[id]?.enrageBelow;
+    if (below !== undefined) return below;
+  }
+  return null;
+}
+
+/** Elite body scale: 1.25–1.35× (docs v2.2), seeded roll for determinism. */
+export function eliteScaleMult(rng: () => number = Math.random): number {
+  return 1.25 + rng() * 0.1;
+}
+
+/** Elite nameplate: ★ prefix + base name (HUD/canvas label). */
+export function eliteNameplate(baseName: string): string {
+  return `★ ${baseName}`;
+}
+
+/* --------------------------------- npcs ---------------------------------- */
+
+export interface NpcDef {
+  /** e.g. 'npc_act01_vigil'. */
+  id: string;
+  name: LocalizedText;
+  /** EnemyType used for the articulated sprite (visual base only). */
+  spriteBase: string;
+  /** Script id played when the player presses [E] (CutsceneDirector). */
+  cutsceneId: string;
+  /** Bubble while the player is far ('…' idle) vs near ('!' prompt). */
+  bubbleFar: '…';
+  bubbleNear: '!';
+  /** Interact distance in world units. */
+  interactRange: number;
+}
+
+/**
+ * Story NPC registry (act 01–10 first batch). Engine spawns these via
+ * `spawnNpc(id, x, y)`; [E] near one emits 'cutscene:npc_interact'.
+ */
+export const NPC_REGISTRY: Record<string, NpcDef> = {
+  npc_act01_vigil: {
+    id: 'npc_act01_vigil',
+    name: { zh: '守夜亡魂', en: 'Vigil Wraith' },
+    spriteBase: 'bone_knight',
+    cutsceneId: 'act01_intro',
+    bubbleFar: '…',
+    bubbleNear: '!',
+    interactRange: 84,
+  },
+  npc_act04_rin: {
+    id: 'npc_act04_rin',
+    name: { zh: '铃', en: 'Rin' },
+    spriteBase: 'flame_imp',
+    cutsceneId: 'act04_intro',
+    bubbleFar: '…',
+    bubbleNear: '!',
+    interactRange: 84,
+  },
+  npc_act07_aria_letter: {
+    id: 'npc_act07_aria_letter',
+    name: { zh: '艾莉亚的信使', en: "Aria's Courier" },
+    spriteBase: 'goblin_sniper',
+    cutsceneId: 'act07_intro',
+    bubbleFar: '…',
+    bubbleNear: '!',
+    interactRange: 84,
+  },
+};
+
+export function npcDef(id: string): NpcDef | undefined {
+  return NPC_REGISTRY[id];
+}
+
+/**
+ * Bubble state for an npc entity: '!' when the player is inside
+ * interactRange (prompt to press [E]), '…' otherwise; null while a cutscene
+ * is playing (the npc is on stage).
+ */
+export function npcBubbleState(def: NpcDef, distToPlayer: number, cutsceneActive: boolean): '!' | '…' | null {
+  if (cutsceneActive) return null;
+  return distToPlayer <= def.interactRange ? def.bubbleNear : def.bubbleFar;
+}

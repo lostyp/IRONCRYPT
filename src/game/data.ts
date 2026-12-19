@@ -766,7 +766,8 @@ const STORAGE_KEY = 'ironcrypt_meta_v4';
 const PRE_V4_KEYS = ['ironcrypt_meta_v3', 'ironcrypt_meta_v2', 'ironcrypt_meta_v1'] as const;
 /** Cascade: unreadable/missing v3 falls back to v2, then v1 (older saves migrate up). */
 
-const SCHEMA_VERSION = 3;
+/** Save schema version — aligned with STORAGE_KEY `ironcrypt_meta_v4` (E1-b). */
+const SCHEMA_VERSION = 4;
 
 export const DEFAULT_META: MetaProgress = {
   schemaVersion: SCHEMA_VERSION,

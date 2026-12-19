@@ -1,6 +1,6 @@
 import type { FragmentId } from './story/fragments';
 import { BIOMES, STAGES, TILE_SIZE, WEAPONS } from './data';
-import { BiomePalette, PickupItem, RoomDef, RoomType, TileType, WorldProp } from './types';
+import { BiomeId, BiomePalette, PickupItem, RoomDef, RoomType, TileType, WorldProp } from './types';
 
 export interface FragmentPoint {
   id: 'F1' | 'F2' | 'F3' | 'F4' | 'F5' | 'F6';
@@ -312,8 +312,39 @@ export function buildHubWorld(): GeneratedFloor {
   };
 }
 
-export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string[]): GeneratedFloor {
-  const stage = STAGES[Math.min(floorIndex, STAGES.length - 1)];
+/**
+ * E2: campaign/act segment overrides for the dungeon generator. Absent keys
+ * fall through to the STAGES entry for `floorIndex` (arena mode unchanged).
+ */
+export interface FloorGenOverrides {
+  roomCount?: number;
+  biomeId?: BiomeId;
+  stageLabel?: string;
+  isBossStage?: boolean;
+  bossType?: GeneratedFloor['bossType'];
+  bossName?: string;
+  bossSubtitle?: string;
+  /** Fixed combat-room wave count (ActFloorConfig.waves: 2|3). */
+  maxWavesOverride?: 2 | 3;
+  /** Campaign act segments: no secret rooms, no archive fragment points. */
+  noHiddenRooms?: boolean;
+  noFragments?: boolean;
+}
+
+export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string[]): GeneratedFloor;
+export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string[], opts: FloorGenOverrides): GeneratedFloor;
+export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string[], opts: FloorGenOverrides = {}): GeneratedFloor {
+  const stage = {
+    ...STAGES[Math.min(floorIndex, STAGES.length - 1)],
+    // E2 campaign overrides (act segments): roomCount/biome/label/boss fields.
+    ...(opts.roomCount !== undefined ? { roomCount: opts.roomCount } : {}),
+    ...(opts.biomeId !== undefined ? { biome: opts.biomeId } : {}),
+    ...(opts.stageLabel !== undefined ? { label: opts.stageLabel } : {}),
+    ...(opts.isBossStage !== undefined ? { isBossStage: opts.isBossStage } : {}),
+    ...(opts.bossType !== undefined ? { bossType: opts.bossType } : {}),
+    ...(opts.bossName !== undefined ? { bossName: opts.bossName } : {}),
+    ...(opts.bossSubtitle !== undefined ? { bossSubtitle: opts.bossSubtitle } : {}),
+  };
   const biome = BIOMES[stage.biome];
 
   const cellSpan = 20;
@@ -410,7 +441,13 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
 
     const cleared = type === 'start' || type === 'treasure' || type === 'merchant';
     const maxWaves =
-      type === 'boss' ? 1 : type === 'portal' ? 1 : type === 'combat' ? (floorIndex >= 3 ? 2 : randInt(1, 2)) : 0;
+      type === 'boss'
+        ? 1
+        : type === 'portal'
+          ? 1
+          : type === 'combat'
+            ? opts.maxWavesOverride ?? (floorIndex >= 3 ? 2 : randInt(1, 2))
+            : 0;
 
     rooms.push({
       id: cell.id,
@@ -453,7 +490,7 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
 
   /* ---- M2: hidden rooms + secret walls (2-2 = floorIndex 4, 3-2 = 7) ---- */
   const HIDDEN_FLOORS: Record<number, true> = { 4: true, 7: true };
-  if (HIDDEN_FLOORS[floorIndex]) {
+  if (!opts.noHiddenRooms && HIDDEN_FLOORS[floorIndex]) {
     const anchor = rooms.reduce((a, b) => (b.tx < a.tx ? b : a), rooms[0]);
     const hw = 11;
     const hh = 9;
@@ -506,7 +543,7 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
 
   /* ---- M2: archive fragment points (docs §4) ---- */
   const FRAG_BY_FLOOR: Record<number, FragmentId> = { 0: 'F1', 2: 'F2', 3: 'F3', 4: 'F4', 6: 'F5', 7: 'F6' };
-  const fragId = FRAG_BY_FLOOR[floorIndex];
+  const fragId = opts.noFragments ? undefined : FRAG_BY_FLOOR[floorIndex];
   if (fragId) {
     const centerOf = (r: RoomDef) => ({
       x: (r.tx + r.tw / 2) * TILE_SIZE,
@@ -1061,4 +1098,47 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
     bossSubtitle: stage.bossSubtitle,
     isHub: false,
   };
+}
+
+/** Volume id → biome palette id (campaign act segments). */
+export function volumeBiomeId(volume: 'catacombs' | 'frost' | 'citadel'): BiomeId {
+  return volume; // BiomeId is intentionally the same union
+}
+
+/**
+ * E2: campaign act-segment floor — ActFloorConfig-driven (3 segments × 7–9
+ * rooms, waves 2–3). Segment 3's farthest room is the act-boss room; the
+ * engine spawns the catalog boss there and emits campaign events.
+ */
+export function generateCampaignFloor(
+  act: number,
+  segment: 1 | 2 | 3,
+  cfg: {
+    volume: 'catacombs' | 'frost' | 'citadel';
+    title: { zh: string; en: string };
+    rooms: number;
+    waves: 2 | 3;
+    bossKey?: string;
+    bossName?: string;
+    bossSubtitle?: string;
+  },
+  actIndex = 1,
+): GeneratedFloor {
+  const isBossStage = segment === 3 && Boolean(cfg.bossKey);
+  return generateDungeonFloor((actIndex - 1) * 3 + (segment - 1), [], {
+    roomCount: cfg.rooms,
+    biomeId: volumeBiomeId(cfg.volume),
+    stageLabel: `ACT${String(act).padStart(2, '0')} · ${segment}/3`,
+    isBossStage,
+    ...(isBossStage && cfg.bossKey
+      ? {
+          bossType: cfg.bossKey as GeneratedFloor['bossType'],
+          bossName: cfg.bossName ?? cfg.bossKey,
+          bossSubtitle: cfg.bossSubtitle ?? '',
+        }
+      : {}),
+    maxWavesOverride: cfg.waves,
+    noHiddenRooms: true,
+    noFragments: true,
+  });
 }
