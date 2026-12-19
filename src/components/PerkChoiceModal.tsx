@@ -42,9 +42,11 @@ const KEYSTONE_IDS = new Set([
 interface PerkChoiceModalProps {
   offer: PerkOffer;
   onPick: (id: string) => void;
+  /** V1-A: shrine-echo bonus reroll (redraw the current 3 choices). */
+  onReroll?: () => void;
 }
 
-export const PerkChoiceModal: React.FC<PerkChoiceModalProps> = ({ offer, onPick }) => {
+export const PerkChoiceModal: React.FC<PerkChoiceModalProps> = ({ offer, onPick, onReroll }) => {
   const { lang, t } = useI18n();
   const [selected, setSelected] = useState(0);
   const [iconFailed, setIconFailed] = useState<Record<string, boolean>>({});
@@ -123,6 +125,19 @@ export const PerkChoiceModal: React.FC<PerkChoiceModalProps> = ({ offer, onPick 
       <h2 className="font-pixel-display text-lg text-[#fde047] tracking-wider">{t('perk.title')}</h2>
       {offer.source === 'boss' && (
         <div className="text-[10px] font-pixel-display text-[#38bdf8]">{t('perk.bossRefill')}</div>
+      )}
+      {/* V1-A: 圣像回声 bonus reroll — redraws the current offer, stays paused */}
+      {(offer.rerollsLeft ?? 0) > 0 && onReroll && (
+        <button
+          type="button"
+          onClick={() => {
+            audio.uiClick();
+            onReroll();
+          }}
+          className="pixel-frame-dark px-3 py-1.5 text-[10px] font-pixel-display text-[#7dd3fc] hover:text-[#bae6fd] cursor-pointer"
+        >
+          {lang === 'zh' ? `↻ 回声重抽（余 ${offer.rerollsLeft}）` : `↻ Echo reroll (${offer.rerollsLeft} left)`}
+        </button>
       )}
       <div className="flex flex-wrap justify-center gap-4 max-w-4xl">
         {offer.choices.map((def, i) => {

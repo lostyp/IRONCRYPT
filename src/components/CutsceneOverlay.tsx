@@ -43,6 +43,8 @@ interface CutsceneOverlayProps {
   onSkip(): void;
   onChoose(choiceIdOrIndex: string | number): void;
   onMoveChoice(delta: number): void;
+  /** V1-A: shared engine FX channel (shake / white flash / hitstop). */
+  onFx?(fx: { shake?: number; flash?: boolean; hitstopMs?: number }): void;
 }
 
 const BRONZE = '#5a3e28';
@@ -70,6 +72,10 @@ interface StickyCg {
   cg: string;
   kenBurns?: KenBurnsDir;
   ambientFx?: AmbientFx;
+  /** cg beat index (Ken Burns replays per beat). */
+  beatIndex: number;
+  /** cg beat holdMs (Ken Burns duration syncs to it; fallback 2600). */
+  holdMs: number;
 }
 
 /** Scan backwards from beatIndex to the most recent cg beat (sticky CG). */
@@ -78,7 +84,7 @@ function stickyCg(state: CutsceneState): StickyCg | null {
   if (!script) return null;
   for (let i = Math.min(state.beatIndex, script.beats.length - 1); i >= 0; i--) {
     const b = script.beats[i];
-    if (b && b.kind === 'cg') return { cg: b.cg, kenBurns: b.kenBurns, ambientFx: b.ambientFx };
+    if (b && b.kind === 'cg') return { cg: b.cg, kenBurns: b.kenBurns, ambientFx: b.ambientFx, beatIndex: i, holdMs: b.holdMs ?? 2600 };
   }
   return null;
 }
@@ -259,6 +265,7 @@ export function CutsceneOverlay({
   onSkip,
   onChoose,
   onMoveChoice,
+  onFx,
 }: CutsceneOverlayProps) {
   const script = state.activeScript;
   const [cgFailed, setCgFailed] = useState<Record<string, boolean>>({});
@@ -266,6 +273,8 @@ export function CutsceneOverlay({
   const [showHistory, setShowHistory] = useState(false);
   const [shakeOn, setShakeOn] = useState(false);
   const [flashKey, setFlashKey] = useState(0);
+  /** V1-A JRPG typewriter: chars revealed so far on the current line (26ms/字). */
+  const [typedChars, setTypedChars] = useState(0);
   const skipBusyRef = useRef(false);
 
   const line = useMemo(() => {
@@ -289,16 +298,40 @@ export function CutsceneOverlay({
     return () => cancelAnimationFrame(raf);
   }, [script, onTick]);
 
-  /* line effects: shake / flash (per beat change) */
+  /* line effects: shake / flash (per beat change) — also drive the shared
+   * engine FX channel (cutsceneFx) so演出与战斗共用同一套震屏/闪白/顿帧. */
   useEffect(() => {
     if (!line?.effect) return;
     if (line.effect === 'shake') {
       setShakeOn(true);
+      onFx?.({ shake: 9.5, hitstopMs: 45 });
       const t = window.setTimeout(() => setShakeOn(false), 500);
       return () => window.clearTimeout(t);
     }
-    if (line.effect === 'flash') setFlashKey((k) => k + 1);
-  }, [line]);
+    if (line.effect === 'flash') {
+      setFlashKey((k) => k + 1);
+      onFx?.({ flash: true, hitstopMs: 65 });
+    }
+  }, [line, onFx]);
+
+  /* V1-A JRPG typewriter: 26ms/字; restart on every line beat. */
+  const fullLineText = line ? pickText(line.text, lang) : '';
+  useEffect(() => {
+    setTypedChars(0);
+    if (!line) return;
+    const full = pickText(line.text, lang);
+    if (!full) return;
+    const iv = window.setInterval(() => {
+      setTypedChars((n) => {
+        if (n >= full.length) {
+          window.clearInterval(iv);
+          return n;
+        }
+        return n + 1;
+      });
+    }, 26);
+    return () => window.clearInterval(iv);
+  }, [line, lang]);
 
   const isChoice = state.phase === 'choice';
   const presentation = script?.presentation ?? 'cinematic';
@@ -315,9 +348,17 @@ export function CutsceneOverlay({
   }, [skippable, isChoice, onSkip]);
 
   const advanceOrChoose = useCallback(() => {
-    if (isChoice) onChoose(state.selectedChoice);
-    else onAdvance();
-  }, [isChoice, onChoose, onAdvance, state.selectedChoice]);
+    if (isChoice) {
+      onChoose(state.selectedChoice);
+      return;
+    }
+    // JRPG typewriter: first press completes the line, second advances.
+    if (line && typedChars < fullLineText.length) {
+      setTypedChars(fullLineText.length);
+      return;
+    }
+    onAdvance();
+  }, [isChoice, onChoose, onAdvance, state.selectedChoice, line, typedChars, fullLineText]);
 
   /* capture-phase keyboard: the cutscene owns the screen */
   useEffect(() => {
@@ -398,23 +439,34 @@ export function CutsceneOverlay({
   const kenBurnsClass = sticky?.kenBurns ? KEN_BURNS_CLASS[sticky.kenBurns] : 'cut-kenburns-in';
 
   const bundle = ACT_BUNDLES_BY_ACT[script.act];
-  const bossName = pickText(bundle?.boss?.name, lang);
+  // V1-A P1: boss_entrance card prefers the first NON-ash speaker name in the
+  // script beats (e.g. the hidden boss introduces itself), falling back to the
+  // bundle's boss name.
+  const entranceBeat = isBossEntrance
+    ? script.beats.find(
+        (b): b is Extract<typeof b, { kind: 'line' }> =>
+          b.kind === 'line' && b.speakerId !== 'ash' && Boolean(b.speakerName),
+      )
+    : null;
+  const bossName = entranceBeat?.speakerName
+    ? pickText(entranceBeat.speakerName, lang)
+    : pickText(bundle?.boss?.name, lang);
   const actTitle = pickText(bundle?.title, lang);
 
   const speakerName = line?.speakerName ? pickText(line.speakerName, lang) : '';
-  const lineText = line ? pickText(line.text, lang) : '';
+  const lineText = line ? pickText(line.text, lang).slice(0, typedChars) : '';
   const bustSrc = line?.portrait ? `${STORY_ASSET_BASE}/${line.portrait}.png` : null;
   const bustFailed = line?.portrait ? Boolean(portraitFailed[line.portrait]) : false;
   const bustSide = line?.side === 'right' ? 'right' : 'left';
   const isNarrator = !line || line.side === 'narrator' || !line.side;
 
-  const choiceList = isChoice ? script.choice?.choices ?? [] : [];
+  const choiceList = isChoice ? state.visibleChoices : [];
 
   const subtitleBlock = (large: boolean) => (
     <div
       key={`sub-${state.beatIndex}`}
       className={`relative z-10 mx-auto w-[min(92vw,860px)] ${large ? 'mb-[2.5vh]' : ''}`}
-      style={{ animation: 'cutSubtitleIn 0.35s ease-out both' }}
+      style={{ animation: 'cutSubtitleIn 0.35s ease-out both', pointerEvents: isBanner ? 'auto' : undefined }}
     >
       <div
         className="flex items-end gap-3 px-4 py-3"
@@ -470,6 +522,7 @@ export function CutsceneOverlay({
   return (
     <div
       className={`fixed inset-0 z-50 ${shakeOn ? 'cut-shaking' : ''}`}
+      style={isBanner ? { pointerEvents: 'none' } : undefined}
       onPointerDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
       onMouseUp={(e) => e.stopPropagation()}
@@ -483,10 +536,15 @@ export function CutsceneOverlay({
         <div className="absolute inset-0" style={{ background: isBossEntrance ? 'rgba(9, 10, 15, 0.78)' : IRON_DEEP }} />
       )}
 
-      {/* full-bleed CG stage + Ken Burns + ambient particles (not in banner mode) */}
+      {/* full-bleed CG stage + Ken Burns + ambient particles (not in banner mode);
+          V1-A: Ken Burns duration syncs to the cg beat's holdMs and replays per beat */}
       {!isBanner && (
         <div className={`absolute inset-0 overflow-hidden ${isCinematic ? 'top-[11vh] bottom-[11vh]' : ''}`}>
-          <div key={cgKey} className={`w-full h-full ${kenBurnsClass}`}>
+          <div
+            key={`cg-${sticky?.beatIndex ?? 0}-${cgKey}`}
+            className={`w-full h-full ${kenBurnsClass}`}
+            style={{ animationDuration: `${sticky?.holdMs ?? 2600}ms` }}
+          >
             <img
               src={cgSrc}
               alt=""
@@ -563,7 +621,7 @@ export function CutsceneOverlay({
       >
         {/* choice prompt (theater-style panel, still per presentation zone) */}
         {isChoice && script.choice && (
-          <div className="mx-auto w-[min(92vw,720px)] mb-4 pixel-frame-dark px-4 py-4">
+          <div className="mx-auto w-[min(92vw,720px)] mb-4 pixel-frame-dark px-4 py-4" style={isBanner ? { pointerEvents: 'auto' } : undefined}>
             <p className="font-pixel-display text-sm mb-3 text-center" style={{ color: GOLD_LIGHT }}>
               {pickText(script.choice.prompt, lang)}
             </p>
@@ -589,9 +647,9 @@ export function CutsceneOverlay({
         {isChoice ? null : subtitleBlock(isCinematic || isBossEntrance)}
       </div>
 
-      {/* top-right controls: skip / history */}
+      {/* top-right controls: skip / history (clickable even in banner mode) */}
       {!showHistory && (
-        <div className="absolute top-3 right-3 z-40 flex items-center gap-2">
+        <div className="absolute top-3 right-3 z-40 flex items-center gap-2" style={{ pointerEvents: 'auto' }}>
           {skippable && !isChoice && (
             <button
               className="pixel-frame-dark px-3 py-1.5 text-[10px] font-pixel-display text-[#e2c9a0] active:translate-y-[1px] cursor-pointer"
@@ -612,7 +670,7 @@ export function CutsceneOverlay({
 
       {/* history panel */}
       {showHistory && (
-        <div className="absolute inset-0 z-50 bg-black/85 flex items-center justify-center p-6">
+        <div className="absolute inset-0 z-50 bg-black/85 flex items-center justify-center p-6" style={{ pointerEvents: 'auto' }}>
           <div className="pixel-frame-dark w-[min(92vw,720px)] max-h-[80vh] flex flex-col">
             <div className="flex items-center justify-between px-4 pt-3 pb-2 border-b-2 border-[#090a0f]">
               <h3 className="font-pixel-display text-sm" style={{ color: BRONZE_LIGHT }}>LOG</h3>

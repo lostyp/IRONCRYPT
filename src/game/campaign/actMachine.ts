@@ -152,10 +152,11 @@ export interface ActFloorConfig {
 }
 
 const VOLUME_FLOOR_CFG: Record<VolumeId, ActFloorConfig[]> = {
+  // V1-A 厚度拍板：卷一每段 7 房 → 8 房（3 段 × 8 = 24 房/幕）。
   catacombs: [
-    { segment: 1, rooms: 7, waves: 2, enemiesPerWave: [5, 7], eliteCount: 0, envModifier: false },
-    { segment: 2, rooms: 7, waves: 2, enemiesPerWave: [5, 7], eliteCount: 1, envModifier: false },
-    { segment: 3, rooms: 7, waves: 3, enemiesPerWave: [5, 7], eliteCount: 1, envModifier: false },
+    { segment: 1, rooms: 8, waves: 2, enemiesPerWave: [5, 7], eliteCount: 0, envModifier: false },
+    { segment: 2, rooms: 8, waves: 2, enemiesPerWave: [5, 7], eliteCount: 1, envModifier: false },
+    { segment: 3, rooms: 8, waves: 3, enemiesPerWave: [5, 7], eliteCount: 1, envModifier: false },
   ],
   frost: [
     { segment: 1, rooms: 8, waves: 2, enemiesPerWave: [6, 8], eliteCount: 1, envModifier: false },

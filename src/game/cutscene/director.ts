@@ -49,7 +49,16 @@ export interface CutsceneState {
   selectedChoice: number;
   /** ms left on the current cg/fade auto-advance; null = wait for input. */
   holdRemainingMs: number | null;
+  /**
+   * V1-A P2: `requiresFlag`-filtered choices for the open prompt, carried in
+   * state so CutsceneOverlay renders exactly these (by id). Empty while no
+   * choice phase is open.
+   */
+  visibleChoices: ActCutsceneChoice[];
 }
+
+/** Re-exported choice shape (ActScript['choice']['choices'][number]). */
+export type ActCutsceneChoice = NonNullable<ActCutsceneScript['choice']>['choices'][number];
 
 export interface CutsceneDirectorOptions {
   getMeta(): MetaProgress;
@@ -159,6 +168,7 @@ export class CutsceneDirector {
     history: [],
     selectedChoice: 0,
     holdRemainingMs: null,
+    visibleChoices: [],
   };
 
   private listeners = new Set<(s: CutsceneState) => void>();
@@ -252,6 +262,7 @@ export class CutsceneDirector {
       history: [],
       selectedChoice: 0,
       holdRemainingMs: this.holdFor(script.beats[0]),
+      visibleChoices: [],
     });
     this.opts.requirePause(true);
     this.opts.bus?.emit('cutscene:started', { scriptId: script.id });
@@ -292,7 +303,13 @@ export class CutsceneDirector {
       return;
     }
     if (script.choice && script.choice.choices.length > 0) {
-      this.setState({ phase: 'choice', history, holdRemainingMs: null, selectedChoice: this.firstEnabledChoice(script) });
+      this.setState({
+        phase: 'choice',
+        history,
+        holdRemainingMs: null,
+        selectedChoice: this.firstEnabledChoice(script),
+        visibleChoices: this.visibleChoices(),
+      });
       return;
     }
     this.finish(script);
@@ -389,7 +406,15 @@ export class CutsceneDirector {
     this.opts.bus?.emit('cutscene:ended', { scriptId: script.id, skipped });
 
     const followUp = this.followUps.shift();
-    this.setState({ activeScript: null, beatIndex: 0, phase: 'idle', history: [], selectedChoice: 0, holdRemainingMs: null });
+    this.setState({
+      activeScript: null,
+      beatIndex: 0,
+      phase: 'idle',
+      history: [],
+      selectedChoice: 0,
+      holdRemainingMs: null,
+      visibleChoices: [],
+    });
 
     if (followUp) {
       const nextScript = this.scriptById(followUp);

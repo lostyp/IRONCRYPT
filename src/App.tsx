@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CodexModal } from './components/CodexModal';
 import { CutsceneOverlay } from './components/CutsceneOverlay';
+import { ForgeModal } from './components/ForgeModal';
 import { GameHud } from './components/GameHud';
 import { HubModals } from './components/HubModals';
 import { FloorMapModal, PauseModal, RunSummaryModal } from './components/Overlays';
 import { PerkChoiceModal } from './components/PerkChoiceModal';
+import { ShrineModal } from './components/ShrineModal';
 import { StoryOverlay } from './components/StoryOverlay';
 import { TitleScreen } from './components/TitleScreen';
 import { audio } from './game/audio';
@@ -21,6 +23,7 @@ import { StoryManager, type StoryRuntimeState } from './game/story/storyManager'
 import { onAssetsLoaded, preloadGameAssets } from './game/sprites';
 import type { PerkOffer } from './game/build/buildManager';
 import { GameScreen, HeroId, HubModalType, HudSnapshot, MetaProgress, RoomType, RunSummary } from './game/types';
+import type { ShrineDef } from './game/world/shrines';
 import { useMemo } from 'react';
 
 export default function App() {
@@ -62,12 +65,17 @@ export default function App() {
     history: [],
     selectedChoice: 0,
     holdRemainingMs: null,
+    visibleChoices: [],
   }));
   const cutsceneRef = useRef<CutsceneDirector | null>(null);
   /** Mutex gate: BuildManager perk 3-choice open → cutscene starts queue up. */
   const perkOpenRef = useRef<boolean>(false);
   /** E2-b: title-screen campaign select (30 acts + heritage loadout). */
   const [campaignSelectOpen, setCampaignSelectOpen] = useState<boolean>(false);
+  /** V1-A M3: shrine / forge run overlays (engine holds the pause). */
+  const [shrineOffer, setShrineOffer] = useState<{ shrine: ShrineDef; used: boolean } | null>(null);
+  const [forgeOpen, setForgeOpen] = useState<boolean>(false);
+  const [forgeTick, setForgeTick] = useState<number>(0);
   const availableRelicIds = useMemo(() => RELICS.map((r) => r.id), []);
 
   const screenRef = useRef<GameScreen>(screen);
@@ -278,6 +286,17 @@ export default function App() {
     const unsubNpcCut = gameBus.on('cutscene:npc_interact', ({ scriptId }) => {
       cutsceneDirector.playById(scriptId);
     });
+    // V1-A M3: 圣像 [E] → ShrineModal (engine holds the 'shrine' pause; the
+    // App pops it on close via engine.closeShrine()).
+    const unsubShrine = gameBus.on('shrine:offer', ({ shrineId, used }) => {
+      const offer = engine.shrineOffer(shrineId);
+      if (offer) setShrineOffer({ shrine: offer.shrine, used });
+    });
+    // V1-A M3: 熔炉 [E] → ForgeModal (engine holds the 'forge' pause).
+    const unsubForge = gameBus.on('forge:offer', () => {
+      setForgeTick((t) => t + 1);
+      setForgeOpen(true);
+    });
     // Campaign act clear returns to the sanctuary inside the engine
     // (completeCampaignAct → enterHub): sync the App screen + overlays.
     const unsubHub = gameBus.on('hub:entered', () => {
@@ -339,15 +358,38 @@ export default function App() {
         enemyInfo: () => JSON.stringify(engine.devEnemyInfo()),
         /* direct engine handle for DEV staging (QA screenshots) */
         engine: () => engine,
+        /* ---- V1-A M3 staging: 圣像 / 熔炉 / 煤球 / 演出 ---- */
+        grantCoins: (n?: unknown) => {
+          engine.addRunCoins(Number(n) || 100);
+          return `coins +${Number(n) || 100}`;
+        },
+        prayShrine: (id?: unknown) => String(engine.prayShrine(String(id ?? 'shrine_war'))),
+        smashShrine: (id?: unknown) => String(engine.smashShrine(String(id ?? 'shrine_war'))),
+        reforgeWeapon: (i?: unknown, slot?: unknown, keep?: unknown) =>
+          String(engine.reforgeWeapon(Number(i) || 0, slot === undefined ? undefined : Number(slot), Boolean(keep))),
+        catFx: (fx?: unknown) => {
+          engine.cutsceneFx((fx ?? {}) as { shake?: number; flash?: boolean; hitstopMs?: number });
+          return 'fx fired';
+        },
+        catInfo: () => JSON.stringify(engine.devCatInfo()),
       };
     }
 
-    // M2 step ④: event rooms → EventOverlay (story-mutex: defer while a
-    // cutscene plays; the room:entered for an event room fires once per room).
-    const unsubEventRoom = gameBus.on('room:entered', ({ type, floorId }) => {
+    // M2 step ④: event rooms → EventOverlay. V1-A campaign: the room's
+    // act-bundle event (ACT_BUNDLES[act].events, placed by the dungeon gen);
+    // arena floors keep the classic random-pick flow. Story/cutscene mutex:
+    // defer while another script plays (room:entered fires once per room).
+    const unsubEventRoom = gameBus.on('room:entered', ({ type, roomId, floorId }) => {
       if (type !== 'event') return;
       const sm = storyManagerRef.current;
       if (!sm || storyStateRef.current.activeScript) return; // story-mutex
+      if (engine.isCampaignRun) {
+        const def = engine.campaignEventForRoom(roomId);
+        if (!def || metaRef.current.seenScripts.includes(def.id)) return;
+        engineRef.current?.pushPause('event');
+        setActiveEvent(def);
+        return;
+      }
       const act = Number(floorId.split('-')[0]) as 1 | 2 | 3;
       const seen = metaRef.current.seenScripts;
       const pool = (EVENTS_BY_ACT[act] || []).filter((e) => !seen.includes(e.id));
@@ -372,6 +414,8 @@ export default function App() {
       unsubBossRoom();
       unsubBossDef();
       unsubNpcCut();
+      unsubShrine();
+      unsubForge();
       unsubHub();
       gameBus.clear();
       engine.destroy();
@@ -386,6 +430,28 @@ export default function App() {
     const res = engine.build.pickPerk(id);
     if (res.shieldRefill > 0) engine.grantPerkShieldRefill();
     setPerkOffer(null);
+  }, []);
+
+  /** V1-A: shrine-echo bonus reroll — redraw the CURRENT perk 3-choice. */
+  const handlePerkReroll = useCallback(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    const next = engine.build.rerollCurrentOffer();
+    if (next) setPerkOffer(next);
+  }, []);
+
+  /** V1-A: shared engine FX channel for CutsceneOverlay line effects. */
+  const handleCutsceneFx = useCallback((fx: { shake?: number; flash?: boolean; hitstopMs?: number }) => {
+    engineRef.current?.cutsceneFx(fx);
+  }, []);
+
+  /** ForgeModal props snapshot (re-read per forgeTick remount). */
+  const forgeSnapshot = forgeOpen && screen === 'PLAYING' ? engineRef.current?.forgeState() : null;
+
+  /** V1-A M3: 圣像双选结算 (pray / smash both close + release the 'shrine' pause). */
+  const handleShrineClose = useCallback(() => {
+    engineRef.current?.closeShrine();
+    setShrineOffer(null);
   }, []);
 
   const handleStartRun = useCallback((startFloorIndex: number = 0, startingCoins: number = 0) => {
@@ -545,7 +611,48 @@ export default function App() {
       )}
 
       {/* M2: perk 3-choice (floor/boss transitions; must pick one) */}
-      {perkOffer && screen === 'PLAYING' && <PerkChoiceModal offer={perkOffer} onPick={handlePerkPick} />}
+      {perkOffer && screen === 'PLAYING' && (
+        <PerkChoiceModal offer={perkOffer} onPick={handlePerkPick} onReroll={handlePerkReroll} />
+      )}
+
+      {/* V1-A M3: 圣像双选 (pray / smash; engine settles gold, blessings, ambush) */}
+      {shrineOffer && screen === 'PLAYING' && (
+        <ShrineModal
+          shrine={shrineOffer.shrine}
+          gold={hud?.coins ?? 0}
+          alreadyUsed={shrineOffer.used}
+          lang={lang}
+          onPray={() => {
+            engineRef.current?.prayShrine(shrineOffer.shrine.id);
+            handleShrineClose();
+          }}
+          onSmash={() => {
+            engineRef.current?.smashShrine(shrineOffer.shrine.id);
+            handleShrineClose();
+          }}
+          onClose={handleShrineClose}
+        />
+      )}
+
+      {/* V1-A M3: 重铸熔炉 (affix slots live-effective; keep-old = 保底) */}
+      {forgeOpen && screen === 'PLAYING' && forgeSnapshot && (
+        <ForgeModal
+          weapons={forgeSnapshot.weapons}
+          gold={forgeSnapshot.gold}
+          volume={forgeSnapshot.volume}
+          rerollsUsed={forgeSnapshot.rerollsUsed}
+          maxRerolls={forgeSnapshot.maxRerolls}
+          lang={lang}
+          onReforge={(weaponIndex, slotIndex, keepOld) => {
+            engineRef.current?.reforgeWeapon(weaponIndex, slotIndex, keepOld);
+            setForgeTick((t) => t + 1);
+          }}
+          onClose={() => {
+            engineRef.current?.closeForge();
+            setForgeOpen(false);
+          }}
+        />
+      )}
 
       {/* Sanctuary Hub Modals (Upgrades / Armory / Chronicle / Crypt Gate) */}
       <HubModals
@@ -637,6 +744,7 @@ export default function App() {
           onSkip={() => cutsceneRef.current?.skip()}
           onChoose={(c) => cutsceneRef.current?.choose(c)}
           onMoveChoice={(d) => cutsceneRef.current?.moveChoice(d)}
+          onFx={handleCutsceneFx}
         />
       )}
     </main>

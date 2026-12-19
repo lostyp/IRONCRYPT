@@ -45,10 +45,10 @@ function makeBusHarness() {
 /* (a) ActFloorConfig — 3-segment volume progression                   */
 /* ------------------------------------------------------------------ */
 
-test('ActFloorConfig — volume progression: rooms 21 / 24 / 26, waves, elites, env modifiers', () => {
-  const catacombs = actFloorConfigs(1); // vol I · 石墓
-  assert.deepEqual(catacombs.map((s) => s.rooms), [7, 7, 7]);
-  assert.equal(catacombs.reduce((a, s) => a + s.rooms, 0), 21);
+test('ActFloorConfig — volume progression: rooms 24 / 24 / 26, waves, elites, env modifiers', () => {
+  const catacombs = actFloorConfigs(1); // vol I · 石墓 (V1-A: 7→8 rooms/segment = 24/act)
+  assert.deepEqual(catacombs.map((s) => s.rooms), [8, 8, 8]);
+  assert.equal(catacombs.reduce((a, s) => a + s.rooms, 0), 24);
   assert.deepEqual(catacombs.map((s) => s.waves), [2, 2, 3]);
   assert.deepEqual(catacombs.map((s) => s.eliteCount), [0, 1, 1]);
   assert.deepEqual(catacombs.map((s) => s.envModifier), [false, false, false]);

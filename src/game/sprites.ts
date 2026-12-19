@@ -586,6 +586,60 @@ const FORGE_GRID = [
   '.##################.',
 ];
 
+/* V1-A M3 wiring: 圣像房 / 熔炉房 props (campaign special rooms). */
+const SHRINE_STATUE_PAL: Record<string, string> = {
+  '#': O,
+  's': '#475569',
+  'S': '#94a3b8',
+  'd': '#1f2937',
+  'g': '#f59e0b',
+  'G': '#fde047',
+  'c': '#c99762',
+};
+
+const SHRINE_STATUE_GRID = [
+  '.....######.....',
+  '....#SSSSSS#....',
+  '...#SSssssSS#...',
+  '...#SssggssS#...',
+  '...#SsgGGgsS#...',
+  '...#SSssssSS#...',
+  '..#SSSssssSSS#..',
+  '.#SSSSSSSSSSSS#.',
+  '.#SssSSSSSSssS#.',
+  '.#SssSSSSSSssS#.',
+  '#SSSdSSSSSSdSSS#',
+  '#SddSddSSddSddS#',
+  '#dddddddddddddd#',
+  '.##############.',
+];
+
+const FORGE_ANVIL_PAL: Record<string, string> = {
+  '#': O,
+  's': '#4b5563',
+  'S': '#9ca3af',
+  'd': '#1f2937',
+  'f': '#f97316',
+  'F': '#fde047',
+  'g': '#c99762',
+};
+
+const FORGE_ANVIL_GRID = [
+  '...############...',
+  '..#SSssssssssSS#..',
+  '.#SSss#dddd#sSS#..',
+  '.#Sss#dffffd#sS#..',
+  '.#Sss#dfFFfd#sS#..',
+  '.#Sss#dffffd#sS#..',
+  '.#SSss#dddd#sSS#..',
+  '..#SSsssssssSS#...',
+  '..#SgggggggggS#...',
+  '..#SSSssssSSSS#...',
+  '.#SSSSSSSSSSSSSS#.',
+  '.#dddddddddddddd#.',
+  '.################.',
+];
+
 const ARMORY_PAL: Record<string, string> = {
   '#': O,
   'w': '#78350f',
@@ -1478,6 +1532,10 @@ export function getEntitySprite(key: string): SpriteEntry {
       return bakeSprite(key, ANVIL_GRID, ANVIL_PAL, 2);
     case 'forge':
       return bakeSprite(key, FORGE_GRID, FORGE_PAL, 2);
+    case 'shrine_statue':
+      return bakeSprite(key, SHRINE_STATUE_GRID, SHRINE_STATUE_PAL, 2);
+    case 'forge_anvil':
+      return bakeSprite(key, FORGE_ANVIL_GRID, FORGE_ANVIL_PAL, 2);
     case 'armory':
       return bakeSprite(key, ARMORY_GRID, ARMORY_PAL, 2);
     case 'scroll_desk':

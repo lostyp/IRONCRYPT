@@ -58,6 +58,11 @@ export interface GameEventMap {
   'campaign:segment_entered': { act: number; segment: 1 | 2 | 3 };
   /** An act boss node was defeated (bossKey = actBossKey(act)). */
   'campaign:boss_defeated': { act: number; bossKey: string };
+  /* ---- V1-A M3 wiring: 圣像 / 熔炉 (engine → App overlays) ---- */
+  /** [E] at a 圣像: App opens ShrineModal (engine holds the 'shrine' pause). */
+  'shrine:offer': { shrineId: string; used: boolean };
+  /** [E] at the 重铸熔炉: App opens ForgeModal (engine holds the 'forge' pause). */
+  'forge:offer': null;
 }
 
 type Handler<K extends keyof GameEventMap> = (payload: GameEventMap[K]) => void;

@@ -1,6 +1,8 @@
 /**
- * IRONCRYPT E2-a — boss catalog + pattern runner tests.
- * (a) 卷一 coverage: every Act 01–10 bundle boss resolves to a catalog entry
+ * IRONCRYPT E2-a / V1-A — boss catalog + pattern runner tests.
+ * (a) FULL sweep: every Act 01–29 bundle boss resolves to a catalog entry +
+ *     the 3 hidden bosses (32 entries)
+ * (a2) V1-A HP pass: 卷一 mids 500→740, Warden 1020, Lampwright 780
  * (b) focus keys boss_act01_otto / boss_warden: 3 ordered phases, non-empty
  *     pattern tables, correct phase resolution + HP-bar tick marks
  * (c) patternRunner: ring/aimed/wall/summon fire, spiral persists, charge
@@ -16,10 +18,13 @@ import {
   type BossPatternHost,
 } from '../src/game/boss/patternRunner';
 
-/* --------------------------- (a) 卷一 coverage ---------------------------- */
+/* --------------------------- (a) coverage ---------------------------- */
 
-test('every Act 01–10 bundle boss id resolves to a catalog entry', () => {
-  for (let act = 1; act <= 10; act++) {
+const HIDDEN_BOSS_KEYS = ['boss_pale_mirror', 'boss_oathbroken', 'boss_abyss_echo'] as const;
+
+/** V1-A: full sweep — every Act 01–29 bundle boss + the 3 hidden bosses. */
+test('every Act 01–29 bundle boss id resolves to a catalog entry (+ 3 hidden)', () => {
+  for (let act = 1; act <= 29; act++) {
     const id = ACT_BUNDLES_BY_ACT[act].boss?.id;
     assert.ok(id, `act ${act} bundle declares a boss`);
     const entry = bossEntry(id);
@@ -28,10 +33,43 @@ test('every Act 01–10 bundle boss id resolves to a catalog entry', () => {
     assert.ok(entry.phases.length >= 2, `${id} has ≥2 phases`);
     assert.ok(entry.base.hp > 0 && entry.base.speed > 0 && entry.base.radius > 0);
   }
-  // registry integrity: unique keys, acts 1..10 only in the E2-a batch
-  const acts = Object.values(BOSS_CATALOG).map((e) => e.act);
+  // Act 30 has no act boss (final trial = Boss Rush entrance)
+  assert.ok(!ACT_BUNDLES_BY_ACT[30].boss, 'act 30 declares no boss');
+  // 3 hidden bosses present with their own entries
+  for (const key of HIDDEN_BOSS_KEYS) {
+    const entry = bossEntry(key);
+    assert.ok(entry, `hidden boss ${key} has a catalog entry`);
+    assert.equal(entry.phases.length >= 2, true, `${key} has ≥2 phases`);
+  }
+  // registry integrity: unique keys, act coverage = 1..29 + hidden acts 14/24/27
   assert.equal(new Set(Object.keys(BOSS_CATALOG)).size, Object.keys(BOSS_CATALOG).length);
-  assert.deepEqual(acts.sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  const acts = Object.values(BOSS_CATALOG).map((e) => e.act).sort((a, b) => a - b);
+  const expectedActs = [...Array.from({ length: 29 }, (_, i) => i + 1), 14, 24, 27].sort((a, b) => a - b);
+  assert.deepEqual(acts, expectedActs);
+  assert.equal(Object.keys(BOSS_CATALOG).length, 32, '29 act bosses + 3 hidden bosses');
+});
+
+/* ---------------------- (a2) V1-A volume-1 HP retune ---------------------- */
+
+test('V1-A HP pass — Act 01–08 mids 500→740, Warden 1020, Lampwright 780 (arena untouched)', () => {
+  const expected: Array<[string, number]> = [
+    ['boss_act01_otto', 500],
+    ['boss_act02_twinfang', 535],
+    ['boss_act03_shade', 570],
+    ['boss_act04_rin', 605],
+    ['boss_act05_cagemaster', 640],
+    ['boss_act06_hall', 675],
+    ['boss_act07_deacon', 710],
+    ['boss_act08_ironvisage', 740],
+    ['boss_warden', 1020],
+    ['boss_act10_lampwright', 780],
+  ];
+  for (const [key, hp] of expected) {
+    assert.equal(BOSS_CATALOG[key].base.hp, hp, `${key} hp`);
+  }
+  // gradient strictly increasing across Act 01–08 mids
+  const mids = expected.slice(0, 8).map(([key]) => BOSS_CATALOG[key].base.hp);
+  for (let i = 1; i < mids.length; i++) assert.ok(mids[i] > mids[i - 1], `hp gradient at act 0${i + 1}`);
 });
 
 /* ------------------------ (b) focus keys + phases ------------------------ */

@@ -115,6 +115,11 @@ export interface MetaProgress {
   throneOffer: 'accepted' | 'refused' | 'stalled' | 'none';
   actBestSeconds: Record<number, number>;
   eliteKills: number;
+  /* ---- M3 sanctuary cat anvil (meta v4 extension; absent = 0/default) ---- */
+  /** 猫之赐福等级 0..5 (catEvolution.CAT_ANVIL_MAX_LEVEL). */
+  catLevel?: number;
+  /** 煤球外观色 id (CAT_SKINS; default 0). */
+  catSkin?: number;
 }
 
 export interface BiomePalette {
@@ -133,7 +138,8 @@ export interface BiomePalette {
   accent: string;
 }
 
-export type RoomType = 'start' | 'combat' | 'treasure' | 'merchant' | 'portal' | 'boss' | 'event';
+/** V1-A: 'shrine' (圣像房) / 'forge' (重铸熔炉房) — campaign-only safe rooms. */
+export type RoomType = 'start' | 'combat' | 'treasure' | 'merchant' | 'portal' | 'boss' | 'event' | 'shrine' | 'forge';
 
 export type TileType = 0 | 1 | 2 | 3; // 0 = void, 1 = stone floor, 2 = wall, 3 = wood floor (hub)
 
@@ -148,6 +154,10 @@ export interface RoomDef {
   type: RoomType;
   /** Detached secret room (2-2 / 3-2) — gated behind secret walls. */
   hidden?: boolean;
+  /** V1-A shrine room: which statue stands here (`SHRINE_BY_ID` key). */
+  shrineId?: string;
+  /** V1-A campaign event room: the act-bundle event due here (e.g. 'act01_ev01'). */
+  eventId?: string;
   cleared: boolean;
   discovered: boolean;
   visited: boolean;
@@ -183,7 +193,9 @@ export type PropType =
   | 'chest_open'
   | 'portal_exit'
   | 'secret_wall'
-  | 'fragment_beacon';
+  | 'fragment_beacon'
+  | 'shrine_statue'
+  | 'forge_anvil';
 
 export type PropInteractAction =
   | 'upgrades'
@@ -192,7 +204,9 @@ export type PropInteractAction =
   | 'enter_dungeon'
   | 'open_chest'
   | 'next_floor'
-  | 'collect_fragment';
+  | 'collect_fragment'
+  | 'open_shrine'
+  | 'open_forge';
 
 export interface WorldProp {
   id: number;

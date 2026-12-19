@@ -155,9 +155,30 @@ export function eliteScaleMult(rng: () => number = Math.random): number {
   return 1.25 + rng() * 0.1;
 }
 
-/** Elite nameplate: ★ prefix + base name (HUD/canvas label). */
-export function eliteNameplate(baseName: string): string {
-  return `★ ${baseName}`;
+/**
+ * Elite nameplate: ★ prefix + base name (HUD/canvas label).
+ *
+ * V1-A screenshot pass: the PRIMARY (first rolled) affix is appended as a
+ * `· Suffix` — `★ Bone Knight · Swift` / `★ 骸骨骑士·迅捷`. Enemy base names
+ * are engine-side English strings, so the zh form maps them through
+ * `ENEMY_NAME_ZH` (same strings `createEnemy` uses).
+ */
+const ENEMY_NAME_ZH: Record<string, string> = {
+  'Goblin Grunt': '哥布林步兵',
+  'Goblin Marksman': '哥布林狙击手',
+  'Bone Knight': '骸骨骑士',
+  'Flame Imp': '火苗小鬼',
+  'Frost Mage': '冰霜法师',
+  'Cursed Turret': '诅咒炮塔',
+  'Slime Bomber': '黏土轰炸者',
+  'Citadel Heavy': '黑曜重卫',
+};
+
+export function eliteNameplate(baseName: string, affixes: string[] = [], lang: 'zh' | 'en' = 'en'): string {
+  const display = lang === 'zh' ? ENEMY_NAME_ZH[baseName] ?? baseName : baseName;
+  const primary = affixes.length ? ELITE_AFFIX_BY_ID[affixes[0]]?.name[lang] : undefined;
+  if (!primary) return `★ ${display}`;
+  return lang === 'zh' ? `★ ${display}·${primary}` : `★ ${display} · ${primary}`;
 }
 
 /* --------------------------------- npcs ---------------------------------- */

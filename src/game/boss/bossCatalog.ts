@@ -14,6 +14,7 @@
  */
 
 import type { LocalizedText } from '../story/types';
+import { BOSS_CATALOG_VOL23 } from './bossCatalogVol23';
 
 export type BossProjKind = 'orb' | 'needle' | 'fire' | 'ice';
 
@@ -59,7 +60,14 @@ export interface BossCatalogEntry {
 /** Shared default cadence the interpreter waits between offensive steps. */
 export const BOSS_STEP_GAP_SEC = 1.05;
 
+/**
+ * Full boss catalog: 卷一 (this file, V1-A retune: mid-boss hp gradient
+ * 500 → 740, Act 09 Iron Warden 1020, Act 10 Lampwright 780; legacy arena
+ * bosses 520/700/900 in the engine configs stay untouched) one-line merged
+ * with 卷二/卷三 + the 3 hidden bosses (`bossCatalogVol23.ts`).
+ */
 export const BOSS_CATALOG: Record<string, BossCatalogEntry> = {
+  ...BOSS_CATALOG_VOL23,
   boss_act01_otto: {
     key: 'boss_act01_otto',
     act: 1,
@@ -68,7 +76,7 @@ export const BOSS_CATALOG: Record<string, BossCatalogEntry> = {
     subtitle: 'Keeper of the Hinge',
     accentColor: '#f59e0b',
     spriteBase: 'bone_knight',
-    base: { hp: 340, speed: 58, radius: 22 },
+    base: { hp: 500, speed: 58, radius: 22 },
     phases: [
       {
         untilHpPct: 0.6,
@@ -111,7 +119,7 @@ export const BOSS_CATALOG: Record<string, BossCatalogEntry> = {
     subtitle: 'The Barrow Hound',
     accentColor: '#f43f5e',
     spriteBase: 'goblin_grunt',
-    base: { hp: 360, speed: 84, radius: 20 },
+    base: { hp: 535, speed: 84, radius: 20 },
     phases: [
       {
         untilHpPct: 0.55,
@@ -143,7 +151,7 @@ export const BOSS_CATALOG: Record<string, BossCatalogEntry> = {
     subtitle: 'Chiseller of Graves',
     accentColor: '#a78bfa',
     spriteBase: 'slime_bomber',
-    base: { hp: 380, speed: 62, radius: 21 },
+    base: { hp: 570, speed: 62, radius: 21 },
     phases: [
       {
         untilHpPct: 0.5,
@@ -175,7 +183,7 @@ export const BOSS_CATALOG: Record<string, BossCatalogEntry> = {
     subtitle: 'Centurion of the Pure Robe',
     accentColor: '#38bdf8',
     spriteBase: 'bone_knight',
-    base: { hp: 400, speed: 70, radius: 21 },
+    base: { hp: 605, speed: 70, radius: 21 },
     phases: [
       {
         untilHpPct: 0.55,
@@ -207,7 +215,7 @@ export const BOSS_CATALOG: Record<string, BossCatalogEntry> = {
     subtitle: 'Hand of Runework',
     accentColor: '#c084fc',
     spriteBase: 'cursed_turret',
-    base: { hp: 420, speed: 34, radius: 23 },
+    base: { hp: 640, speed: 34, radius: 23 },
     phases: [
       {
         untilHpPct: 0.5,
@@ -239,7 +247,7 @@ export const BOSS_CATALOG: Record<string, BossCatalogEntry> = {
     subtitle: 'Sealer of Five Hundred',
     accentColor: '#f97316',
     spriteBase: 'citadel_heavy',
-    base: { hp: 460, speed: 56, radius: 24 },
+    base: { hp: 675, speed: 56, radius: 24 },
     phases: [
       {
         untilHpPct: 0.5,
@@ -271,7 +279,7 @@ export const BOSS_CATALOG: Record<string, BossCatalogEntry> = {
     subtitle: 'Keeper of the Blood Oath',
     accentColor: '#ef4444',
     spriteBase: 'frost_mage',
-    base: { hp: 440, speed: 60, radius: 21 },
+    base: { hp: 710, speed: 60, radius: 21 },
     phases: [
       {
         untilHpPct: 0.5,
@@ -303,7 +311,7 @@ export const BOSS_CATALOG: Record<string, BossCatalogEntry> = {
     subtitle: 'The Corrupted Mirror',
     accentColor: '#94a3b8',
     spriteBase: 'boss_warden',
-    base: { hp: 480, speed: 64, radius: 23 },
+    base: { hp: 740, speed: 64, radius: 23 },
     phases: [
       {
         untilHpPct: 0.45,
@@ -339,7 +347,7 @@ export const BOSS_CATALOG: Record<string, BossCatalogEntry> = {
     subtitle: 'Darian, the Grey Wolf',
     accentColor: '#38bdf8',
     spriteBase: 'boss_warden',
-    base: { hp: 620, speed: 70, radius: 24 },
+    base: { hp: 1020, speed: 70, radius: 24 },
     phases: [
       {
         untilHpPct: 0.66,
@@ -383,7 +391,7 @@ export const BOSS_CATALOG: Record<string, BossCatalogEntry> = {
     subtitle: 'Light Below the Frost',
     accentColor: '#fbbf24',
     spriteBase: 'slime_bomber',
-    base: { hp: 500, speed: 66, radius: 22 },
+    base: { hp: 780, speed: 66, radius: 22 },
     phases: [
       {
         untilHpPct: 0.5,

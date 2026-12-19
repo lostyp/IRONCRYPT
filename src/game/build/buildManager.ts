@@ -67,6 +67,8 @@ export interface DamageTargetCtx {
 export interface PerkOffer {
   choices: Array<PerkDef & { currentStacks: number }>;
   source: 'floor' | 'boss';
+  /** V1-A: shrine-echo bonus rerolls still available for this offer (0 = none). */
+  rerollsLeft: number;
 }
 
 export interface PerkPickResult {
@@ -98,6 +100,8 @@ export interface BuildSnapshot {
   fieldRepairRooms: number;
   critKillHealsThisRoom: number;
   phantomCount: number;
+  /** V1-A: run-scoped modifier bags (shrine blessings / weapon affixes). */
+  runBags: Array<[string, BuildModifier[]]>;
   stats: ResolvedBuildStats;
 }
 
@@ -142,6 +146,13 @@ export class BuildManager {
   private usedCampaignBossOffers = new Set<string>(); // `${act}:${bossKey}`
   private segmentSnapshots = new Map<string, BuildSnapshot>(); // `${act}:${seg}`
 
+  /* V1-A (M3 wiring): run-scoped modifier bags — shrine blessings fold their
+   * prayModifiers here (BUILD_CAPS clamping happens in rebuild), the reforging
+   * furnace folds the carried weapons' affix modifiers here too. */
+  private runBags = new Map<string, BuildModifier[]>();
+  /** Shrine-echo `bonus_perk_reroll` counter (whole-run perk 3-choice rerolls). */
+  private bonusPerkRerolls = 0;
+
   /* ------------------------------ lifecycle ------------------------------ */
 
   newRun(): void {
@@ -163,6 +174,8 @@ export class BuildManager {
     this.usedCampaignFloorOffers.clear();
     this.usedCampaignBossOffers.clear();
     this.segmentSnapshots.clear();
+    this.runBags.clear();
+    this.bonusPerkRerolls = 0;
   }
 
   private emptyStats(): ResolvedBuildStats {
@@ -291,7 +304,7 @@ export class BuildManager {
 
   rebuild(extra?: BuildModifier[]): void {
     const s = this.emptyStats();
-    const mods = [...this.ownedModifiers(), ...(extra || [])];
+    const mods = [...this.ownedModifiers(), ...this.runModifierBag(), ...(extra || [])];
 
     // Split conditional from unconditional.
     const uncond: BuildModifier[] = [];
@@ -395,6 +408,59 @@ export class BuildManager {
       if (match) bonus += m.value;
     }
     return bonus;
+  }
+
+  /* --------------------- V1-A run-scoped modifier bags -------------------- */
+
+  /** Concatenated run bags (shrine blessings + weapon affixes). */
+  runModifierBag(): BuildModifier[] {
+    const out: BuildModifier[] = [];
+    for (const mods of this.runBags.values()) out.push(...mods);
+    return out;
+  }
+
+  /** Replace one named run bag (id like `shrine` / `affix`) and rebuild. */
+  setRunModifiers(id: string, mods: BuildModifier[]): void {
+    this.runBags.set(id, [...mods]);
+    this.rebuild();
+  }
+
+  /** Drop one named run bag (e.g. a smashed shrine's blessing forfeited) and rebuild. */
+  clearRunModifiers(id: string): void {
+    if (this.runBags.delete(id)) this.rebuild();
+  }
+
+  /** Shrine-echo reroll budget: grant `count`, consume one, query. */
+  grantBonusPerkRerolls(count: number): void {
+    this.bonusPerkRerolls += Math.max(0, Math.floor(count));
+  }
+
+  /** True when a bonus reroll was available (and consumed). */
+  consumeBonusPerkReroll(): boolean {
+    if (this.bonusPerkRerolls <= 0) return false;
+    this.bonusPerkRerolls--;
+    return true;
+  }
+
+  get bonusRerollCount(): number {
+    return this.bonusPerkRerolls;
+  }
+
+  /** Owned tag weights (relics ×0.5 + perks ×0.5 per stack) — cat form auto-resolve. */
+  ownedTagWeights(): Partial<Record<BuildTag, number>> {
+    const w: Partial<Record<BuildTag, number>> = {};
+    const bump = (tags: BuildTag[]): void => {
+      for (const tg of tags) w[tg] = (w[tg] ?? 0) + 0.5;
+    };
+    for (const def of RELICS) {
+      const s = this.relicStacks.get(def.id) || 0;
+      for (let i = 0; i < s; i++) bump(def.tags);
+    }
+    for (const def of PERKS) {
+      const s = this.perkStacks.get(def.id) || 0;
+      for (let i = 0; i < s; i++) bump(def.tags);
+    }
+    return w;
   }
 
   /* ------------------------ trigger → effect lists ----------------------- */
@@ -611,6 +677,7 @@ export class BuildManager {
       fieldRepairRooms: this.fieldRepairRooms,
       critKillHealsThisRoom: this.critKillHealsThisRoom,
       phantomCount: this.phantomCount,
+      runBags: [...this.runBags].map(([id, mods]) => [id, [...mods]] as [string, BuildModifier[]]),
       stats: structuredClone(this.stats),
     };
   }
@@ -625,6 +692,7 @@ export class BuildManager {
     this.fieldRepairRooms = snap.fieldRepairRooms;
     this.critKillHealsThisRoom = snap.critKillHealsThisRoom;
     this.phantomCount = snap.phantomCount;
+    this.runBags = new Map(snap.runBags?.map(([id, mods]) => [id, [...mods]] as [string, BuildModifier[]]) ?? []);
     this.stats = structuredClone(snap.stats);
     this.rebuild();
   }
@@ -698,8 +766,20 @@ export class BuildManager {
       }
     }
 
-    this.lastOffer = { choices: picked, source };
+    this.lastOffer = { choices: picked, source, rerollsLeft: this.bonusPerkRerolls };
     return this.lastOffer;
+  }
+
+  /**
+   * V1-A: spend a shrine-echo bonus reroll — re-rolls the CURRENT offer's
+   * choices in place (same source/node, one fewer reroll left).
+   */
+  rerollCurrentOffer(rng: () => number = Math.random): PerkOffer | null {
+    if (!this.lastOffer || this.bonusPerkRerolls <= 0) return null;
+    this.consumeBonusPerkReroll();
+    const source = this.lastOffer.source;
+    const fresh = this.offerPerkChoices(source, rng);
+    return fresh ? { ...fresh, rerollsLeft: this.bonusPerkRerolls } : null;
   }
 
   pickPerk(id: string): PerkPickResult {

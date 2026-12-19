@@ -73,6 +73,27 @@ import {
 } from './types';
 import { gameBus } from './events/gameBus';
 import { weaponMechanics } from './weapons/mechanics';
+import { SHRINES, SHRINE_BY_ID, type ShrineDef, type ShrineId } from './world/shrines';
+import {
+  AFFIX_BY_ID,
+  REFORGE_PER_FORGE_VISIT,
+  affixListScore,
+  rerollAffix,
+  reforgeGoldCost,
+  reforgeKeepGoldCost,
+  type AffixDef,
+  type AffixEffect,
+} from './weapons/affixes';
+import {
+  catProfile,
+  catXpForLevel,
+  resolveCatFormFromTags,
+  type CatFormEffect,
+  type CatFormId,
+  type CatProfile,
+} from './pet/catEvolution';
+import type { StoryEventDef } from './story/events';
+import type { BuildModifier } from './build/types';
 
 export interface EngineCallbacks {
   onHudUpdate: (snapshot: HudSnapshot) => void;
@@ -258,6 +279,35 @@ export class GameEngine {
   private bossPatterns = new Map<number, BossPatternRuntime>();
   private bossCatalogByKey = new Map<number, BossCatalogEntry>();
 
+  /* -------- V1-A M3 wiring: shrines / forge / cat evolution -------- */
+  /** Answered shrines this run (pray OR smash — no second visit). */
+  private shrineAnswered = new Set<string>();
+  /** Per-shrine blessing stacks (prayMaxStacks clamp). */
+  private shrinePrayStacks = new Map<string, number>();
+  /** Accumulated blessing modifiers folded into BuildManager ('shrine' bag). */
+  private shrineMods: BuildModifier[] = [];
+  /** shrine_echo `shield_per_rooms`: combat rooms cleared since last proc. */
+  private shrineEchoRooms = 0;
+  private shrineEchoCfg: { rooms: number; amount: number } | null = null;
+  /** Reforge rerolls paid in the CURRENT forge visit (docs §5: 1 per visit). */
+  private forgeRerollsUsed = 0;
+  /** Carried weapons' affix ids (weaponId → slot order). */
+  private weaponAffixes = new Map<string, string[]>();
+  /** In-run coalball profile (catEvolution): xp/level/evolution/form. */
+  private catRun = {
+    level: 1,
+    xp: 0,
+    form: 'cat_base' as CatFormId,
+    profile: catProfile('cat_base', 0, 1),
+  };
+  /** Cat form effect cooldowns / charges (thin engine-side state). */
+  private catCritEnergyCd = 0;
+  private catBubbleArmed = false;
+  private catBubbleCd = 0;
+  private catOverflowGuardArmed = false;
+  /** affix_leech `energy_on_crit`: per-target cooldowns. */
+  private affixCritEnergyCd = new Map<number, number>();
+
   // Run stats
   private runCoins = 0;
   private runGems = 0;
@@ -282,6 +332,8 @@ export class GameEngine {
   private camY = 0;
   private shakeMag = 0;
   private hitstopTimer = 0;
+  /** V1-A cutsceneFx white-flash timer (shared channel, decays while paused). */
+  private screenFlashTimer = 0;
   private worldTime = 0;
   private bannerText: string | null = null;
   private bannerSubtext: string | null = null;
@@ -473,6 +525,7 @@ export class GameEngine {
     this.clearTransientPauses();
     this.mode = 'PLAYING';
     this.floorIndex = startFloorIndex;
+    this.resetRunWiringState();
     this.runCoins = startingCoins;
     this.runGems = 0;
     this.runKills = 0;
@@ -552,6 +605,7 @@ export class GameEngine {
     this.mode = 'PLAYING';
     this.campaignAct = act;
     this.campaignBossKey = actBossKey(act) ?? ACT_BUNDLES_BY_ACT[act]?.boss?.id ?? null;
+    this.resetRunWiringState();
     this.runCoins = 0;
     this.runGems = 0;
     this.runKills = 0;
@@ -761,6 +815,298 @@ export class GameEngine {
     this.handleInteract();
   }
 
+  /* --------------- V1-A M3 wiring: 圣像 / 熔炉 / 煤球 --------------- */
+
+  /** Fresh-run reset for shrine / forge / affix / cat wiring state. */
+  private resetRunWiringState(): void {
+    this.shrineAnswered.clear();
+    this.shrinePrayStacks.clear();
+    this.shrineMods = [];
+    this.shrineEchoCfg = null;
+    this.shrineEchoRooms = 0;
+    this.forgeRerollsUsed = 0;
+    this.weaponAffixes.clear();
+    this.affixCritEnergyCd.clear();
+    this.build.setRunModifiers('shrine', []);
+    this.build.setRunModifiers('affix', []);
+    this.resetCatRun();
+  }
+
+  /** Campaign event-room content: the act-bundle event due in `roomId`. */
+  public campaignEventForRoom(roomId: number): StoryEventDef | null {
+    if (this.campaignAct === null) return null;
+    const room = this.floor.rooms.find((r) => r.id === roomId);
+    if (!room?.eventId) return null;
+    const ev = ACT_BUNDLES_BY_ACT[this.campaignAct]?.events.find((e) => e.id === room.eventId);
+    if (!ev) return null;
+    // ActEvent ≅ StoryEventDef (same text/outcome/effect shape; extra `set`
+    // is applied by the App layer for clue flags).
+    return {
+      id: ev.id,
+      act: 1,
+      title: ev.title,
+      lines: ev.lines,
+      choices: ev.choices.map((c) => ({ id: c.id, text: c.text, outcome: c.outcome, effect: c.effect })),
+    };
+  }
+
+  /** Current act volume as 1|2|3 (forge price ladder); arena runs = 1. */
+  private runVolume(): 1 | 2 | 3 {
+    const vol = this.campaignAct !== null ? actConfig(this.campaignAct)?.volume : undefined;
+    return vol === 'frost' ? 2 : vol === 'citadel' ? 3 : 1;
+  }
+
+  /** Shrine offer behind an 'open_shrine' prop (App pauses + renders ShrineModal). */
+  private openShrineAt(prop: WorldProp): void {
+    const room = this.floor.rooms.find((r) => r.id === prop.roomId);
+    const shrineKey = room?.shrineId as keyof typeof SHRINE_BY_ID | undefined;
+    const def = shrineKey ? SHRINE_BY_ID[shrineKey] : undefined;
+    if (!def) return;
+    audio.uiClick();
+    this.pushPause('shrine');
+    gameBus.emit('shrine:offer', { shrineId: def.id, used: this.shrineAnswered.has(def.id) });
+  }
+
+  /** Snapshot for ShrineModal props (works while the modal is open). */
+  public shrineOffer(shrineId: string): { shrine: ShrineDef; gold: number; used: boolean } | null {
+    if (!(shrineId in SHRINE_BY_ID)) return null;
+    const def = SHRINE_BY_ID[shrineId as ShrineId];
+    if (!def) return null;
+    return { shrine: def, gold: this.runCoins, used: this.shrineAnswered.has(def.id) };
+  }
+
+  public closeShrine(): void {
+    this.popPause('shrine');
+  }
+
+  /** Pray: pay gold, fold prayModifiers into the build (BUILD_CAPS clamps), run prayEffects. */
+  public prayShrine(shrineId: string): boolean {
+    if (!(shrineId in SHRINE_BY_ID)) return false;
+    const def = SHRINE_BY_ID[shrineId as ShrineId];
+    if (!def || this.shrineAnswered.has(def.id)) return false;
+    const stacks = this.shrinePrayStacks.get(def.id) ?? 0;
+    if (stacks >= def.prayMaxStacks || this.runCoins < def.prayCostGold) return false;
+
+    this.runCoins -= def.prayCostGold;
+    this.shrinePrayStacks.set(def.id, stacks + 1);
+    this.shrineAnswered.add(def.id);
+    this.shrineMods.push(...def.prayModifiers);
+    this.build.setRunModifiers('shrine', this.shrineMods);
+
+    for (const fx of def.prayEffects ?? []) {
+      if (fx.kind === 'refill_shield') {
+        this.player.shield = this.player.maxShield;
+        this.spawnBurst(this.player.x, this.player.y, '#38bdf8', 12, 90);
+      } else if (fx.kind === 'shield_per_rooms') {
+        this.shrineEchoCfg = { rooms: fx.rooms, amount: fx.amount };
+        this.shrineEchoRooms = 0;
+      } else if (fx.kind === 'bonus_perk_reroll') {
+        this.build.grantBonusPerkRerolls(fx.count);
+      }
+    }
+
+    this.spawnBurst(this.player.x, this.player.y - 14, '#fde047', 16, 110);
+    this.addFloatingText(
+      this.player.x,
+      this.player.y - 30,
+      getLanguage() === 'zh' ? `获得祝福 ${def.name.zh}` : `${def.name.en} BLESSED`,
+      '#fde047',
+      1.1,
+    );
+    this.applyBuildStats();
+    this.emitHud();
+    return true;
+  }
+
+  /** Smash: instant gold + soul shards, forfeit the blessing, 3-elite ambush. */
+  public smashShrine(shrineId: string): boolean {
+    if (!(shrineId in SHRINE_BY_ID)) return false;
+    const def = SHRINE_BY_ID[shrineId as ShrineId];
+    if (!def || this.shrineAnswered.has(def.id)) return false;
+    this.shrineAnswered.add(def.id);
+
+    const reward = def.smashReward;
+    const gold = Math.round(reward.gold * this.build.stats.goldMult);
+    this.runCoins += gold;
+    this.runGems += reward.soulGems;
+    this.addFloatingText(this.player.x, this.player.y - 26, `+${gold} GOLD`, '#fbbf24', 1.1);
+    if (reward.soulGems > 0) {
+      this.addFloatingText(this.player.x, this.player.y - 44, `+${reward.soulGems} SOUL SHARDS`, '#7dd3fc', 1.1);
+    }
+
+    // Elite ambush: docs §4 — 3 elites of the act pool close in from the dark.
+    const room = this.getRoomContaining(this.player.x, this.player.y);
+    const count = Math.max(1, reward.risk.ambushElites);
+    const pool: EnemyType[] =
+      this.floor.biome.id === 'catacombs'
+        ? ['goblin_grunt', 'bone_knight', 'goblin_sniper']
+        : this.floor.biome.id === 'frost'
+          ? ['frost_mage', 'bone_knight', 'cursed_turret']
+          : ['flame_imp', 'citadel_heavy', 'bone_knight'];
+    for (let i = 0; i < count; i++) {
+      const ang = (i / count) * Math.PI * 2 + Math.random() * 0.6;
+      const dist = 170 + Math.random() * 70;
+      const x = this.player.x + Math.cos(ang) * dist;
+      const y = this.player.y + Math.sin(ang) * dist;
+      this.spawnElite(pool[i % pool.length], x, y, room?.id ?? 0);
+    }
+    this.showBanner(
+      getLanguage() === 'zh' ? '中伏！' : 'AMBUSH!',
+      getLanguage() === 'zh' ? reward.risk.warning.zh : reward.risk.warning.en,
+      2.2,
+    );
+    this.shakeMag = Math.max(this.shakeMag, 9);
+    this.spawnShockwave(this.player.x, this.player.y, 90, '#fbbf24', 0.4, 4);
+    this.spawnBurst(this.player.x, this.player.y, '#fbbf24', 22, 160);
+    this.emitHud();
+    return true;
+  }
+
+  /** Forge room [E]: pause + open ForgeModal (payload via `forgeState()`). */
+  private openForge(): void {
+    audio.uiClick();
+    this.forgeRerollsUsed = 0;
+    this.pushPause('forge');
+    gameBus.emit('forge:offer', null);
+  }
+
+  public closeForge(): void {
+    this.popPause('forge');
+    this.forgeRerollsUsed = 0;
+  }
+
+  /** ForgeModal props snapshot (carried weapons + affix slot order). */
+  public forgeState(): {
+    weapons: Array<{ weapon: WeaponDef; affixes: string[] }>;
+    gold: number;
+    volume: 1 | 2 | 3;
+    rerollsUsed: number;
+    maxRerolls: number;
+  } {
+    return {
+      weapons: this.player.weapons.map((w) => ({ weapon: w, affixes: this.weaponAffixes.get(w.id) ?? [] })),
+      gold: this.runCoins,
+      volume: this.runVolume(),
+      rerollsUsed: this.forgeRerollsUsed,
+      maxRerolls: REFORGE_PER_FORGE_VISIT,
+    };
+  }
+
+  /**
+   * ForgeModal → engine: pay gold, roll the slot (keep-old = 保底， double cost,
+   * falls back to the original roll when the new one scores lower), then
+   * re-fold the affix modifier bag — stats apply live (实时生效).
+   */
+  public reforgeWeapon(weaponIndex: number, slotIndex?: number, keepOld: boolean = false): boolean {
+    const weapon = this.player.weapons[weaponIndex];
+    if (!weapon) return false;
+    const volume = this.runVolume();
+    const cost = keepOld ? reforgeKeepGoldCost(this.forgeRerollsUsed, volume) : reforgeGoldCost(this.forgeRerollsUsed, volume);
+    if (this.runCoins < cost) return false;
+
+    const current = (this.weaponAffixes.get(weapon.id) ?? [])
+      .map((id) => AFFIX_BY_ID[id])
+      .filter((a): a is AffixDef => Boolean(a));
+    let rolled = rerollAffix(current, weapon.rarity, Math.random, weapon.kind, slotIndex);
+    // 保底重抽：新词缀更差时以原词缀为准 (docs §5)。
+    if (keepOld && affixListScore(rolled) < affixListScore(current)) rolled = current;
+
+    this.runCoins -= cost;
+    this.forgeRerollsUsed++;
+    this.weaponAffixes.set(weapon.id, rolled.map((a) => a.id));
+    this.refreshAffixModifiers();
+    this.spawnBurst(this.player.x, this.player.y - 12, '#f97316', 14, 100);
+    this.addFloatingText(
+      this.player.x,
+      this.player.y - 30,
+      getLanguage() === 'zh'
+        ? `重铸 · ${rolled.map((a) => a.name.zh).join('/') || '空'} · -${cost} 金币`
+        : `REFORGED · ${rolled.map((a) => a.name.en).join('/') || '—'} · -${cost}g`,
+      '#fde047',
+      1.05,
+    );
+    this.applyBuildStats();
+    this.emitHud();
+    return true;
+  }
+
+  /** Fold every carried weapon's affix modifiers into the 'affix' run bag. */
+  private refreshAffixModifiers(): void {
+    const mods: BuildModifier[] = [];
+    for (const w of this.player.weapons) {
+      for (const id of this.weaponAffixes.get(w.id) ?? []) {
+        const def = AFFIX_BY_ID[id];
+        if (def) mods.push(...(def.modifiers ?? []));
+      }
+    }
+    this.build.setRunModifiers('affix', mods);
+  }
+
+  /** Mechanism effects of the ACTIVE weapon's affixes (engine mount points). */
+  private activeAffixEffects(): AffixEffect[] {
+    const weapon = this.player.weapons[this.player.activeWeaponIdx];
+    if (!weapon) return [];
+    const out: AffixEffect[] = [];
+    for (const id of this.weaponAffixes.get(weapon.id) ?? []) {
+      const def = AFFIX_BY_ID[id];
+      if (def) out.push(...(def.effects ?? []));
+    }
+    return out;
+  }
+
+  /** Run-scoped coalball profile (recomputed when anvil level / form change). */
+  private refreshCatProfile(): void {
+    const anvil = Math.max(0, Math.min(5, Math.floor(this.meta.catLevel ?? 0)));
+    this.catRun.profile = catProfile(this.catRun.form, anvil, this.catRun.level);
+  }
+
+  /** Start-of-run cat state: anvil startLevelBonus + base form. */
+  private resetCatRun(): void {
+    const anvil = Math.max(0, Math.min(5, Math.floor(this.meta.catLevel ?? 0)));
+    const startLevel = catProfile('cat_base', anvil, 1).startLevel;
+    this.catRun = { level: startLevel, xp: 0, form: 'cat_base', profile: catProfile('cat_base', anvil, startLevel) };
+    this.catCritEnergyCd = 0;
+    this.catBubbleArmed = false;
+    this.catBubbleCd = 0;
+    this.catOverflowGuardArmed = false;
+  }
+
+  /** Cat xp on kills; level-ups re-check the evolution tier (3 / 6). */
+  private grantCatXp(base: number): void {
+    const before = this.catRun.profile;
+    this.catRun.xp += base * before.xpMult;
+    let leveled = false;
+    while (this.catRun.xp >= catXpForLevel(this.catRun.level)) {
+      this.catRun.xp -= catXpForLevel(this.catRun.level);
+      this.catRun.level++;
+      leveled = true;
+    }
+    if (!leveled) return;
+    this.refreshCatProfile();
+    if (this.catRun.profile.tier > before.tier) {
+      // Evolution: auto-resolve the form from the run's build tags
+      // (crit → status → shield → summon tie order; docs §6). Zero-tag runs
+      // keep the base form.
+      const weights = this.build.ownedTagWeights();
+      const hasTags = Object.values(weights).some((v) => (v ?? 0) > 0);
+      if (hasTags) this.catRun.form = resolveCatFormFromTags(weights);
+      this.refreshCatProfile();
+      const name = getLanguage() === 'zh'
+        ? `煤球进化 · ${this.catRun.profile.formName.zh}`
+        : `Evolution · ${this.catRun.profile.formName.en}`;
+      this.showBanner(name, getLanguage() === 'zh' ? '形态已随构筑觉醒' : 'The form awakens to your build', 2.6);
+      this.spawnShockwave(this.player.x, this.player.y, 72, this.catRun.profile.accent, 0.45, 4);
+      this.spawnBurst(this.player.x, this.player.y, this.catRun.profile.accent, 24, 150);
+      this.cutsceneFx({ shake: 6, flash: true });
+    }
+    this.emitHud();
+  }
+
+  /** Cat form effects of the CURRENT tier (tier3 + tier6 stacked). */
+  private catEffects(): CatFormEffect[] {
+    return this.catRun.profile.effects;
+  }
+
   public triggerSkill() {
     if (this.isPaused || this.mode === 'TITLE_MENU') return;
     if (this.player.dashCooldown > 0 || this.player.dashTimer > 0) return;
@@ -768,6 +1114,13 @@ export class GameEngine {
     gameBus.emit('skill:cast', { heroId: this.meta.selectedHero });
     // M2 on_skill_cast: soul_lantern / echo_sigil / eclipse_idol
     this.runBuildEffects(this.build.onSkillCast(), { x: this.player.x, y: this.player.y });
+    // 灵火猫 skill_phantom: casting summons a phantom for `duration` seconds.
+    const phantom = this.catEffects().find((fx): fx is Extract<CatFormEffect, { kind: 'skill_phantom' }> => fx.kind === 'skill_phantom');
+    if (phantom) {
+      this.build.setPhantomCount(Math.min(3, this.build.dynamicDamageBonus() / 0.12 + 1));
+      this.player.phantomTimer = Math.max(this.player.phantomTimer, phantom.duration);
+      this.spawnBurst(this.player.x, this.player.y - 10, '#fb923c', 10, 90);
+    }
   }
 
   public refreshLanguage() {
@@ -1283,6 +1636,14 @@ export class GameEngine {
         this.callbacks.onOpenModal('chronicle');
         return;
       }
+      if (prop.interactAction === 'open_shrine') {
+        this.openShrineAt(prop);
+        return;
+      }
+      if (prop.interactAction === 'open_forge') {
+        this.openForge();
+        return;
+      }
       if (prop.interactAction === 'enter_dungeon') {
         audio.uiClick();
         if (this.meta.unlockedBiomes.length > 1) {
@@ -1454,6 +1815,11 @@ export class GameEngine {
     this.lastTime = now;
     const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
 
+    // Shared FX decay runs even while paused so cutscene beats (which pause
+    // the simulation) still see shake/screen-flash decay in real time.
+    if (this.shakeMag > 0) this.shakeMag = Math.max(0, this.shakeMag - dt * 28);
+    if (this.screenFlashTimer > 0) this.screenFlashTimer = Math.max(0, this.screenFlashTimer - dt);
+
     if (!this.isPaused) {
       this.update(dt);
     }
@@ -1461,6 +1827,19 @@ export class GameEngine {
 
     this.rafId = requestAnimationFrame(this.loop);
   };
+
+  /**
+   * V1-A E2-b: thin shared FX channel — cutscene presentation (line-beat
+   * `shake` / `flash` effects) and combat reuse the SAME screen-shake /
+   * white-flash / hitstop parameters. Pure presentation: no game state.
+   */
+  public cutsceneFx(fx: { shake?: number; flash?: boolean; hitstopMs?: number }): void {
+    if (fx.shake !== undefined && fx.shake > 0) this.shakeMag = Math.max(this.shakeMag, fx.shake);
+    if (fx.flash) this.screenFlashTimer = Math.max(this.screenFlashTimer, 0.26);
+    if (fx.hitstopMs !== undefined && fx.hitstopMs > 0) {
+      this.hitstopTimer = Math.max(this.hitstopTimer, fx.hitstopMs / 1000);
+    }
+  }
 
   private update(dt: number) {
     this.worldTime += dt;
@@ -1493,15 +1872,13 @@ export class GameEngine {
       this.hubGateCooldown -= dt;
     }
 
-    if (this.shakeMag > 0) {
-      this.shakeMag = Math.max(0, this.shakeMag - dt * 28);
-    }
-
     if (this.hitstopTimer > 0) {
       this.hitstopTimer -= dt;
       this.updateParticles(dt * 0.25);
       return;
     }
+
+    // (screen flash / shake decay moved to the loop — shared with cutscenes)
 
     // Ambient forge embers + golden anvil sparks in Sanctuary + atmospheric dust/embers drifting in dungeon rooms
     if (this.floor.isHub && Math.random() < dt * 13) {
@@ -1754,6 +2131,12 @@ export class GameEngine {
     // M2: aegis_gate re-arms each time the shield refills to max
     if (this.player.shield >= this.player.maxShield) {
       this.build.armGate();
+      // 铁壁猫 shield_bubble re-arms on refill (10s cooldown between bubbles);
+      // shield_overflow_guard re-arms once per shield cycle.
+      const bubble = this.catEffects().find((fx): fx is Extract<CatFormEffect, { kind: 'shield_bubble' }> => fx.kind === 'shield_bubble');
+      if (bubble && !this.catBubbleArmed && this.catBubbleCd <= 0) this.catBubbleArmed = true;
+      const guard = this.catEffects().find((fx): fx is Extract<CatFormEffect, { kind: 'shield_overflow_guard' }> => fx.kind === 'shield_overflow_guard');
+      if (guard) this.catOverflowGuardArmed = true;
     }
 
     // Aiming: Auto-Aim lock-on if enabled and target visible, otherwise manual mouse aim
@@ -1923,7 +2306,10 @@ export class GameEngine {
 
     // Don't drain energy when practicing inside the Sanctuary Hub!
     if (this.mode === 'PLAYING') {
-      this.player.energy = Math.max(0, this.player.energy - weapon.energyCost);
+      // affix_arcane energy_cost_pct: negative pct = cheaper casts.
+      const energyPct = this.activeAffixEffects().reduce((a, fx) => (fx.kind === 'energy_cost_pct' ? a + fx.pct : a), 0);
+      const cost = Math.max(0, Math.round(weapon.energyCost * (1 + energyPct)));
+      this.player.energy = Math.max(0, this.player.energy - cost);
     }
     const hasteFireMult = (this.player.hasteTimer > 0 ? 1.45 : 1.0) * stats.fireRateMult * (this.player.critFrenzyTimer > 0 ? 1.15 : 1.0);
     this.player.fireCooldown = 1 / (weapon.fireRate * hasteFireMult);
@@ -1942,7 +2328,19 @@ export class GameEngine {
     const critRoll = Math.random() * 100 < weapon.critChance + stats.critBonus;
     // critDamage: engine baseline 1.85 + build increments incl. overflow (M2 docs v1.2)
     const critMult = this.build.stats.critDamage;
-    const dmg = Math.max(1, Math.round(weapon.damage * stats.damageMult * this.runDamageBuffMult * weaponMechanics.activeDamageMult() * (critRoll ? critMult : 1)));
+    // affix_focus charge_damage_pct: laser/charge weapons hit harder.
+    const chargePct = this.activeAffixEffects().reduce((a, fx) => (fx.kind === 'charge_damage_pct' ? a + fx.pct : a), 0);
+    const dmg = Math.max(
+      1,
+      Math.round(
+        weapon.damage *
+          stats.damageMult *
+          this.runDamageBuffMult *
+          weaponMechanics.activeDamageMult() *
+          (weapon.kind === 'laser' ? 1 + chargePct : 1) *
+          (critRoll ? critMult : 1),
+      ),
+    );
 
     audio.shoot(weapon.kind);
 
@@ -2125,7 +2523,8 @@ export class GameEngine {
         life: weapon.kind === 'spread' ? 0.55 : 1.35,
         maxLife: 1.35,
         pierceLeft: (weapon.pierce || 0) + this.build.stats.extraPierce,
-        blastRadius: weapon.blastRadius || 0,
+        // affix_blast blast_radius_pct widens the player's explosions.
+        blastRadius: Math.round((weapon.blastRadius || 0) * (1 + this.activeAffixEffects().reduce((a, fx) => (fx.kind === 'blast_radius_pct' ? a + fx.pct : a), 0))),
         homing: weapon.kind === 'homing',
         hitIds: new Set<number>(),
       });
@@ -2168,6 +2567,13 @@ export class GameEngine {
 
   private updatePet(dt: number) {
     const stats = this.runStats(); // M2: pet damage/cadence bonuses
+    // V1-A cat form cooldowns + affix energy_on_crit per-target cooldowns.
+    if (this.catCritEnergyCd > 0) this.catCritEnergyCd -= dt;
+    if (this.catBubbleCd > 0) this.catBubbleCd -= dt;
+    for (const [id, cd] of this.affixCritEnergyCd) {
+      if (cd - dt <= 0) this.affixCritEnergyCd.delete(id);
+      else this.affixCritEnergyCd.set(id, cd - dt);
+    }
     this.pet.animTime += dt * 6;
     if (this.pet.attackCd > 0) this.pet.attackCd -= dt;
     if (this.pet.pounceTimer > 0) this.pet.pounceTimer = Math.max(0, this.pet.pounceTimer - dt * 4.5);
@@ -2211,7 +2617,10 @@ export class GameEngine {
     }
 
     if (targetEnemy && dist < targetEnemy.radius + 16 && this.pet.attackCd <= 0) {
-      this.pet.attackCd = 1.05;
+      // V1-A catProfile (docs §6): pounce cadence + damage come from the
+      // evolution profile; form effects dispatch by `kind` below.
+      const cp = this.catRun.profile;
+      this.pet.attackCd = cp.pounceInterval / this.build.stats.petAttackCdMult; // cat_bell rides cadence
       this.pet.pounceTimer = 1.0;
       const slashAng = Math.atan2(targetEnemy.y - this.pet.y, targetEnemy.x - this.pet.x);
       this.slashArcs.push({
@@ -2221,13 +2630,87 @@ export class GameEngine {
         radius: 20,
         life: 0.13,
         maxLife: 0.13,
-        color: '#38bdf8',
+        color: cp.accent,
       });
       this.spawnImpactFlash(targetEnemy.x, targetEnemy.y, '#7dd3fc', 12);
-      this.pet.attackCd = 1.05 / this.build.stats.petAttackCdMult; // cat_bell +20%
-      const petDmg = Math.max(1, Math.round(4 * stats.petDamageMult));
-      this.damageEnemy(targetEnemy, petDmg, false, Math.cos(slashAng) * 50, Math.sin(slashAng) * 50, false, 'pet');
-      this.spawnBurst(targetEnemy.x, targetEnemy.y, '#38bdf8', 7, 80);
+
+      const weapon = this.player.weapons[this.player.activeWeaponIdx];
+      const base = Math.max(1, weapon ? weapon.damage : 4);
+      const spiritflame = this.catEffects().find((fx): fx is Extract<CatFormEffect, { kind: 'spiritflame_pounce' }> => fx.kind === 'spiritflame_pounce');
+      if (spiritflame && weapon) {
+        // 灵火猫: the pounce splits into N seeking spirit flames.
+        for (let i = 0; i < spiritflame.count; i++) {
+          const ang = slashAng + (i - (spiritflame.count - 1) / 2) * 0.34;
+          const dmg = Math.max(1, Math.round(base * spiritflame.damagePct * stats.damageMult * stats.petDamageMult * cp.damageMult));
+          this.projectiles.push({
+            id: this.nextProjId++,
+            fromPlayer: true,
+            kind: 'homing',
+            x: this.pet.x,
+            y: this.pet.y,
+            vx: Math.cos(ang) * 240,
+            vy: Math.sin(ang) * 240,
+            radius: 4,
+            damage: dmg,
+            crit: false,
+            color: cp.accent,
+            coreColor: '#fde68a',
+            life: 1.2,
+            maxLife: 1.2,
+            pierceLeft: 0,
+            blastRadius: 0,
+            homing: true,
+            hitIds: new Set<number>(),
+          });
+        }
+      } else {
+        // Cat crit: crit_inherit (% of the player's crit) + crit_bonus points.
+        let critChance = weapon ? weapon.critChance + stats.critBonus : 5;
+        for (const fx of this.catEffects()) {
+          if (fx.kind === 'crit_inherit') critChance *= fx.pct;
+          if (fx.kind === 'crit_bonus') critChance += fx.pct;
+        }
+        const crit = Math.random() * 100 < critChance;
+        let dmg = Math.max(1, Math.round(base * cp.pounceDamagePct * stats.damageMult * stats.petDamageMult * cp.damageMult));
+        if (crit) dmg = Math.max(2, Math.round(dmg * this.build.stats.critDamage));
+        this.damageEnemy(targetEnemy, dmg, crit, Math.cos(slashAng) * 50, Math.sin(slashAng) * 50, false, 'pet');
+
+        if (crit) {
+          // crit_energy (cooldown) + shadow_burst (AoE on pounce crit).
+          for (const fx of this.catEffects()) {
+            if (fx.kind === 'crit_energy' && this.catCritEnergyCd <= 0) {
+              this.player.energy = Math.min(this.player.maxEnergy, this.player.energy + fx.amount);
+              this.catCritEnergyCd = fx.cooldown;
+            }
+            if (fx.kind === 'shadow_burst') {
+              const blast = Math.max(1, Math.round(base * fx.damagePct * stats.damageMult * stats.petDamageMult * cp.damageMult));
+              this.spawnShockwave(targetEnemy.x, targetEnemy.y, fx.radius, '#6d5a8d', 0.3, 3);
+              for (const other of this.enemies) {
+                if (other === targetEnemy || other.state === 'spawning' || other.entityClass === 'npc') continue;
+                if (Math.hypot(other.x - targetEnemy.x, other.y - targetEnemy.y) <= fx.radius + other.radius) {
+                  this.damageEnemy(other, blast, false, 0, 0, true, 'aoe');
+                }
+              }
+            }
+          }
+        }
+
+        // status_on_pounce: chill/poison ride the pounce (status_duration scales).
+        const statusDur = this.build.stats.statusDurationMult;
+        for (const fx of this.catEffects()) {
+          if (fx.kind === 'status_on_pounce') {
+            const mult = 1 + this.catEffects().reduce((a, f) => (f.kind === 'status_duration' ? a + f.pct : a), 0);
+            if (fx.chill > 0) {
+              targetEnemy.slowTimer = Math.max(targetEnemy.slowTimer, fx.chill * mult * statusDur);
+            }
+            if (fx.poison > 0) {
+              targetEnemy.poisonTimer = Math.max(targetEnemy.poisonTimer, fx.poison * mult * statusDur);
+              targetEnemy.poisonTick = this.build.poisonTickInterval();
+            }
+          }
+        }
+      }
+      this.spawnBurst(targetEnemy.x, targetEnemy.y, cp.accent, 7, 80);
     }
 
     // relic_clockwork_cat: homing shot every 3s (70% weapon damage × pet mult)
@@ -2336,6 +2819,15 @@ export class GameEngine {
           }
           this.onRoomCleared(room);
           gameBus.emit('room:cleared', { roomId: room.id, type: room.type });
+          // V1-A shrine_echo shield_per_rooms: every N combat rooms → +1 shield.
+          if (this.shrineEchoCfg && room.type === 'combat') {
+            this.shrineEchoRooms++;
+            if (this.shrineEchoRooms >= this.shrineEchoCfg.rooms) {
+              this.shrineEchoRooms = 0;
+              this.player.shield = Math.min(this.player.maxShield, this.player.shield + this.shrineEchoCfg.amount);
+              this.spawnBurst(this.player.x, this.player.y, '#38bdf8', 6, 60);
+            }
+          }
           // M2 field_repair: every 2 combat rooms → 1 HP
           const heal = this.build.onRoomCleared(room.type);
           if (heal > 0 && this.player.hp < this.player.maxHp) {
@@ -2520,7 +3012,9 @@ export class GameEngine {
       hpMul: eliteHpMult(affixes),
       speedMul: eliteSpeedMult(affixes),
     });
-    e.name = eliteNameplate(e.name);
+    // V1-A screenshot pass: nameplate carries the PRIMARY affix
+    // (★ Bone Knight · Swift / ★ 骸骨骑士·迅捷).
+    e.name = eliteNameplate(e.name, affixes, getLanguage() === 'zh' ? 'zh' : 'en');
     this.spawnShockwave(e.x, e.y, 42, '#fbbf24', 0.35, 3);
     return e;
   }
@@ -3423,6 +3917,16 @@ export class GameEngine {
                   this.runBuildEffects([fx], { x: p.x, y: p.y });
                 }
               }
+              // V1-A weapon affixes: poison_on_hit / chill_on_hit ride direct hits
+              // (poison uses the standard engine tick damage, like M2 coatings).
+              for (const fx of this.activeAffixEffects()) {
+                if (fx.kind === 'poison_on_hit') {
+                  e.poisonTimer = Math.max(e.poisonTimer, fx.duration * this.build.stats.statusDurationMult);
+                  e.poisonTick = this.build.poisonTickInterval();
+                } else if (fx.kind === 'chill_on_hit') {
+                  e.slowTimer = Math.max(e.slowTimer, fx.duration * this.build.stats.statusDurationMult);
+                }
+              }
               if (p.pierceLeft > 0) {
                 p.pierceLeft--;
               } else {
@@ -3435,13 +3939,15 @@ export class GameEngine {
         if (consumed) continue;
       } else {
         // perk_melee_deflect: swings shatter enemy projectiles in arc
+        // (affix_guard deflect_window_pct widens the arc ±%)
+        const deflectPct = this.activeAffixEffects().reduce((a, fx) => (fx.kind === 'deflect_window_pct' ? a + fx.pct : a), 0);
         if (
           this.build.stats.meleeDeflect &&
           this.player.meleeSwingTimer > 0 &&
           Math.hypot(this.player.x - p.x, this.player.y - p.y) <= 72
         ) {
           const angDiff = Math.abs(this.angleDiff(Math.atan2(p.y - this.player.y, p.x - this.player.x), this.player.aimAngle));
-          if (angDiff <= 1.25) {
+          if (angDiff <= 1.25 * (1 + deflectPct)) {
             this.spawnBurst(p.x, p.y, '#e2e8f0', 5, 85);
             this.player.energy = Math.min(this.player.maxEnergy, this.player.energy + 2);
             continue;
@@ -3503,6 +4009,11 @@ export class GameEngine {
     audio.explosion();
     this.shakeMag = Math.max(this.shakeMag, 7.5);
     this.hitstopTimer = Math.max(this.hitstopTimer, 0.045);
+    // V1-A affix_blast blast_damage_pct: player explosions hit harder.
+    if (fromPlayer) {
+      const blastPct = this.activeAffixEffects().reduce((a, fx) => (fx.kind === 'blast_damage_pct' ? a + fx.pct : a), 0);
+      if (blastPct > 0) damage = Math.round(damage * (1 + blastPct));
+    }
     this.spawnBurst(x, y, '#f97316', 22, 185);
     this.spawnBurst(x, y, '#fef08a', 14, 125);
     this.spawnShockwave(x, y, radius * 1.05, '#fb923c', 0.34, 5);
@@ -3673,7 +4184,24 @@ export class GameEngine {
     this.enemies = this.enemies.filter((en) => en.id !== e.id);
     this.frostVerdictHits.delete(e.id);
     this.poisonAmpStacks.delete(e.id);
+    this.affixCritEnergyCd.delete(e.id);
     this.runKills++;
+    // V1-A coalball: kills feed cat xp (elite/boss worth more; anvil xpMult applies).
+    this.grantCatXp(e.entityClass === 'elite' ? 8 : e.isBoss ? 30 : 2);
+    // 霜毒猫 status_burst: kills spread poison + frost in a radius.
+    const statusBurst = this.catEffects().find((fx): fx is Extract<CatFormEffect, { kind: 'status_burst' }> => fx.kind === 'status_burst');
+    if (statusBurst && !e.isBoss) {
+      const statusDur = this.build.stats.statusDurationMult;
+      for (const other of this.enemies) {
+        if (other.state === 'spawning' || other.entityClass === 'npc') continue;
+        if (Math.hypot(other.x - e.x, other.y - e.y) <= statusBurst.radius + other.radius) {
+          other.slowTimer = Math.max(other.slowTimer, 1.2 * statusDur);
+          other.poisonTimer = Math.max(other.poisonTimer, 2.2 * statusDur);
+          other.poisonTick = this.build.poisonTickInterval();
+        }
+      }
+      this.spawnBurst(e.x, e.y, '#4ade80', 12, 100);
+    }
     audio.enemyDie();
 
     // E2 elites: meta counter + guaranteed sustain drops (docs v2.2)
@@ -3808,6 +4336,22 @@ export class GameEngine {
       let rem = amount - shieldAbsorbed;
       brokeShield = hadShield && this.player.shield <= 0;
 
+      // 铁壁猫 shield_bubble: armed bubble absorbs one hit outright.
+      if (this.catBubbleArmed && rem >= 0) {
+        this.catBubbleArmed = false;
+        this.catBubbleCd = 10;
+        rem = 0;
+        this.player.iFrames = 0.5;
+        this.spawnShockwave(this.player.x, this.player.y, 56, '#38bdf8', 0.32, 4);
+        this.addFloatingText(this.player.x, this.player.y - 40, 'CAT BUBBLE', '#38bdf8', 1.1);
+      }
+      // 铁壁猫 shield_overflow_guard: absorbs the overflow once per shield cycle.
+      if (rem > 0 && this.catOverflowGuardArmed) {
+        this.catOverflowGuardArmed = false;
+        rem = 0;
+        this.addFloatingText(this.player.x, this.player.y - 34, 'AEGIS CAT', '#38bdf8', 1.1);
+      }
+
       // perk_shield_gate: overflow interception, once per shield cycle
       if (rem > 0 && this.build.tryAegisGate(true)) {
         rem = 0;
@@ -3930,6 +4474,24 @@ export class GameEngine {
   /** Floor id in 'act-level' form (docs §2.2): index 0 → '1-1', 8 → '3-3'. */
   private floorIdOf(index: number): string {
     return `${Math.floor(index / 3) + 1}-${(index % 3) + 1}`;
+  }
+
+  /** DEV staging: add run coins (screenshot hooks). */
+  public addRunCoins(n: number): void {
+    this.runCoins += Math.max(0, Math.round(n));
+    this.emitHud();
+  }
+
+  /** DEV staging: in-run coalball snapshot (screenshot hooks). */
+  public devCatInfo(): Record<string, unknown> {
+    return {
+      level: this.catRun.level,
+      xp: Math.round(this.catRun.xp),
+      tier: this.catRun.profile.tier,
+      form: this.catRun.form,
+      damageMult: Number(this.catRun.profile.damageMult.toFixed(2)),
+      effects: this.catRun.profile.effects.map((e) => e.kind),
+    };
   }
 
   /* ---------------- M2: event-room effects & secret walls ---------------- */
@@ -4622,6 +5184,15 @@ export class GameEngine {
 
     // 4. Subtle Cinematic Vignette & Crosshair
     this.renderVignette(ctx, cw, ch);
+
+    // V1-A cutsceneFx shared white-flash (full-screen additive)
+    if (this.screenFlashTimer > 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(0.85, this.screenFlashTimer * 3.2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.restore();
+    }
 
     if (this.mode !== 'TITLE_MENU' && !this.isPaused) {
       this.renderCrosshair(ctx);

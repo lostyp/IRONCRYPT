@@ -1,6 +1,7 @@
 import type { FragmentId } from './story/fragments';
 import { BIOMES, STAGES, TILE_SIZE, WEAPONS } from './data';
 import { BiomeId, BiomePalette, PickupItem, RoomDef, RoomType, TileType, WorldProp } from './types';
+import { SHRINES, type ShrineId } from './world/shrines';
 
 export interface FragmentPoint {
   id: 'F1' | 'F2' | 'F3' | 'F4' | 'F5' | 'F6';
@@ -329,6 +330,20 @@ export interface FloorGenOverrides {
   /** Campaign act segments: no secret rooms, no archive fragment points. */
   noHiddenRooms?: boolean;
   noFragments?: boolean;
+  /**
+   * V1-A campaign specials (M3 wiring): convert combat rooms into safe
+   * interaction rooms — 1 圣像房 + 1 熔炉房 + act event rooms (ids from
+   * `ACT_BUNDLES[act].events`). Absent = arena behavior (1 event room).
+   */
+  specialRooms?: {
+    shrine?: number;
+    forge?: number;
+    eventRooms?: number;
+    /** Shrine statue id for this floor's 圣像房 (`SHRINES` key). */
+    shrineId?: ShrineId;
+    /** Act-bundle event ids to place, one per event room, in order. */
+    eventIds?: string[];
+  };
 }
 
 export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string[]): GeneratedFloor;
@@ -477,15 +492,47 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
   }
 
   const carvedPairs = new Set<string>();
-  /* ---- M2: event room conversion (1 per floor) ---- */
-  if (eventCandidates.length > 0) {
-    const chosen = eventCandidates[Math.floor(eventCandidates.length / 2)];
-    const evRoom = rooms.find((r) => r.id === chosen);
-    if (evRoom) {
+  /* ---- M2: event room conversion (1 per floor; campaign may place more) ---- */
+  const special = opts.specialRooms;
+  const eventRoomCount = special?.eventRooms ?? 1;
+  if (eventCandidates.length > 0 && eventRoomCount > 0) {
+    // Spread the chosen rooms across the candidate list so two specials never
+    // sit side-by-side in the graph.
+    for (let i = 0; i < Math.min(eventRoomCount, eventCandidates.length); i++) {
+      const idx = Math.min(
+        eventCandidates.length - 1,
+        Math.round(((i + 1) * eventCandidates.length) / (eventRoomCount + 1)),
+      );
+      const evRoom = rooms.find((r) => r.id === eventCandidates[idx]);
+      if (!evRoom || evRoom.type !== 'combat') continue;
       evRoom.type = 'event';
       evRoom.cleared = true;
       evRoom.maxWaves = 0;
+      const evId = special?.eventIds?.[i];
+      if (evId) evRoom.eventId = evId;
     }
+  }
+
+  /* ---- V1-A: 圣像房 / 熔炉房 conversion (campaign only) ---- */
+  const convertSpecial = (kind: 'shrine' | 'forge', count: number): void => {
+    let placed = 0;
+    for (const roomId of eventCandidates) {
+      if (placed >= count) break;
+      const room = rooms.find((r) => r.id === roomId);
+      if (!room || room.type !== 'combat') continue;
+      room.type = kind;
+      room.cleared = true;
+      room.maxWaves = 0;
+      if (kind === 'shrine') {
+        const sid: ShrineId = special?.shrineId ?? SHRINES[(roomId + 1) % SHRINES.length].id;
+        room.shrineId = sid;
+      }
+      placed++;
+    }
+  };
+  if (special) {
+    convertSpecial('shrine', special.shrine ?? 0);
+    convertSpecial('forge', special.forge ?? 0);
   }
 
   /* ---- M2: hidden rooms + secret walls (2-2 = floorIndex 4, 3-2 = 7) ---- */
@@ -683,6 +730,42 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
         interactAction: 'open_chest',
         roomId: room.id,
         opened: false,
+      });
+    } else if (room.type === 'shrine') {
+      // V1-A 圣像房: the act's statue on a stone plinth ([E] → ShrineModal).
+      props.push({
+        id: nextPropId++,
+        type: 'shrine_statue',
+        x: centerX,
+        y: centerY - 12,
+        w: 34,
+        h: 42,
+        hp: 999,
+        maxHp: 999,
+        solid: true,
+        destructible: false,
+        hitFlash: 0,
+        label: 'SHRINE',
+        interactAction: 'open_shrine',
+        roomId: room.id,
+      });
+    } else if (room.type === 'forge') {
+      // V1-A 重铸熔炉房: reforging furnace ([E] → ForgeModal).
+      props.push({
+        id: nextPropId++,
+        type: 'forge_anvil',
+        x: centerX,
+        y: centerY - 8,
+        w: 44,
+        h: 36,
+        hp: 999,
+        maxHp: 999,
+        solid: true,
+        destructible: false,
+        hitFlash: 0,
+        label: 'REFORGING FURNACE',
+        interactAction: 'open_forge',
+        roomId: room.id,
       });
     } else if (room.type === 'merchant') {
       // Animated hooded Merchant NPC above wares
@@ -1121,10 +1204,26 @@ export function generateCampaignFloor(
     bossKey?: string;
     bossName?: string;
     bossSubtitle?: string;
+    /** V1-A: act-bundle event ids (`ACT_BUNDLES[act].events`) for this segment. */
+    eventIds?: string[];
+    /** V1-A: force the statue standing in this segment's 圣像房. */
+    shrineId?: ShrineId;
   },
   actIndex = 1,
 ): GeneratedFloor {
   const isBossStage = segment === 3 && Boolean(cfg.bossKey);
+  // V1-A thickness pass: every act distributes 1 圣像房 + 1 熔炉房 + its
+  // act-bundle event rooms (seg1: shrine + ev01 · seg2: forge + ev02 ·
+  // seg3: ev03) across its 3 segment floors.
+  const events = cfg.eventIds ?? [];
+  const eventIds = [events[segment - 1]].filter((x): x is string => Boolean(x));
+  const specialRooms = {
+    ...(segment === 1 ? { shrine: 1 } : {}),
+    ...(segment === 2 ? { forge: 1 } : {}),
+    eventRooms: eventIds.length,
+    ...(cfg.shrineId ? { shrineId: cfg.shrineId } : {}),
+    ...(eventIds.length ? { eventIds } : {}),
+  };
   return generateDungeonFloor((actIndex - 1) * 3 + (segment - 1), [], {
     roomCount: cfg.rooms,
     biomeId: volumeBiomeId(cfg.volume),
@@ -1140,5 +1239,6 @@ export function generateCampaignFloor(
     maxWavesOverride: cfg.waves,
     noHiddenRooms: true,
     noFragments: true,
+    specialRooms,
   });
 }

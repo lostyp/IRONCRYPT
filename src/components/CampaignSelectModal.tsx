@@ -52,7 +52,7 @@ const VOLUMES: VolumeMeta[] = [
     id: 'frost',
     range: [11, 20],
     accent: '#38bdf8',
-    label: { zh: '卷二 · 霜窟', en: 'Vol II · Frost Crypt' },
+    label: { zh: '卷二 · 霜窟', en: 'Vol II · Frost' },
     sub: { zh: 'Act 11–20', en: 'Acts 11–20' },
   },
   {

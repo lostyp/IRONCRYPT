@@ -2,6 +2,14 @@ import React from 'react';
 import { audio } from '../game/audio';
 import { BIOME_SHORTCUTS, getUpgradeCost, HEROES, RARITY_COLORS, UPGRADES, WEAPONS } from '../game/data';
 import { BossKey, useI18n } from '../game/i18n';
+import {
+  CAT_ANVIL_LEVELS,
+  CAT_ANVIL_MAX_LEVEL,
+  CAT_ANVIL_UNLOCK_ACT,
+  nextAnvilUpgradeCost,
+  unlockedCatForms,
+  unlockedCatSkins,
+} from '../game/pet/catEvolution';
 import { getEntityIconDataUrl, getHeroPortraitDataUrl, getWeaponIconDataUrl } from '../game/sprites';
 import { HeroId, HubModalType, MetaProgress, UpgradeId } from '../game/types';
 import { CodexModal } from './CodexModal';
@@ -80,6 +88,32 @@ export const HubModals: React.FC<HubModalsProps> = ({
     onClose();
   };
 
+  /* ---------------- V1-A: 圣所铁砧「猫之赐福」(catEvolution.ts) ---------------- */
+
+  const anvilLevel = Math.max(0, Math.min(CAT_ANVIL_MAX_LEVEL, Math.floor(meta.catLevel ?? 0)));
+  const anvilUnlocked = meta.maxUnlockedAct >= CAT_ANVIL_UNLOCK_ACT;
+  const anvilNextCost = nextAnvilUpgradeCost(anvilLevel);
+  const anvilSkins = unlockedCatSkins(anvilLevel);
+  const catForms = unlockedCatForms(meta.clearedActs ?? [], meta);
+
+  const handleBuyAnvilLevel = () => {
+    if (anvilNextCost === null) return;
+    const nextLevel = anvilLevel + 1;
+    const cost = CAT_ANVIL_LEVELS.find((l) => l.level === nextLevel)?.soulGemCost ?? anvilNextCost;
+    if (meta.soulGems < cost) return;
+    audio.upgradeBuy();
+    onUpdateMeta({
+      ...meta,
+      soulGems: meta.soulGems - cost,
+      catLevel: nextLevel,
+    });
+  };
+
+  const handlePickCatSkin = (skinId: number) => {
+    audio.uiClick();
+    onUpdateMeta({ ...meta, catSkin: skinId });
+  };
+
   const titles: Record<Exclude<HubModalType, null>, { title: string; subtitle: string }> = {
     upgrades: {
       title: t('modal.upgrades.title'),
@@ -133,6 +167,7 @@ export const HubModals: React.FC<HubModalsProps> = ({
         {/* Body */}
         <div className="p-5 overflow-y-auto pixel-scroll">
           {activeModal === 'upgrades' && (
+            <>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
               {UPGRADES.map((u) => {
                 const rank = meta.upgrades[u.id] || 0;
@@ -186,6 +221,91 @@ export const HubModals: React.FC<HubModalsProps> = ({
                   </div>
                 );
               })}
+            </div>
+            </>
+          )}
+
+          {/* V1-A: 圣所铁砧「猫之赐福」— blessing line + skins + unlocked forms */}
+          {activeModal === 'upgrades' && (
+            <div className="mt-4 pt-4 border-t-2 border-[#2d303e]">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <h3 className="font-pixel-display text-xs text-[#fde047]">
+                  {lang === 'zh' ? '猫之赐福 · 圣所铁砧' : 'CAT BLESSING · SANCTUARY ANVIL'}
+                </h3>
+                <span className="text-[10px] font-pixel-display text-[#38bdf8] tabular-nums">
+                  {lang === 'zh' ? `赐福 ${anvilLevel}/${CAT_ANVIL_MAX_LEVEL}` : `Blessing ${anvilLevel}/${CAT_ANVIL_MAX_LEVEL}`}
+                </span>
+              </div>
+              {!anvilUnlocked ? (
+                <p className="text-[10px] font-pixel-ui text-[#94a3b8]">
+                  {lang === 'zh'
+                    ? `解锁条件：推进战役至第 ${CAT_ANVIL_UNLOCK_ACT} 幕（当前进度第 ${meta.maxUnlockedAct} 幕）。`
+                    : `Unlocks at campaign Act ${CAT_ANVIL_UNLOCK_ACT} (currently Act ${meta.maxUnlockedAct}).`}
+                </p>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {/* blessing levels */}
+                  {CAT_ANVIL_LEVELS.map((lv) => {
+                    const owned = lv.level <= anvilLevel;
+                    const isNext = lv.level === anvilLevel + 1;
+                    const canBuy = isNext && anvilNextCost !== null && meta.soulGems >= lv.soulGemCost;
+                    return (
+                      <div
+                        key={lv.level}
+                        className={`flex items-center justify-between gap-2 px-3 py-2 border-2 ${owned ? 'border-[#facc15]/60 bg-[#1d1a14]' : isNext ? 'border-[#2c3040] bg-[#1b1c24]' : 'border-[#101116] bg-[#14151c] opacity-65'}`}
+                      >
+                        <div className="min-w-0">
+                          <div className="font-pixel-display text-[10px]" style={{ color: owned ? '#fde047' : '#e2c9a0' }}>
+                            Lv {lv.level} · {lang === 'zh' ? lv.name.zh : lv.name.en}
+                            {owned && <span className="ml-1 text-[9px] text-[#4ade80]">✓</span>}
+                          </div>
+                          <div className="text-[9px] font-pixel-ui text-[#94a3b8]">{lang === 'zh' ? lv.desc.zh : lv.desc.en}</div>
+                        </div>
+                        {isNext && (
+                          <button
+                            type="button"
+                            disabled={!canBuy}
+                            onClick={handleBuyAnvilLevel}
+                            className={`pixel-btn px-2.5 py-1.5 text-[9px] font-pixel-display whitespace-nowrap shrink-0 tabular-nums ${
+                              canBuy ? 'bg-[#0284c7] hover:bg-[#0ea5e9] text-white cursor-pointer' : 'bg-[#2b2e3b] text-[#94a3b8] cursor-not-allowed'
+                            }`}
+                          >
+                            {lv.soulGemCost} 💎
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {/* skin picker */}
+                  <div className="flex flex-wrap items-center gap-2 mt-1">
+                    <span className="text-[9px] font-pixel-display text-[#c99762]">
+                      {lang === 'zh' ? '外观色：' : 'SKIN:'}
+                    </span>
+                    {anvilSkins.map((s) => {
+                      const isActive = (meta.catSkin ?? 0) === s.id;
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => handlePickCatSkin(s.id)}
+                          className={`px-2 py-1 text-[9px] font-pixel-display border-2 cursor-pointer ${isActive ? 'weapon-slot-active' : 'pixel-frame-dark'}`}
+                          style={{ color: s.accent }}
+                        >
+                          {lang === 'zh' ? s.name.zh : s.name.en}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* unlocked evolution forms (clearedActs + anvil early-shift) */}
+                  <div className="text-[9px] font-pixel-ui text-[#94a3b8] mt-1">
+                    {lang === 'zh'
+                      ? `已解锁形态：${catForms.map((f) => f.name.zh).join(' / ')}（局内随猫等级 3/6 进化，形态随构筑自动觉醒）`
+                      : `Unlocked forms: ${catForms.map((f) => f.name.en).join(' / ')} (in-run evolution at cat level 3/6, form auto-resolves from your build)`}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

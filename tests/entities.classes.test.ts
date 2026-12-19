@@ -83,7 +83,11 @@ test('mults — known affix values compose multiplicatively; empty roll is neutr
   assert.equal(eliteExtraBullets(['affix_barrage']), 2);
   assert.equal(eliteEnrageBelow(['affix_frenzy']), 0.35);
   assert.equal(eliteEnrageBelow(['affix_swift']), null);
+  // V1-A nameplate: ★ + base name; primary affix appended (zh/en)
   assert.equal(eliteNameplate('Bone Knight'), '★ Bone Knight');
+  assert.equal(eliteNameplate('Bone Knight', ['affix_swift', 'affix_vital']), '★ Bone Knight · Swift');
+  assert.equal(eliteNameplate('Bone Knight', ['affix_swift'], 'zh'), '★ 骸骨骑士·迅捷');
+  assert.equal(eliteNameplate('Citadel Heavy', ['affix_bulwark'], 'zh'), '★ 黑曜重卫·铁壁');
 });
 
 test('eliteScaleMult — always within 1.25–1.35×', () => {
