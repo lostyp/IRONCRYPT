@@ -100,3 +100,36 @@ export const CAMPAIGN_INTEGRITY = {
   bossActs: CAMPAIGN_ACTS.filter((a) => a.bossType).map((a) => a.act),
   hiddenBossActs: CAMPAIGN_ACTS.filter((a) => a.hiddenBossType).map((a) => a.act),
 };
+
+/** E1-b: 3-segment floor config per act (docs v2.2 — volume progression). */
+export interface ActFloorConfig {
+  segment: 1 | 2 | 3;
+  rooms: number;
+  waves: 2 | 3;
+  enemiesPerWave: [number, number];
+  eliteCount: number;
+  envModifier: boolean;
+}
+
+const VOLUME_FLOOR_CFG: Record<VolumeId, ActFloorConfig[]> = {
+  catacombs: [
+    { segment: 1, rooms: 7, waves: 2, enemiesPerWave: [5, 7], eliteCount: 0, envModifier: false },
+    { segment: 2, rooms: 7, waves: 2, enemiesPerWave: [5, 7], eliteCount: 1, envModifier: false },
+    { segment: 3, rooms: 7, waves: 3, enemiesPerWave: [5, 7], eliteCount: 1, envModifier: false },
+  ],
+  frost: [
+    { segment: 1, rooms: 8, waves: 2, enemiesPerWave: [6, 8], eliteCount: 1, envModifier: false },
+    { segment: 2, rooms: 8, waves: 3, enemiesPerWave: [6, 8], eliteCount: 1, envModifier: true },
+    { segment: 3, rooms: 8, waves: 3, enemiesPerWave: [6, 8], eliteCount: 2, envModifier: true },
+  ],
+  citadel: [
+    { segment: 1, rooms: 8, waves: 2, enemiesPerWave: [7, 10], eliteCount: 1, envModifier: false },
+    { segment: 2, rooms: 9, waves: 3, enemiesPerWave: [7, 10], eliteCount: 2, envModifier: true },
+    { segment: 3, rooms: 9, waves: 3, enemiesPerWave: [7, 10], eliteCount: 2, envModifier: true },
+  ],
+};
+
+export function actFloorConfigs(act: number): ActFloorConfig[] {
+  const cfg = actConfig(act);
+  return cfg ? VOLUME_FLOOR_CFG[cfg.volume] : VOLUME_FLOOR_CFG.catacombs;
+}
