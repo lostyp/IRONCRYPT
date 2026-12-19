@@ -81,6 +81,10 @@ export interface GameEventMap {
   /* ---- V1-hotfix（试玩 P0）：任意新局（含圣所门直进地牢）---- */
   /** A fresh dungeon run started —— App 无条件同步 PLAYING 屏 + 关弹窗。 */
   'run:started': { mode: string };
+  /* ---- V1-Combat-Juice: 90-mob bestiary first-kill discovery ping ---- */
+  /** A vol-1 mob was killed for the FIRST time (bestiaryKills 0→1; never
+   *  re-emitted for the same mobId). discoveredCount = distinct mobs found, */
+  'bestiary:discovered': { mobId: string; discoveredCount: number; total: number };
   /* ---- M5-A achievements (AchievementManager → AchievementToast/Codex) ---- */
   /** An achievement unlocked (deduped — emitted exactly once per unlock). */
   'achievement:unlocked': import('../achievements/achievementManager').AchievementUnlockedPayload;

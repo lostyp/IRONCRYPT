@@ -58,18 +58,27 @@ export function drawEliteHpBar(ctx: CanvasRenderingContext2D, e: EnemyEntity, sc
   ctx.restore();
 }
 
-/** ★ nameplate above an elite. */
+/** ★ nameplate above an elite (V1-Combat-Juice: crisp bilingual tag). */
 export function drawEliteNameplate(ctx: CanvasRenderingContext2D, e: EnemyEntity): void {
-  // e.name may already carry the star prefix (engine eliteNameplate at spawn).
+  // e.name may already carry the star prefix (engine nameplate at spawn:
+  // vol-1 mobId elites use `★ 苔藓史莱姆 [铁壁]`, legacy elites `★ X · Affix`).
   const label = e.name.startsWith('★ ') ? e.name : `★ ${e.name}`;
+  const plateY = e.y - e.radius * e.scaleMult! - 30;
   ctx.save();
   ctx.font = '600 10px ui-sans-serif, system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.textBaseline = 'middle';
   const w = ctx.measureText(label).width + 10;
-  ctx.fillRect(e.x - w / 2, e.y - e.radius * e.scaleMult! - 30, w, 14);
+  // compact dark plate above the gold HP bar — never covers the fight view
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.fillRect(e.x - w / 2, plateY, w, 14);
+  // black outline so the tag stays readable over bright tiles
+  ctx.lineWidth = 3;
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+  ctx.strokeText(label, e.x, plateY + 8);
   ctx.fillStyle = '#fbbf24';
-  ctx.fillText(label, e.x, e.y - e.radius * e.scaleMult! - 20);
+  ctx.fillText(label, e.x, plateY + 8);
   ctx.restore();
 }
 

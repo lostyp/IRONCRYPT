@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AchievementManager, LocalAchievementProvider } from './game/achievements/achievementManager';
 import { AchievementToast } from './components/AchievementToast';
+import { BestiaryToast } from './components/BestiaryToast';
 import { CampaignSelectModal } from './components/CampaignSelectModal';
 import { CodexModal } from './components/CodexModal';
 import { CutsceneOverlay } from './components/CutsceneOverlay';
@@ -217,6 +218,7 @@ export default function App() {
         setActiveEvent(null);
         setRunSummary(summary);
         setScreen(summary.victory ? 'VICTORY' : 'GAME_OVER');
+        blurActiveElement(); // V1-Combat-Juice: 结算面板拒收残留按钮焦点
       },
       onToggleMap: () => {
         if (screenRef.current !== 'PLAYING' || hubModalRef.current) return;
@@ -1024,6 +1026,10 @@ export default function App() {
 
       {/* M5-A: achievement unlock banner (top-right, queued, non-blocking) */}
       <AchievementToast lang={lang} />
+
+      {/* V1-Combat-Juice: 90-mob bestiary first-kill discovery micro-toast
+          (top-44 right — staggered below the achievement column, 2.6s) */}
+      <BestiaryToast lang={lang} />
 
       {/* Pause Modal */}
       {screen === 'PAUSED' && !hubModal && !mapOpen && (

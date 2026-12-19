@@ -1,3 +1,5 @@
+import type { Vol1BehaviorId } from './entities/vol1Mobs';
+
 export type MusicTrack = 'none' | 'sanctuary' | 'dungeon' | 'boss';
 
 interface TrackPattern {
@@ -60,6 +62,73 @@ export function channelGain(muted: boolean, volumePct: number): number {
   return muted ? 0 : clampVolumePct(volumePct) / VOLUME_MAX;
 }
 
+/* ------------------ V1-Combat-Juice: vol-1 mob attack sfx ------------------ */
+
+/**
+ * Distinct acoustic identities for the 16 vol-1 attack behaviors
+ * (zero external assets — pure oscillator/noise synthesis):
+ *  - sniper_beam     狙击/光束高频裂空
+ *  - melee_charge    闪现/跃击/冲锋重击（slash_rush / shield_bash / wall_charge）
+ *  - blink_snap      瞬移背刺脆响
+ *  - lob_throw       抛投厚重落地
+ *  - spread_shot     霰弹清脆三连（spread_3）
+ *  - cone_spray      扇形喷射嘶啸
+ *  - ring_nova       环绕新星低中频呼啸
+ *  - spiral_weave    螺旋连射流转
+ *  - boomerang_whirl 回旋镖低中频呼啸
+ *  - homing_whine    追踪弧线升调啸声
+ *  - burst_blast     自爆轰鸣
+ *  - turret_pulse    炮台机械脉冲
+ *  - rune_summon     召唤暗色符文和弦
+ *  - rune_buff       增益明亮符文和弦
+ */
+export const MOB_ATTACK_SOUND_CATEGORIES = [
+  'melee_charge',
+  'sniper_beam',
+  'lob_throw',
+  'boomerang_whirl',
+  'ring_nova',
+  'spiral_weave',
+  'blink_snap',
+  'burst_blast',
+  'turret_pulse',
+  'rune_summon',
+  'rune_buff',
+  'spread_shot',
+  'cone_spray',
+  'homing_whine',
+] as const;
+
+export type MobAttackSound = (typeof MOB_ATTACK_SOUND_CATEGORIES)[number];
+
+/** Exhaustive 16-behavior → sound-category map (compile-time completeness). */
+export const MOB_ATTACK_SOUNDS: Record<Vol1BehaviorId, MobAttackSound> = {
+  slash_rush: 'melee_charge',
+  shield_bash: 'melee_charge',
+  wall_charge: 'melee_charge',
+  spread_3: 'spread_shot',
+  sniper_line: 'sniper_beam',
+  lob_pool: 'lob_throw',
+  boomerang_axe: 'boomerang_whirl',
+  ring_8: 'ring_nova',
+  spiral_volley: 'spiral_weave',
+  blink_backstab: 'blink_snap',
+  suicide_burst: 'burst_blast',
+  cross_turret: 'turret_pulse',
+  summon_adds: 'rune_summon',
+  support_buff: 'rune_buff',
+  cone_spray: 'cone_spray',
+  homing_arc: 'homing_whine',
+};
+
+/** Minimum gap between two mob-attack sfx (dense rooms must not blast ears). */
+export const MOB_ATTACK_MIN_GAP_MS = 75;
+
+/** Pure throttle gate: a new mob-attack sfx may play when the gap is met. */
+export function mobAttackGapOk(nowMs: number, lastMs: number): boolean {
+  return nowMs - lastMs >= MOB_ATTACK_MIN_GAP_MS;
+}
+
 function readStoredVolume(key: string): number {
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
@@ -88,6 +157,7 @@ class RetroAudioEngine {
   private stepIndex: number = 0;
   private musicTimer: number | null = null;
   private userUnlocked: boolean = false;
+  private lastMobAttackMs: number = -Infinity;
 
   constructor() {
     try {
@@ -519,6 +589,101 @@ class RetroAudioEngine {
 
   public uiClick() {
     this.playTone(640, 780, 0.04, 'square', 0.05);
+  }
+
+  /** Time source for the mob-attack throttle (injectable-free, monotonic). */
+  private nowMs(): number {
+    return typeof performance !== 'undefined' ? performance.now() : Date.now();
+  }
+
+  /**
+   * V1-Combat-Juice: vol-1 mob attack sfx, one distinct acoustic identity per
+   * Vol1BehaviorId. Global ≥75ms throttle keeps dense rooms from blasting
+   * ears; every voice funnels through playTone/playNoise, which already obey
+   * the sfxVolume slider and the mute switch (zero external assets).
+   */
+  public mobAttack(behavior: Vol1BehaviorId) {
+    const now = this.nowMs();
+    if (!mobAttackGapOk(now, this.lastMobAttackMs)) return;
+    this.lastMobAttackMs = now;
+    switch (MOB_ATTACK_SOUNDS[behavior]) {
+      case 'sniper_beam':
+        // 高频裂空：尖锐降调锯齿 + 气流噪声
+        this.playTone(2100, 380, 0.16, 'sawtooth', 0.09);
+        this.playNoise(0.07, 0.06, 2600);
+        break;
+      case 'melee_charge':
+        // 重击冲锋：低频重锤 + 破风
+        this.playTone(130, 65, 0.15, 'sawtooth', 0.12);
+        this.playNoise(0.1, 0.08, 420);
+        break;
+      case 'blink_snap':
+        // 瞬移：高频脆响折断 + 咔嚓噪声
+        this.playTone(1500, 220, 0.09, 'square', 0.08);
+        this.playNoise(0.045, 0.07, 2400);
+        break;
+      case 'lob_throw':
+        // 抛投：厚重低频落地 + 闷响
+        this.playTone(170, 58, 0.14, 'triangle', 0.11);
+        this.playNoise(0.09, 0.07, 300);
+        break;
+      case 'boomerang_whirl':
+        // 回旋镖：低中频呼啸往复
+        this.playTone(320, 190, 0.2, 'triangle', 0.08);
+        this.playNoise(0.18, 0.07, 520);
+        break;
+      case 'ring_nova':
+        // 环绕新星：低频涌动 + 高频泛光
+        this.playNoise(0.17, 0.08, 380);
+        this.playTone(880, 1320, 0.14, 'sine', 0.05, 0.04);
+        break;
+      case 'spiral_weave':
+        // 螺旋连射：三段流转短音
+        this.playTone(620, 500, 0.05, 'square', 0.06, 0);
+        this.playTone(560, 460, 0.05, 'square', 0.06, 0.05);
+        this.playTone(500, 420, 0.06, 'square', 0.06, 0.1);
+        break;
+      case 'spread_shot':
+        // 霰弹：清脆三连弹幕
+        this.playNoise(0.04, 0.07, 1400, 0);
+        this.playNoise(0.04, 0.06, 1400, 0.035);
+        this.playNoise(0.05, 0.06, 1200, 0.07);
+        this.playTone(420, 160, 0.09, 'square', 0.06);
+        break;
+      case 'cone_spray':
+        // 扇形喷射：火舌嘶啸
+        this.playNoise(0.16, 0.08, 950);
+        this.playTone(300, 170, 0.14, 'sawtooth', 0.06);
+        break;
+      case 'homing_whine':
+        // 追踪弧线：升调啸声
+        this.playTone(680, 1150, 0.16, 'sine', 0.06);
+        this.playTone(1000, 1380, 0.12, 'triangle', 0.04, 0.06);
+        break;
+      case 'burst_blast':
+        // 自爆：轰鸣爆裂
+        this.playNoise(0.22, 0.16, 300);
+        this.playTone(120, 40, 0.2, 'sawtooth', 0.11);
+        break;
+      case 'turret_pulse':
+        // 炮台：机械双脉冲
+        this.playNoise(0.03, 0.06, 1900, 0);
+        this.playTone(540, 300, 0.05, 'square', 0.06);
+        this.playNoise(0.03, 0.05, 1700, 0.06);
+        break;
+      case 'rune_summon':
+        // 召唤：暗色符文和弦
+        this.playTone(110, 108, 0.24, 'triangle', 0.07, 0);
+        this.playTone(165, 162, 0.24, 'triangle', 0.06, 0.03);
+        this.playTone(220, 218, 0.22, 'sine', 0.05, 0.06);
+        break;
+      case 'rune_buff':
+        // 增益：明亮符文和弦
+        this.playTone(440, 442, 0.2, 'sine', 0.06, 0);
+        this.playTone(554, 556, 0.2, 'sine', 0.055, 0.05);
+        this.playTone(659, 662, 0.22, 'triangle', 0.05, 0.1);
+        break;
+    }
   }
 }
 

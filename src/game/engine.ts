@@ -66,8 +66,11 @@ import {
   type BossTelegraphFx,
 } from './entities/render';
 import {
+  formatVol1EliteNameplate,
   pickVol1MobForAct,
+  tickBestiaryKill,
   VOL1_MOB_BY_ID,
+  VOL1_MOBS,
   type Vol1BehaviorId,
   type Vol1MobDef,
   type Vol1ProjectileStyle,
@@ -4957,7 +4960,9 @@ export class GameEngine {
       projectileStyle: def.projectileStyle,
       mobColor: def.accentColor,
     });
-    e.name = eliteNameplate(e.name, affixes, getLanguage() === 'zh' ? 'zh' : 'en');
+    // V1-Combat-Juice: vol-1 mob elites get the bilingual `★ 名 [首词缀]`
+    // plate (pure formatter, vol-1 only — legacy elites keep `· Suffix`).
+    e.name = formatVol1EliteNameplate(e.name, affixes, getLanguage() === 'zh' ? 'zh' : 'en');
     this.spawnShockwave(e.x, e.y, 44, '#fbbf24', 0.36, 3);
     return e;
   }
@@ -5476,6 +5481,9 @@ export class GameEngine {
     const style = e.projectileStyle ?? 'iron_bolt';
     const col = e.mobColor ?? '#f97316';
     const beh = e.behaviorId ?? 'slash_rush';
+    // V1-Combat-Juice: per-behavior attack sfx (≥75ms global throttle inside,
+    // obeys sfxVolume + mute). Plays at windup release, matching the visual.
+    audio.mobAttack(beh);
     const ang = beh === 'sniper_line' ? e.aimAngle : angleToPlayer;
 
     switch (beh) {
@@ -6490,11 +6498,16 @@ export class GameEngine {
     // V1-Codex: vol-1 story-mob kills feed the 90-mob bestiary (meta v4,
     // lossless per-mob count; onMetaUpdate persists via App → saveMetaProgress).
     if (e.mobId && VOL1_MOB_BY_ID[e.mobId]) {
-      const bestiaryKills = { ...(this.meta.bestiaryKills ?? {}) };
-      bestiaryKills[e.mobId] = (bestiaryKills[e.mobId] ?? 0) + 1;
-      const mobMeta: MetaProgress = { ...this.meta, bestiaryKills };
+      // V1-Combat-Juice: pure tick — increments the count and fires a
+      // discovery payload exactly once per mobId (0→1); second kills of the
+      // same mob stay silent (二杀沉默).
+      const tick = tickBestiaryKill(this.meta.bestiaryKills, e.mobId, VOL1_MOBS.length);
+      const mobMeta: MetaProgress = { ...this.meta, bestiaryKills: tick.kills };
       this.meta = mobMeta;
       this.callbacks.onMetaUpdate(mobMeta);
+      if (tick.discovered) {
+        gameBus.emit('bestiary:discovered', tick.discovered);
+      }
     }
     // V1-A coalball: kills feed cat xp (elite/boss worth more; anvil xpMult applies).
     this.grantCatXp(e.entityClass === 'elite' ? 8 : e.isBoss ? 30 : 2);

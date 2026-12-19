@@ -7,6 +7,7 @@ import { SaveTransferSection } from './SaveTransferSection';
 import { useInputMode } from './useInputMode';
 import { VolumeSlider } from './VolumeSlider';
 import { activateFocusedIn, moveNavFocus, useGamepadNav } from './useGamepadNav';
+import { shouldSwallowSummaryKey } from './summaryGuard';
 
 interface PauseModalProps {
   mode: 'HUB' | 'PLAYING';
@@ -409,6 +410,27 @@ export const RunSummaryModal: React.FC<RunSummaryModalProps> = ({
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+
+  /* V1-Combat-Juice 防误触：死亡瞬间玩家往往仍按着 Space（冲刺）或在狂按
+     Enter —— 聚焦按钮会把它们当点击，直接误触「返回圣殿大厅/再来一局」。
+     挂载即抹掉残留按钮焦点，并在 350ms 宽限窗内（capture 阶段）吞掉
+     Space/Enter/NumpadEnter 的 keydown+keyup；窗后的主动按键不受影响。 */
+  useEffect(() => {
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    const openedAt = Date.now();
+    const swallow = (e: KeyboardEvent) => {
+      if (shouldSwallowSummaryKey(e.code, Date.now() - openedAt)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener('keydown', swallow, true);
+    window.addEventListener('keyup', swallow, true);
+    return () => {
+      window.removeEventListener('keydown', swallow, true);
+      window.removeEventListener('keyup', swallow, true);
+    };
   }, []);
 
   const mins = Math.floor(summary.timeSeconds / 60);

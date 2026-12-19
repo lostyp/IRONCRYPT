@@ -11,6 +11,7 @@
 
 import type { EnemyType } from '../types';
 import type { LocalizedText } from '../story/types';
+import { ELITE_AFFIX_BY_ID } from './classes';
 
 export type Vol1RigTemplate =
   | 'humanoid_melee'
@@ -295,6 +296,50 @@ export function normalizeBestiaryKills(raw: unknown): Record<string, number> {
     if (rounded >= 1) out[key] = rounded;
   }
   return out;
+}
+
+/* --------------------- V1-Combat-Juice: 铭牌 + 首杀 --------------------- */
+
+/**
+ * V1-Combat-Juice: elite nameplate for bestiary mobs — `★ 苔藓史莱姆 [铁壁]`.
+ * Pure (no canvas): the FIRST rolled affix becomes a bracketed short tag in
+ * the active language; no / unknown affix degrades to the bare ★ name. The
+ * mob base name is already localized (engine passes the spawn-time name),
+ * so vol-2/3 elites keep their legacy `· Suffix` plates untouched (红线:
+ * this formatter is only called on vol-1 mobId elites).
+ */
+export function formatVol1EliteNameplate(baseName: string, affixes: string[] = [], lang: 'zh' | 'en' = 'en'): string {
+  const primary = affixes.length ? ELITE_AFFIX_BY_ID[affixes[0]]?.name[lang] : undefined;
+  return primary ? `★ ${baseName} [${primary}]` : `★ ${baseName}`;
+}
+
+/** Result of one bestiary kill bookkeeping step (pure, no engine state). */
+export interface BestiaryDiscoveryTick {
+  /** Updated kill-count map (persisted to meta.bestiaryKills). */
+  kills: Record<string, number>;
+  /** Non-null exactly when this kill moved the mob's count 0→1. */
+  discovered: { mobId: string; discoveredCount: number; total: number } | null;
+}
+
+/**
+ * V1-Combat-Juice: kill bookkeeping for the 90-mob bestiary.
+ * Increments the mob's count and — exactly once per mobId, when the count
+ * first moves 0→1 — returns a discovery payload carrying the running
+ * distinct-discovered count out of `total` (VOL1_MOBS.length = 90).
+ * Unknown mob ids never count (same guard as meta persistence).
+ */
+export function tickBestiaryKill(
+  prev: Record<string, number> | undefined,
+  mobId: string,
+  total: number,
+): BestiaryDiscoveryTick {
+  const kills = { ...(prev ?? {}) };
+  if (!VOL1_MOB_BY_ID[mobId]) return { kills, discovered: null };
+  const before = kills[mobId] ?? 0;
+  kills[mobId] = before + 1;
+  if (before > 0) return { kills, discovered: null };
+  const discoveredCount = VOL1_MOBS.reduce((n, m) => n + ((kills[m.id] ?? 0) > 0 ? 1 : 0), 0);
+  return { kills, discovered: { mobId, discoveredCount, total } };
 }
 
 export function pickVol1MobForAct(act: number, rng: () => number = Math.random): Vol1MobDef {
