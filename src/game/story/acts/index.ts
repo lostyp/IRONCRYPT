@@ -1,0 +1,72 @@
+/**
+ * IRONCRYPT — 30-act campaign scripts registry (authoring batches).
+ *
+ * Batch 1 (P0): Act 01–05 (卷一 · 石墓卷 前半) — zh + en.
+ * Next batches land as `act06.ts` … `act10.ts` (卷一), then per volume.
+ *
+ * Wiring (work1 E2/E3): each bundle's `intro/outro` carry `presentation`
+ * and `beats` per docs/STORY_AND_PROGRESSION.md §7.2 v2.1; the CutsceneDirector
+ * consumes `beats` directly and requires ≥1 `kind:'cg'` in intro/outro.
+ */
+
+import type { ActBundle, ActEvent, ActScript } from './types';
+import { ACT01 } from './act01';
+import { ACT02 } from './act02';
+import { ACT03 } from './act03';
+import { ACT04 } from './act04';
+import { ACT05 } from './act05';
+
+export const ACT_BUNDLES: ActBundle[] = [ACT01, ACT02, ACT03, ACT04, ACT05];
+
+export const ACT_BUNDLES_BY_ACT: Record<number, ActBundle> = Object.fromEntries(
+  ACT_BUNDLES.map((b) => [b.act, b]),
+);
+
+function collectScripts(b: ActBundle): ActScript[] {
+  return [b.intro, b.bossIntro, b.bossOutro, b.outro, b.hubAfter, b.hiddenIntro].filter(
+    (s): s is ActScript => Boolean(s),
+  );
+}
+
+export const ACT_SCRIPTS: ActScript[] = ACT_BUNDLES.flatMap(collectScripts);
+
+export const ACT_EVENTS: ActEvent[] = ACT_BUNDLES.flatMap((b) => b.events);
+
+/** Data-integrity checks used by tests / authoring CI (not runtime). */
+export function validateActBundles(bundles: ActBundle[] = ACT_BUNDLES): string[] {
+  const errors: string[] = [];
+  const scriptIds = new Set<string>();
+  const eventIds = new Set<string>();
+  for (const b of bundles) {
+    if (b.act < 1 || b.act > 30) errors.push(`act ${b.act}: act out of range 1..30`);
+    if (b.events.length < 2 || b.events.length > 3) {
+      errors.push(`act ${b.act}: expected 2–3 events, got ${b.events.length}`);
+    }
+    const hasCg = (s: ActScript) => s.beats.some((beat) => beat.kind === 'cg');
+    if (!hasCg(b.intro)) errors.push(`${b.intro.id}: intro must contain ≥1 cg beat`);
+    if (!hasCg(b.outro)) errors.push(`${b.outro.id}: outro must contain ≥1 cg beat`);
+    for (const s of collectScripts(b)) {
+      if (scriptIds.has(s.id)) errors.push(`duplicate script id ${s.id}`);
+      scriptIds.add(s.id);
+      for (const beat of s.beats) {
+        if (beat.kind === 'line' && (!beat.text.zh || !beat.text.en)) {
+          errors.push(`${s.id}: line beat missing zh/en text`);
+        }
+        if (beat.kind === 'cg' && !beat.cg) errors.push(`${s.id}: empty cg key`);
+      }
+    }
+    for (const e of b.events) {
+      if (eventIds.has(e.id)) errors.push(`duplicate event id ${e.id}`);
+      eventIds.add(e.id);
+      if (e.choices.length < 2) errors.push(`${e.id}: needs ≥2 choices`);
+      for (const c of e.choices) {
+        if (!c.text.zh || !c.text.en || !c.outcome.zh || !c.outcome.en) {
+          errors.push(`${e.id}/${c.id}: missing zh/en text or outcome`);
+        }
+      }
+    }
+  }
+  return errors;
+}
+
+export type { ActBundle, ActEvent, ActScript, CutsceneBeat } from './types';

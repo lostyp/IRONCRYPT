@@ -1,4 +1,4 @@
-# IRONCRYPT — M3 内容扩展与 30 幕战役设定（v2，30 幕叙事驱动）
+# IRONCRYPT — M3 内容扩展与 30 幕战役设定（v2.1，30 幕叙事驱动）
 
 > 2026-12-19 · jackey 起草（按 owner 拍板「30 幕叙事驱动」重写；配合 `docs/STORY_AND_PROGRESSION.md` v2）。
 > 变更：v0.1（9 层 / 3 幕）→ **v2.0（30 幕 / 3 卷；每幕 20–40 分钟；幕间剧情 CG + 2–3 战斗/事件段 + 幕 Boss + 幕尾剧情）**。
@@ -10,7 +10,7 @@
 
 | 模块 | 目标 | 验收 |
 |---|---|---|
-| 战役结构 | **3 卷 × 10 幕 = 30 幕**；单幕 20–40 分钟；幕间回圣所 Hub | 30 幕可逐幕选择/进入/通关；死亡只重试本幕；`campaign.actCleared` 0–30 |
+| 战役结构 | **3 卷 × 10 幕 = 30 幕**；单幕 20–40 分钟；幕间回圣所 Hub | 30 幕可逐幕选择/进入/通关；`campaign.clearedActs` 0–30 幕 + `maxUnlockedAct`；死亡重试本幕（层前 BuildSnapshot 保留） |
 | 叙事演出 | 每幕入场 + 幕尾脚本均带 **≥1 个 `cg` beat**（`CutsceneDirector`：黑边+CG 序列+Ken Burns+转场+立绘） | 单测校验每幕 intro/outro 含 `cg` beat；30 幕实机无「凭空弹窗」；文本 zh/en 全量约 1,100–1,300 行 |
 | 幕 Boss | 3 大 Boss（Act 09/19/29）+ 3 隐藏 Boss（Act 14/24/27，可跳过）+ **26 个中型幕 Boss**（Act 其余 24 幕 + 2 幕隐藏前置普通 Boss） | 逐个可击败、有机制说明与图鉴条目；中型 Boss 记录 `campaign.actBossesDefeated` |
 | 武器库 | 10 → **20 把**（新增 10 把均有独立机制，非纯数值换皮） | 每把可拾取/解锁/有独立特效音效描述；≥2 把质变 4 条流派 |
@@ -52,8 +52,9 @@
 ### 3.1 复用现有 `EnemyType` + 幕内配置（不重画全量精灵）
 
 - 现有 7 种常规敌人（`goblin_grunt / goblin_sniper / bone_knight / flame_imp / frost_mage / cursed_turret / slime_bomber` + `citadel_heavy`）按卷分配生态配色/等级变体：石墓=骷髅/潜行者/盾卫；霜窟=冰法/霜獒/水魂；黑曜堡=重甲/符文炮台/净化者。
-- **中型幕 Boss 26 个**：优先用「现有 `EnemyType` 精英变体 + 新机制脚本 + 独立名称/图鉴条目」实现；为控工作量，造型允许复用现有精灵做差异化调色/尺寸/武器，新增少量专属像素（≤6 个新 `EnemyType` 变体由 work1 评估）。**不得改动 `EnemyEntity`/`EnemyType` 的既有语义**，仅新增枚举值。
+- **中型幕 Boss 26 个**（§3.2 表）：按 work1 `docs/ACT30_ENGINEERING_PLAN.md` §4 的 Boss 复用策略实现——**全部走现有 Boss 框架 + 数据驱动弹幕表（不加引擎分支）**；造型复用现有 `EnemyType`/现有 Boss 精灵换色/换武器/缩放，配 2–3 个数据驱动攻击模式 + 独立名称/图鉴条目。叙事上 26 个都有名字与机制，工程上可按「9 个核心新中 Boss 模板 × 每卷 2–3 个变体」落表；不强制新增 `EnemyType` 枚举（work1 按成本定）。
 - 每幕 3 段的 `rooms` 数：16–20 房（含 2–3 事件房、1 圣像、1 熔炉）；隐藏层 BOSS 幕另含 1 个镜前/守誓者之厅入口房间。
+- 弹幕表格式建议（work1 定）：每条 `{ actBossId, patterns: [{ id, phase: 1|2|3, telegraphMs, cooldownMs, kind: 'radial'|'fan'|'dash'|'summon'|'zone'|'beam'|'ring', count, speed, damage, tint }] }`，每中型 Boss 2–3 条（§3.2 表中「机制草案」即 pattern 清单）；3 大 Boss 与 3 隐藏 Boss 各 3 阶段 × ≥2 条。
 
 ### 3.2 Boss 总表（26 中型 + 3 大 Boss + 3 隐藏）
 
@@ -122,24 +123,26 @@
 
 | 操作 | 说明 | 费用（草案） | 限制 |
 |---|---|---|---|
-| 重铸词条 | 为当前携带武器随机生成 1 条新词缀并替换旧词缀 | 卷内金币 25 / 35 / 50（卷 1/2/3） | 每把武器每次熔炉限 1 次；可花双倍金币保留原词缀重抽 |
+| 重铸词条 | 为当前携带武器随机生成 1 条新词缀，替换所选槽位（或填充空槽）；通用池全武器可出，武器族池只出匹配族别 | 卷内金币 25 / 35 / 50（卷 1/2/3） | 每把武器每次熔炉限 1 次；可花双倍金币保留原词缀重抽 |
 | 武器强化 | 提升武器稀有度一档（common→rare→epic，最高 epic）并 +12% 基础伤害 | 金币 60 + 灵魂宝石 20（每次） | 每把武器整局仅可强化 1 次；legendary 不可强化 |
 | 分解 | 分解 1 把备用/地面武器，换金币 + 能量补给 | 免费 | 仅非当前装备的备用武器；返回金币 = 稀有度基础值 |
 
-**武器词缀池（10 条，每把武器最多 1 条）**
+**武器词缀池（12 条 = 8 通用 + 4 武器族；槽位：Common/Rare 1 槽，Epic/Legendary 2 槽；同 id 不可重复）**（对齐 M3-A 拍板，work1 实现以此为准）
 
-| id | 中文名 | English | 效果（草案） | 标签 |
-|---|---|---|---|---|
-| `affix_sharp` | 锐利 | Sharp | 暴击率 +10% | crit |
-| `affix_rapid` | 疾速 | Rapid | 射速 +12% | crit |
-| `affix_heavy` | 重型 | Heavy | 伤害 +15%，射速 -5% | crit |
-| `affix_piercing` | 破甲 | Piercing | 子弹穿透 +1 | crit |
-| `affix_venom` | 淬毒 | Venomous | 命中施加中毒（2 点/秒，3 秒） | status |
-| `affix_frost` | 霜附 | Frostbound | 命中施加 1 秒 12% 减速 | status |
-| `affix_leech` | 汲取 | Leech | 每次暴击回复 1 点能量（0.5 秒冷却） | shield/util |
-| `affix_arcane` | 奥能 | Arcane | 技能冷却 -8%，能量消耗 -15% | summon |
-| `affix_blast` | 爆裂 | Blast | 命中 15% 概率 30px 小爆炸（35% 伤害） | crit |
-| `affix_guard` | 护佑 | Warded | 持有该武器时受到的伤害 -6% | shield |
+| id | 类 | 中文名 | English | 效果（草案） | 适用族别 / 标签 |
+|---|---|---|---|---|---|
+| `affix_sharp` | 通用 | 锐利 | Sharp | 暴击率 +10% | 任意 / crit |
+| `affix_rapid` | 通用 | 疾速 | Rapid | 射速 +12% | 任意 / crit |
+| `affix_heavy` | 通用 | 重型 | Heavy | 伤害 +15%，射速 -5% | 任意 / crit |
+| `affix_piercing` | 通用 | 破甲 | Piercing | 子弹穿透 +1 | 任意 / crit |
+| `affix_venom` | 通用 | 淬毒 | Venomous | 命中施加中毒（2 点/秒，3 秒） | 任意 / status |
+| `affix_frost` | 通用 | 霜附 | Frostbound | 命中施加 1 秒 12% 减速 | 任意 / status |
+| `affix_leech` | 通用 | 汲取 | Leech | 每次暴击回复 1 点能量（0.5 秒冷却） | 任意 / shield/util |
+| `affix_arcane` | 通用 | 奥能 | Arcane | 技能冷却 -8%，能量消耗 -15% | 任意 / summon |
+| `affix_blast` | 武器族 | 爆裂 | Blast | 爆炸半径 +25%，爆炸/燃烧伤害 +15% | `rocket`（火箭/发射器类） |
+| `affix_guard` | 武器族 | 护佑 | Warded | 持有该武器时受伤 -6%，近战弹反窗口 +15% | `melee`（近战/盾类） |
+| `affix_scatter` | 武器族 | 散射 | Scatter | 弹丸 +1，单发伤害 -10% | `bullet / spread`（弹幕/散射类） |
+| `affix_focus` | 武器族 | 聚焦 | Focus | 持续/蓄力伤害 +15%，命中减速 +10% | `homing / laser / cryo`（追踪/光束/冰霜类） |
 
 ---
 
@@ -280,10 +283,10 @@
 | 批次 2（卷二） | Act 11–20 新 CG（13 张）+ 立绘 `portrait_ignis`/`portrait_faceless`（2 张） | 15 | 1 个工作日 | 同上 |
 | 批次 3（卷三） | Act 21–30 新 CG（13 张必出 + `cg_act29_close` 可选）+ 立绘 `portrait_aria`/`portrait_thorne`/`portrait_orrin`/`portrait_cinder`（4 张） | 17–18 | 1–1.5 个工作日 | 同上 |
 
-- 脚本：`scripts/sd/gen_m3_cg.py`（沿用 `scripts/sd/` 既有 txt2img→postprocess→命名落盘→manifest 追加模式）；输出目录 `public/assets/story/`（CG）与 `public/assets/portraits/`（立绘，按现有路径）。
+- 脚本：`scripts/sd/gen_m3_cg.py`（沿用 `scripts/sd/` 既有 txt2img→postprocess→命名落盘→manifest 追加模式）；输出目录**统一 `public/assets/story/`**（CG 与立绘同目录，与现有 13 张立绘及代码路径一致；不新建 `public/assets/portraits/`）。
 - 溯源：每张写 `scripts/sd/manifest.json`：`id / prompt / seed / model=v1-5-pruned-emaonly / size / postprocess / batch / status=delivered|approved`。
 - 排期原则：CG 不阻塞 work1——工程先用现有 15 张复用 CG 与占位，按 `cg_actNN_open/close` 约定接线；每批审过后替换为正式图。
-- 另：16 每日因子图标 + 4 煤球形态立绘沿用已过审 PIL 管线（`scripts/sd/draw_m3_icons.py`），待 bigger 放行 M3-B/C 后生产；M5 前 40–50 张 Steam 成就图标 256×256 + `_locked` 同。
+- 排产优先级（bigger v2.1 拍板）：**P0** 先按「每批 5 幕」滚动交付卷一 Act 01–05 正式脚本与事件文本（zh+en），随后 Act 06–10；**P1** 卷一 CG 批次 1（15 张）在 Act 01–05 文本交完后、work1 E2 接近完工时启动，不超前囤卷二/卷三 CG；**P2** 16 每日因子图标 + 4 煤球形态立绘等进入 E4/E5（M3-B/C）前用 PIL 管线（`scripts/sd/draw_m3_icons.py`）一次补齐；M5 前 40–50 张 Steam 成就图标 256×256 + `_locked` 同。
 
 ---
 
@@ -291,12 +294,12 @@
 
 | 项 | 目标量 | 验收方式 |
 |---|---|---|
-| 30 幕战役 | 3 卷 × 10 幕，单幕 20–40 分钟 | 30 幕可进可通；`campaign.actCleared` 0–30；死亡重试本幕 |
+| 30 幕战役 | 3 卷 × 10 幕，单幕 20–40 分钟 | 30 幕可进可通；`campaign.clearedActs` + `maxUnlockedAct`；死亡重试本幕（BuildSnapshot 保留） |
 | 主线脚本 | 约 120 脚本 / 1,100–1,300 行 zh+en | `npm test` 校验每幕 intro/outro 含 `cg` beat、事件 ID 唯一 |
 | 幕内事件 | 72 条（旧 45 改写 + 27 新增） | 每条 2–3 选择，触发点与旗标无冲突 |
 | 幕 Boss | 26 中型 + 3 大 + 3 隐藏 | 逐个可击败、图鉴有条目、大 Boss 3 阶段、隐藏可跳过 |
 | 新武器 | 10 把（共 20） | 每把独立机制可解锁；≥2 把质变 4 流派 |
-| 圣像/熔炉 | 5 圣像 + 3 操作 + 10 词缀 | 每幕可见；数值受硬上限约束 |
+| 圣像/熔炉 | 5 圣像 + 3 操作 + 12 词缀（1/2 槽） | 每幕可见；数值受硬上限约束 |
 | 煤球 | 4 形态（3/6 级）+ 局外 5 级 | 4 流派有存在感；有独立外观/特效 |
 | 每日挑战 | 16 因子 + 评分 + 本地榜 | 种子可复现；因子/分数一致 |
 | 隐藏层/结局 | 3 隐藏层（Act 14/24/27）；4/4 结局 | `abyss` 实机可达 |
@@ -306,11 +309,21 @@
 
 ---
 
-## 13. 待确认（给 work1 / bigger）
+## 13. 已定案（bigger 2026-12-19 评审拍板）+ 版本记录
 
-1. `ACTS` 表与 26 中型 Boss 用「现有 `EnemyType` 精英变体 + 新机制」还是新增枚举值（建议前者，控美术与碰撞调试成本）。
-2. 单幕 3 段房数（16–20 房）与每幕时长目标的校准；死亡重试后本幕局内 Build 是回到幕起点快照还是清空重开（叙事侧只要求 `seenScripts`/flags/Meta 不回退）。
-3. `campaign` schema v4 的字段命名与 `actStartedAt` 计时口径（由 work1 在 `M3_ARCHITECTURE_PLAN` 定稿）。
-4. Act 30「终章试炼」是否并入 Boss Rush 3 档入口，或单独入口。
-5. 每日挑战入口开放时机（Act 03 后 vs 始终开放）与本地榜单/Steam 排行榜接入顺序。
-6. CG 批次排产窗口与 bigger 审图节奏（批次 1 是否先于 M3-A 工程收口启动）。
+**v2.1（2026-12-19，bigger 有条件批准后对齐定稿；4 处工程契约对齐已写入）**
+- 词缀池对齐 M3-A 拍板：**12 条（8 通用 + 4 武器族），槽位 Common/Rare 1 槽、Epic/Legendary 2 槽**（§5）。
+- 立绘输出统一 `public/assets/story/`（不新建 `portraits/`）；隐藏脚本 ID `hidden_pale_mirror`、清 F5?/F6? 痕迹在 `STORY_AND_PROGRESSION.md` v2.1 已改。
+- `campaign` v4 schema 与 `CutsceneDirector` 契约按 bigger/work1 对齐口径定稿（见 `STORY_AND_PROGRESSION.md` §7.2 v2.1）。
+
+**已拍板（不再待确认）**
+1. **26 中型 Boss 形态**：批准「现有 Boss 框架 + 数据驱动弹幕表（`bossCatalog/bossPatterns`）+ 现有 `EnemyType` 精英配色/尺寸变体」，最多按需补 ≤4 个新通用骨架，绝不为 26 个中 Boss 写独立引擎分支。
+2. **单幕房数与死亡重试 Build 策略**：批准单幕 2–3 段 / 16–20 房（实测微调时长）；死亡重试 **层/Boss 重试保留本幕 `BuildSnapshot`（层前快照恢复）**；跨幕清空临时天赋但圣所带出 2–3 件 `heritageRelics`；`seenScripts`/flags/Meta 永久不回退。
+3. **`campaign` v4 schema**：`currentAct / maxUnlockedAct / clearedActs: number[] / heritageRelics: string[]` + 叙事可选增量（`actBossesDefeated / ariaSaved / throneOffer / actStartedAt / actBestSeconds`）；删 `beaconChoice`，统一 `storyFlags.hasBeacon / hasDarianBlessing` 为唯一数据源。
+4. **Act 30「终章试炼」**：统一并入 **Boss Rush 3 档入口**（通关 Act 29 后在圣所与 Act 30 尾声同入口开放），不做两套重复模式。
+5. **每日挑战**：**通关 Act 03（圣所首变）即开放**；M3 落本地 30 天榜 + `LeaderboardProvider`，M5 接 Steam 排行榜。
+6. **文本与美术排产（owner「推进优先、不抢跑囤原画」）**：
+   - **P0 立刻开工**：按「每批 5 幕」滚动交付 **卷一 Act 01–05 正式脚本与事件文本（zh+en）**，随后 Act 06–10，让 work1 E1/E2 完工后无缝接 E3 卷一可玩；
+   - **P1**：卷一 CG 批次 1（13 新 CG + `portrait_rin`/`portrait_lampwright` = 15 张）安排在 Act 01–05 文本交完后、work1 E2 接近完工时启动，不超前囤卷二/卷三 CG；
+   - **P2**：16 每日因子图标 + 4 煤球立绘等进入 E4/E5（M3-B/C）前用 PIL 脚本一次补齐。
+7. **`CutsceneDirector` 三模式**：`cinematic / boss_entrance / letterbox_banner` + `ambientFx` + Ken Burns 锁定 1.0→1.08（详见 `STORY_AND_PROGRESSION.md` §7.2）。

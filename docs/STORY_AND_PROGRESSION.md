@@ -1,4 +1,4 @@
-# IRONCRYPT · 剧情、世界观与 30 幕推进设计（v2 · 30 幕叙事驱动）
+# IRONCRYPT · 剧情、世界观与 30 幕推进设计（v2.1 · 30 幕叙事驱动）
 
 > v2（2026-12-19，owner 拍板方向变更）：游戏结构从「9 层 roguelite」转型为 **30 幕叙事驱动战役（Campaign Roguelite）**。
 > 每幕 20–40 分钟：**幕间剧情（CG + 对白）→ 2–3 个战斗/事件段 → 幕 Boss → 幕尾剧情推进**；死亡 = 重试本幕（已看剧情保持）；幕间回圣所 Hub 做元进度升级。
@@ -89,16 +89,16 @@
   ├─ 幕段 3：Boss 前厅（1–2 房 + 可选隐藏 Boss 入口）
   ├─ 幕 Boss（2–3 阶段；Act 30 改为结局演出）
   └─ 幕尾剧情 Cutscene（1–2 张 CG/复用 CG + 对白/抉择 + 奖励解锁）
-        │ 通关 → meta.campaign.actCleared = N，解锁圣所新对话/新设施，进 Hub
+        │ 通关 → meta.campaign.clearedActs 含 N、maxUnlockedAct ≥ N+1，解锁圣所新对话/新设施，进 Hub
         └ 死亡 → 重试本幕（从幕间剧情后、幕段 1 起点重开；已看剧本保持、不重复播放）
 ```
 
 - **单幕时长预算**：幕间 1–2 分钟 + 幕段战斗 8–12 分钟 + Boss 1–2 分钟 + 幕尾 1–2 分钟；首次通关含学习/死亡重试 20–40 分钟。
 - **段（Floor）编号**：`actNN-1` / `actNN-2` / `actNN-3`；继续复用 `STAGES` 的 `floorIndex` 概念：Boss 战放在每幕最后一段。
-- **死亡重试语义**：只重置本幕内的局内状态（HP/护盾/能量/临时三选一天赋/本幕内拾取）；**不重置**剧情脚本已读标记、MetaProgress（金币/宝石/Anvil/Armory/Codex/已解锁武器/已救 NPC）、本幕已触发的永久结果（例如 Act 24 救出艾莉娅、Act 23 签约）。重试时幕间剧情**不再播放**，直接从幕段 1 开始（`seenScripts` 判定；玩家可在暂停菜单「回看剧情」重播）。
-- **幕间 Hub 成长**：每通一幕回圣所；圣所对话随 `actCleared` 变化（至少 6 个阶段：通关 Act 03 / 09 / 13 / 19 / 24 / 29 各一次大变化）；Anvil 继续 6 条 × 5 级，新增「猫之赐福」与「信标共鸣」2 条（M3）。
+- **死亡重试语义（bigger 拍板）**：**层/Boss 重试保留本幕 `BuildSnapshot`（层前快照恢复）**，不惩罚重打；**不重置**剧情脚本已读标记、MetaProgress、圣所进度、本幕已触发的永久结果（例如 Act 24 救出艾莉娅、Act 23 签约）。重试时幕间剧情**不再播放**，从当前层/幕段起点重开（`seenScripts` 判定；玩家可在暂停菜单「回看剧情」重播）。**跨幕**：清空临时三选一天赋，圣所带出 `heritageRelics` 2→3 件继承。
+- **幕间 Hub 成长**：每通一幕回圣所；圣所对话随 `clearedActs` 最高通关幕变化（至少 6 个阶段：通关 Act 03 / 09 / 13 / 19 / 24 / 29 各一次大变化）；Anvil 继续 6 条 × 5 级，新增「猫之赐福」与「信标共鸣」2 条（M3）。
 - **誓约难度 0–5**：在圣所选幕界面切换；誓约提高敌人词缀/密度/资源修正，不改变剧情文本。
-- **每日挑战 / Boss Rush**：与战役并列的独立入口，不占战役幕进度。
+- **每日挑战 / Boss Rush**：每日挑战通关 Act 03 即开放；Boss Rush 3 档通关 Act 29 后在圣所与 Act 30 尾声同入口开放；均不占战役进度。
 
 ### 3.2 脚本编号与幕 ID（zh+en 唯一键）
 
@@ -111,7 +111,7 @@
 | 幕 Boss 后 | `actNN_boss_outro` | 击败 Boss 后 | 10–18 行 + 奖励/flag 写入 |
 | 幕尾 | `actNN_outro` | 幕 Boss 后回 Hub 前 | 关键幕带第二张 CG |
 | 幕间 Hub | `hub_after_actNN`（仅 NN=03,09,13,19,24,29） | 回 Hub 后自动触发一次 | 圣所大变化 + 大段剧情推进 |
-| 隐藏 Boss | `hidden_gareth` / `hidden_palemale` / `hidden_abyssecho` | 隐藏层入口 | 现有 3 张 CG 复用；首杀解锁武器/线索 |
+| 隐藏 Boss | `hidden_gareth` / `hidden_pale_mirror` / `hidden_abyssecho` | 隐藏层入口 | 现有 3 张 CG 复用；首杀解锁武器/线索 |
 | 结局 | `ending_hero` / `ending_tragic` / `ending_redemption` / `ending_abyss` | Act 29 战胜后按 §6 判定 | 现有 4 张结局 CG 复用 |
 | 英雄任务 | `quest_<hero>_<1..3>` | Hub / 对应幕隐藏房 | 6 角色 × 3 段（18 条） |
 | 档案碎片 | `fragment_F1..F6` | 8 个候选点位（每碎片唯一落点见 §4.3） | 6 枚；条件不变 |
@@ -142,10 +142,10 @@
 | 幕 | 标题 / 生态变体 | 入场（CG / 对白要点） | 事件 | 幕 Boss | 幕尾（CG / 推进） |
 |---|---|---|---|---|---|
 | **11** | 霜葬之门 / 霜窟入口 | ★`cg_act11_open`：冰层下透出三千年前排成长队的献祭者剪影。对白：亡魂向导（守夜人）说明「他们不是被押来的，是自己走进去的」 | 2 | 霜铠守门人（重甲冰骑，冰墙） | 进入霜窟主道，解锁 Codex 图鉴页「献祭者」 |
-| **12** | 深坑回廊 / 霜窟水渠 | ★`cg_act12_open`：被冻在冰中的信使，手里还攥着给皇帝的亲笔信。对白：水渠回声重现求援信被扣下的经过 | 2 | 溺魂（水渠伏击者，召唤水牢） | 取得 **F5? → 见 §4.3 落点：F4 改为 Act 13**；本幕给「信使的遗言」档案 |
+| **12** | 深坑回廊 / 霜窟水渠 | ★`cg_act12_open`：被冻在冰中的信使，手里还攥着给皇帝的亲笔信。对白：水渠回声重现求援信被扣下的经过 | 2 | 溺魂（水渠伏击者，召唤水牢） | 取得「信使的遗言」档案（F4 落点见 Act 13） |
 | **13** | 冰封骑士 / 霜葬密室 | ★`cg_act13_open`：整队被封在冰中的先遣队，道廷密令卷轴半露。对白：先遣队是被「自己人」冻起来的 | 3 | 冰封骑士长·凛霜（冰封骑士，霜刃） | ★`cg_act13_close`：密令明写「信标可成门，亦可成神」；**F4 道廷密令**到手；`hub_after_act13` 中变 |
 | **14** | 霜镜回廊 / 霜镜｜隐藏 Boss 幕 | ★`cg_act14_open`：霜镜映出「另一个灰烬」，镜中人先一步举枪。对白：白魇借镜说话，试探灰烬的悔意 | 2（+1 镜前选择） | 普通：镜影哨兵（镜中幻影）；**隐藏 Boss（可跳过）·霜镜女妖·白魇**（复用 `cg_boss_pale_mirror`） | 战胜白魇得 `gravity_censer` 图纸 + 霜镜碎片；跳过则无奖励、不阻塞主线 |
-| **15** | 信仰的裂口 / 道廷祷堂 | ★`cg_act15_open`：焚典籍的火光映出道廷徽记与「信标重铸」图表。对白：净袍人诵读「米兰达圣谕」——信标是通往永恒的钥匙 | 2 | 焚典大祭司·伊格尼斯（火焰法师，火墙） | 取得 **F6? → F6 改 Act 24**；本幕得「道廷祷文」（Codex）与 `信标重铸计划·整页` |
+| **15** | 信仰的裂口 / 道廷祷堂 | ★`cg_act15_open`：焚典籍的火光映出道廷徽记与「信标重铸」图表。对白：净袍人诵读「米兰达圣谕」——信标是通往永恒的钥匙 | 2 | 焚典大祭司·伊格尼斯（火焰法师，火墙） | 取得 **F5 信标劫持计划**（暗格卷宗，见 §4.4）；本幕得「道廷祷文」（Codex）与 `信标重铸计划·整页` |
 | **16** | 初代锚定者 / 祭魂阶梯 | ★`cg_act16_open`：三千献祭者的魂火汇成一条河，尤里安残魂立于其中。对白：尤里安独白——「以灵魂为薪火，三千年，火还没熄」 | 3 | 祭魂使·无面（魂火祭司，召唤魂火） | ★`cg_act16_close`：尤里安告诉灰烬「信标下面压着更早的一场失败」；解锁 Act 17 铸坊 |
 | **17** | 王陵铸坊 / 霜窟·铸坊（暖炉光） | ★`cg_act17_open`：巨大的原型熔炉与炉中一簇黎明之火，机关自动锻打着齿环。对白：铸坊记录显示它本来是为**修复**封印而造 | 2 | 熔芯巨偶（机巧巨偶，熔火锤） | 获得「信标重铸计划」真本；解锁熔炉·重铸权能（Meta 解锁） |
 | **18** | 黎明之火 / 陵寝前庭 | ★`cg_act18_open`：焰冠骑士举火把拦在金门前，身后是万级台阶。对白：前代锚定者试炼——证明你有资格碰那簇火 | 2 | 黎明守卫·焰冠骑士（焰枪，火焰冲锋） | 夺回黎明之火；寒潮沿台阶退去，金门开启 |
@@ -165,7 +165,7 @@
 | **27** | 门后的门 / 两界边界｜隐藏 Boss 幕 | ★`cg_act27_open`：门后的门——两界裂隙边缘，回响以灰烬的脸说话。对白：回响试探灰烬的欲望，展示「你将成为新主宰」的未来 | 2 | 普通：裂隙巡行者（边界游魂）；**隐藏 Boss（可跳过）·深渊回响**（复用 `cg_boss_abyss_echo`；需 `crimsonPact && fragments>=4` 开启） | 战胜深渊回响 → `boss_abyss_echo` 记入 `bossesDefeated`，掉 `solar_thurible`；解锁深渊结局资格 |
 | **28** | 米兰达的福音 / 道廷圣座 | ★`cg_act28_open`：米兰达立于圣座之上，半边身体已与深渊之影相融。对白：摊牌——她的救世理念与彻底疯狂；依 `throneOffer` 变化台词 | 2（+ 最后劝诱选择，拒绝/嘲讽） | 福音骑士长（圣座守卫，剑盾+圣火） | 圣座崩塌，米兰达坠入两界交汇点；艾莉娅（若已救）在安全处祈祷 |
 | **29** | 两界交汇点 / 两界交汇点 | 复用 `cg_boss_overlord`（入场短对白：米兰达与深渊领主融合） | 1 | **最终 Boss·绯红霸主**（3 阶段，人类-深渊双形态） | 战胜后按 §6 `resolveEnding` 进入四结局之一（复用 `cg_ending_{hero,tragic,redemption,abyss}`）；★`cg_act29_close` 可省（用结局 CG），记录 `seenEndings` |
-| **30** | 铁墓的新晨 / 铁墓·重建 | ★`cg_act30_open`：铁墓日出/残阳/封碑/深渊裂隙四选一构图（依结局旗标切换色调）。对白：尾声——视结局不同：重建骑士团、流亡、无字之碑、两界新主宰 | 2（尾声彩蛋：走遍铁墓向所有人告别） | 无幕 Boss（可选「终章试炼」= 重战三位大 Boss 的 Boss Rush 入口） | ★`cg_act30_close`：铁墓的新晨定妆 CG；解锁 NG+（誓约 6？不，解锁新誓约上限与隐藏皮肤）+ 全成就收口；`hub_after_act29` 完成后再回 Hub |
+| **30** | 铁墓的新晨 / 铁墓·重建 | ★`cg_act30_open`：铁墓日出/残阳/封碑/深渊裂隙四选一构图（依结局旗标切换色调）。对白：尾声——视结局不同：重建骑士团、流亡、无字之碑、两界新主宰 | 2（尾声彩蛋：走遍铁墓向所有人告别） | 无幕 Boss（可选「终章试炼」= 重战三位大 Boss 的 Boss Rush 入口） | ★`cg_act30_close`：铁墓的新晨定妆 CG；解锁 NG+（新誓约上限与隐藏皮肤）+ 全成就收口；`hub_after_act29` 完成后再回 Hub |
 
 > 说明：上表事件合计 **72 条**（30 幕 × 2–3），是 v1.1「45 事件」的超集（保留旧 45 条改写分配、补 27 条新事件）；`actNN_ev01/02/03` 文本按「每批 5 幕」交付。
 > 幕 Boss 数量：**大型 3**（Act 09/19/29）+ **隐藏 3**（Act 14/24/27）+ **中型幕 Boss 26**（含复用精英变体 12 + 新增机制中 Boss 14），见 `M3_CONTENT_DESIGN.md` §3。
@@ -196,24 +196,24 @@
 
 ### 5.1 幕间流程
 
-1. Act N 幕尾 `actNN_outro` 结束 → 写 `meta.campaign.actCleared = max(actCleared, N)`、`meta.campaign.currentAct = N+1`（上限 30），解锁下一幕与对应圣所变化；`codexUnlocked`、`seenScripts` 同步落盘。
+1. Act N 幕尾 `actNN_outro` 结束 → 写 `meta.campaign.clearedActs` 含 N、`maxUnlockedAct = max(maxUnlockedAct, N+1)`（上限 30）、`currentAct = N+1`（上限 30），解锁下一幕与对应圣所变化；`codexUnlocked`、`seenScripts` 同步落盘。
 2. 回圣所 Hub：若 N 命中 **03 / 09 / 13 / 19 / 24 / 29**，首次进 Hub 自动播 `hub_after_actNN`（仅一次，跳过已读）。
-3. 圣所阶段变化（按 `campaign.actCleared` 取值）：
+3. 圣所阶段变化（按 `campaign.maxUnlockedAct` / `clearedActs` 最高通关幕取值）：
 
-| 阶段 | `actCleared` | 圣所变化 | 解锁系统 |
+| 阶段 | 条件（`clearedActs` 最高幕） | 圣所变化 | 解锁系统 |
 |---|---|---|---|
 | 0 初始 | 0 | 雪夜圣所，军需官亡魂在火盆旁 | Anvil 基础 6 线 |
-| 1 | ≥03 | 档案台（Codex）从尘封中亮起 | CodexModal 全页签 + 编年史 |
+| 1 | ≥03 | 档案台（Codex）从尘封中亮起 | CodexModal 全页签 + 编年史；**每日挑战入口开放**（本地 30 天榜 + `LeaderboardProvider`） |
 | 2 | ≥09 | 铁砧觉醒、军械库开启（守墓骑士旧藏） | Armory 扩展 + 新武器池（+5 把） |
 | 3 | ≥13 | 圣所二层通道开启，猫之赐福石碑出现 | 煤球局外升级、熔炉基础（若未开） |
 | 4 | ≥19 | 熔炉全面觉醒（黎明之火），圣所中央火盆变蓝 | 重铸熔炉全 3 操作 + 誓约 0–5 |
 | 5 | ≥24 | 艾莉娅与救出的骑士亡魂聚在圣所（若 `ariaSaved`） | 英雄任务后续、隐藏商人 |
-| 6 | ≥29 | 圣所焕新（依结局改变色调与装饰，见 §6） | NG+、Boss Rush 3 档、每日挑战入口（亦可更早开放） |
+| 6 | ≥29 | 圣所焕新（依结局改变色调与装饰，见 §6） | NG+、Boss Rush 3 档（圣所与 Act 30 尾声同入口） |
 
 ### 5.2 幕间对白
 
 - `hub_after_actNN` 至少 6 条（03/09/13/19/24/29），每条 8–14 行，带 1 张现有 CG 的复用或新 CG 复用（见 §9）；其余幕回 Hub 时由「圣所短评」按幕号轮换 2–4 行（不需要 CG）。
-- 圣所 NPC 台词随幕推进更新：军需官（商人）、铁砧铁匠、猫之赐福石碑（煤球）、艾莉娅（若救出）。用 `storyScripts` 的 `hub_*` 入口，按 `campaign.actCleared` 门槛条件触发。
+- 圣所 NPC 台词随幕推进更新：军需官（商人）、铁砧铁匠、猫之赐福石碑（煤球）、艾莉娅（若救出）。用 `storyScripts` 的 `hub_*` 入口，按 `campaign.clearedActs` / `maxUnlockedAct` 门槛条件触发。
 
 ---
 
@@ -226,7 +226,7 @@
 | 悲剧结局 | `tragic` | `hasBeacon && fragments<6` | 米兰达死，道廷阴谋未曝光；灰烬与艾莉娅（若存活）被通缉流亡 | 成就「睡着的深渊」 |
 | 救赎结局 | `redemption` | `!hasBeacon && hasDarianBlessing` | 达里安灵魂与信标融合永久封印；无人知晓真相，艾莉娅在圣所前立无字之碑 | 成就「无字之碑」 |
 
-> `boss_warden` / `boss_archlich` / `boss_overlord` / `boss_abyss_echo` 仍统一读 `MetaProgress.bossesDefeated`；新增 26 个中型幕 Boss 不进入结局判定，只写 `campaign.actCleared` 与 `actBossesDefeated`（可选记录，用于成就/图鉴）。
+> `boss_warden` / `boss_archlich` / `boss_overlord` / `boss_abyss_echo` 仍统一读 `MetaProgress.bossesDefeated`；新增 26 个中型幕 Boss 不进入结局判定，只写 `campaign.actBossesDefeated`（可选记录，用于成就/图鉴）与 `campaign.clearedActs`。
 
 ---
 
@@ -241,30 +241,38 @@
 ### 7.2 新增（30 幕需要的扩展，由 work1 定案）
 
 ```ts
-// MetaProgress 扩展（schemaVersion: 4；v3→v4 迁移：老存档视为当前战役停在 Act 01、actCleared=0）
+// MetaProgress 扩展（schemaVersion: 4；v3→v4 迁移：老存档按 bestFloorIndex 推导解锁幕进度）
+// bigger 2026-12-19 评审定稿（v2.1，work1 E1-a 同步执行）：
 campaign: {
-  actCleared: number;       // 0..30
-  currentAct: number;       // 1..30
-  actBossesDefeated: string[]; // 可选中型 Boss 记录（不含 3 大 + 3 隐藏）
-  ariaSaved: boolean;       // Act 24
-  throneOffer: 'accepted' | 'refused' | 'stalled' | 'none'; // Act 22
-  beaconChoice?: 'take' | 'leave'; // Act 26（同步写入 storyFlags.hasBeacon/hasDarianBlessing）
-  actStartedAt?: number;    // 单幕计时（用于每幕用时统计）
+  currentAct: number;             // 当前/选中的幕 1..30
+  maxUnlockedAct: number;         // 已解锁最高幕 1..30
+  clearedActs: number[];          // 已通关幕号列表（支持自由选幕重打，不用下标布尔防错位）
+  heritageRelics: string[];       // 圣所 2→3 槽跨幕继承遗物 id（跨幕清空临时天赋但保留继承）
+  actBossesDefeated?: string[];   // 已击败的中型幕 Boss id（成就/图鉴用；不含 3 大 + 3 隐藏）
+  ariaSaved?: boolean;            // Act 24 救出艾莉娅（影响英雄/悲剧文本与圣所阶段 5）
+  throneOffer?: 'accepted' | 'refused' | 'stalled' | 'none'; // Act 22 招降选择（影响 Act 28 台词）
+  actStartedAt?: number;          // 单幕计时起点
+  actBestSeconds?: Record<number, number>; // 每幕最佳用时（计时验收）
 };
+// 注：Act 26 信标抉择**不单独存字段**，统一以 storyFlags.hasBeacon / storyFlags.hasDarianBlessing 为唯一数据源（防双写漂移）。
 ```
 
 - **`CutsceneDirector`（工程侧）**：`StoryOverlay` 升级为支持 `cutscene` 脚本节点序列：
   ```ts
   type CutsceneBeat =
-    | { kind: 'cg'; cg: string; holdMs?: number; kenBurns?: 'in'|'out'|'left'|'right'|'up'|'down'; sfx?: string }
+    | { kind: 'cg'; cg: string; holdMs?: number; kenBurns?: 'in'|'out'|'left'|'right'|'up'|'down'; ambientFx?: 'snow'|'embers'|'ash'|'mist'|'rift'; sfx?: string }
     | { kind: 'line'; speaker?: string; portrait?: string; text: LocalizedText; fx?: 'shake'|'flash'|'fade' }
     | { kind: 'choice'; prompt: LocalizedText; choices: StoryChoice[] }
     | { kind: 'fade'; to: 'black'|'clear'; ms?: number };
   ```
-  - 播放表现：上下电影黑边（letterbox 8–10%）、CG 序列按 `holdMs` 自动推进 + Ken Burns（整数像素 `scale` 1.0→1.08 的 CSS step/transform，配 `.pixelated`）、`fade` 交叉过渡、打字机对白/立绘在底部、右上「长按跳过」、支持「自动/历史」。**禁止跳过无 CG 的 Bare 弹窗**：每条幕间/幕尾脚本必须 ≥1 个 `kind:'cg'` 节点，否则构建期/单测报错。
+  - **脚本顶层 `presentation?: 'cinematic' | 'boss_entrance' | 'letterbox_banner'`**（bigger 评审 v2.1 合并三模式）：
+    - `cinematic`：进出自动 letterbox 黑边 8–10% + 0.4s 渐变转场、HUD 隐藏、暂停栈 `'cutscene'`；CG 序列按 `holdMs` 自动推进 + Ken Burns（`scale` 锁定 **1.0→1.08**，整数像素补偿 + `.pixelated`）+ 多张间交叉溶解；底部打字机对白/立绘、右上「长按跳过」、「自动/历史」。
+    - `boss_entrance`：全屏 CG + 标题卡 + 轻微震屏（Boss 出场用）。
+    - `letterbox_banner`：半屏暗化 + 底部字幕条（幕内短对白，替代「凭空弹窗」）；事件房保留现有面板但加转场。
+  - `kind:'cg'` 节点补可选 `ambientFx?: 'snow' | 'embers' | 'ash' | 'mist' | 'rift'`（环境粒子层）。**禁止跳过无 CG 的 Bare 弹窗**：每条幕间/幕尾脚本必须 ≥1 个 `kind:'cg'` 节点，否则构建期/单测报错。
   - 可跳过规则：`seenScripts` 已含该脚本时进入可直接按「跳过」（默认跳到脚本末尾并应用 choices 的默认/上次选择或停到选择点）；首次观看保留现有长按 Skip。
 - **幕 ID 解析**：`STAGES` 由 9 层扩展为「幕定义表」`ACTS[actId] = { act, volume, biome, variant, floors: FloorSpec[], bossId, events:[eventIds], hiddenBoss?: ... }`，由 `dungeon.ts` 按幕生成；`floorIndex` 仅作段序号 0..2 使用。具体字段由 work1 的 `M3_ARCHITECTURE_PLAN.md` 定义，本文档只给叙事侧数据（见 §4 表）。
-- **失败重试**：`actStartedAt` 起算；死亡时 `currentAct` 不变、不写入 `actCleared`；重试从幕段 1 重开，`seenScripts` 中已有的 `actNN_intro` 不再自动播放（提供「回看」入口）。
+- **失败重试（bigger 2026-12-19 拍板）**：`actStartedAt` 起算；死亡时 `currentAct` 不变、不写入 `clearedActs`；**层/Boss 重试保留本幕 `BuildSnapshot`（不惩罚重打，层前快照恢复）**；重试从当前层/幕段起点重开，`seenScripts` 中已有的 `actNN_intro` 不再自动播放（提供「回看」入口）；`seenScripts`/flags/Meta 永久不回退。**跨幕**清空临时三选一天赋，但圣所带出 `heritageRelics`（2→3 件）继承。
 
 ### 7.3 数据与测试（建议）
 
@@ -358,12 +366,20 @@ campaign: {
 - 叙事容量：主线脚本由 ~17 个扩至 ~120 个（30 幕 × intro/bossIntro/bossOutro/outro）；事件由 45 条扩至 72 条；新增 6 条大幕间 Hub 对话、8 名新 NPC 立绘；新增 26 个中型幕 Boss 规划（详见 `M3_CONTENT_DESIGN.md` v2 §3）。
 - 演出：新增 §7.2 `CutsceneDirector` 契约与 §9.2 演出质量升级要求（黑边、CG 序列 + Ken Burns、转场、立绘）；每幕 intro/outro 必须含 CG beat。
 - 美术：新 CG 需求 39 张 + 新立绘 8 张，SD 按卷 3 批排产（详见 M3 v2 §10–§11）。
-- 存档：schema v3 → v4（新增 `campaign` 字段，v3→v4 迁移把旧存档视为 Act 01 起点、actCleared=0；旧剧情 flags 不变）。
+- 存档：schema v3 → v4（新增 `campaign` 字段，v3→v4 迁移按 bestFloorIndex 推导解锁幕；旧剧情 flags 不变）。
 - 旧 v1.1 的 9 层 / 3 幕结构保留为 §4 的早期设计来源，不再作为实现目标。
 
-**待确认（给 work1 / bigger）**
-1. `CutsceneDirector` 是否放进 `StoryOverlay.tsx`（扩展为 CG 序列渲染）或独立 `CutscenePlayer.tsx`（work1 定；本文档只给 beat 数据契约）。
-2. 每幕 3 段的 `roomCount` 建议（文内按 16–20 房/幕估时，work1 可按生成器成本±2 房调整）。
-3. 死亡重试时「本幕局内 Build 是否保留到本幕起点快照」由 work1 定（叙事侧只要求 `seenScripts`/flags/Meta 不回退）。
-4. 26 个中型幕 Boss 的像素 sprite 用「现有 EnemyType 变体 + 新机制」还是「新增 EnemyType」——由 work1 按 M3-A 武器/机制成本评估；名字与叙事已固定，可映射到现有 enum 扩展。
-5. Act 30 的「终章试炼」（Boss Rush 入口）是否并入 Boss Rush 3 档，或单独入口，work1 定。
+**v2.1（2026-12-19，bigger 有条件批准后对齐定稿；4 处工程契约对齐已写入）**
+- 统一 `campaign` v4 schema：`currentAct / maxUnlockedAct / clearedActs / heritageRelics` + 可选叙事字段；删 `beaconChoice`（唯一数据源 `storyFlags.hasBeacon/hasDarianBlessing`）。
+- `CutsceneDirector` 契约合并三模式 `presentation`（`cinematic / boss_entrance / letterbox_banner`）+ `ambientFx` + Ken Burns 锁定 1.0→1.08。
+- 立绘输出统一 `public/assets/story/`（与 CG 同目录，不新建 `portraits/`）；隐藏脚本 ID `hidden_pale_mirror`；清 F5?/F6? 草稿痕迹。
+- 失败重试：层/Boss 保留本幕 `BuildSnapshot`；跨幕清临时天赋 + 圣所带出 2–3 件 `heritageRelics`；`seenScripts`/flags/Meta 不回退。
+- bigger 已拍板全部 6 项待确认（见 M3 v2.1 §13）；**P0 立刻开工**：按「每批 5 幕」先交卷一 Act 01–05 正式文本（zh+en），随后 Act 06–10；**P1** 卷一 CG 批次 1（13 新 CG + 2 立绘=15 张）在 Act 01–05 文本交完后、work1 E2 接近完工时启动，不超前囤后卷；**P2** 16 因子图标 + 4 煤球立绘在 E4/E5 前用 PIL 补齐。
+
+**已定案（bigger 2026-12-19 拍板，不再待确认）**
+1. 26 中型 Boss：现有 Boss 框架 + 数据驱动弹幕表 + 现有 `EnemyType` 精英配色/尺寸变体（按需 ≤4 个新通用骨架），不写独立引擎分支；work1 `actsConfig` 已含 `hiddenBossType`。
+2. 单幕 2–3 段 / 16–20 房（实测微调时长）；死亡重试保留本幕 `BuildSnapshot`（层前快照），跨幕清临时天赋 + 圣所带出 2–3 件继承遗物。
+3. `campaign` v4 schema 按 §7.2 v2.1 统一口径（work1 E1-a 已执行）。
+4. Act 30「终章试炼」并入 Boss Rush 3 档入口（通关 Act 29 后在圣所与 Act 30 尾声同入口开放），不做两套模式。
+5. 每日挑战通关 Act 03 即开放；M3 落本地 30 天榜 + `LeaderboardProvider`，M5 接 Steam 排行榜。
+6. 文本/CG/图标排产按 P0→P1→P2（见上 v2.1 变更记录）。
