@@ -581,14 +581,20 @@ test('vol1 gates — campaignBossKey 解析、Act 10 通关解锁 Act 11、货�
   assert.equal(actConfig(11)?.volume, 'frost');
   assert.equal(actConfig(11)?.title.zh, '霜葬之门');
 
-  // 军需官货架：Act 09 幕间解锁；只卖已知消耗品、魂晶价（goldCost，1:1）> 0
+  // 军需官货架：Act 09 幕间解锁；已知消耗品走魂晶价（goldCost，1:1）> 0。
+  // V1-Codex: 货架同售 2 件唯一头盔装备（售价 = salvageSoulGems × 3，UI 侧计）。
   assert.ok(VOL1_SANCTUARY_SHOP.length >= 3, 'shop carries the vol-1 consumable shelf');
   for (const drop of VOL1_SANCTUARY_SHOP) {
     assert.equal(drop.source, 'sanctuary_shop');
     const def = CONSUMABLE_BY_ID[drop.item.id];
-    assert.ok(def, `shop item ${drop.item.id} is a known consumable`);
-    assert.ok(def.goldCost > 0, `shop item ${drop.item.id} priced in soul gems (goldCost ${def.goldCost})`);
-    assert.ok((def.maxStack ?? 0) > 0);
+    const eq = EQUIPMENT_BY_ID[drop.item.id];
+    assert.ok(def || eq, `shop item ${drop.item.id} is a known consumable or equipment`);
+    if (def) {
+      assert.ok(def.goldCost > 0, `shop item ${drop.item.id} priced in soul gems (goldCost ${def.goldCost})`);
+      assert.ok((def.maxStack ?? 0) > 0);
+    } else {
+      assert.ok(eq.salvageSoulGems > 0, `shop equipment ${drop.item.id} priced via salvageSoulGems × 3`);
+    }
   }
   // 门禁函数本身：clearedActs 含 9 才开
   const locked = structuredClone(DEFAULT_META);

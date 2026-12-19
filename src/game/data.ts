@@ -19,6 +19,7 @@ import { createInventoryState, normalizeInventoryState } from './inventory/equip
 import { normalizeHeroSkillChoice, resolveHeroSkill } from './heroes/skillBranches';
 import { normalizeBossRushRecords } from './modes/oathAndRush';
 import { normalizeAchievementIds } from './achievements/catalog';
+import { normalizeBestiaryKills } from './entities/vol1Mobs';
 import { clampVolumePct } from './audio';
 
 export const TILE_SIZE = 32;
@@ -1049,6 +1050,10 @@ export function normalizeMetaProgress(parsed: Partial<MetaProgress>): MetaProgre
     // M5-B: user settings clamped (old v4 saves without the field →
     // 100/100/shake-on; garbage volumes clamped, shake strictly boolean).
     settings: normalizeSettingsFields(parsed),
+    // V1-Codex: 90-mob bestiary kill counts validated against VOL1_MOB_BY_ID
+    // (old v4 saves without the field → {}; unknown ids / non-positive counts
+    // dropped — export/import roundtrip is lossless for the survivors).
+    bestiaryKills: normalizeBestiaryKills(parsed.bestiaryKills),
   };
 }
 

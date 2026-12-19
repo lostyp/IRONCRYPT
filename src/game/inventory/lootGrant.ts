@@ -35,8 +35,9 @@ import {
 import { storyFlagMet } from '../story/flagQuery';
 import type { MetaProgress } from '../types';
 
-/** Elite-pool "nothing dropped" weight (vs. per-item `weight`, typical 8–25). */
-export const ELITE_NO_DROP_WEIGHT = 55;
+/** Elite-pool "nothing dropped" weight (vs. per-item `weight`, typical 8–30).
+ *  V1-Codex: 55 → 45 — vol-1 elite kills feel more rewarding (装备爆率上调). */
+export const ELITE_NO_DROP_WEIGHT = 45;
 
 /** Result of applying one loot item to a bag. */
 export interface GrantLootResult {

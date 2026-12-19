@@ -279,6 +279,24 @@ for (const mob of VOL1_MOBS) {
   (VOL1_MOBS_BY_ACT[mob.act] ??= []).push(mob);
 }
 
+/**
+ * V1-Codex：归一 `meta.bestiaryKills`（90 怪图鉴击杀计数，meta v4 可选字段）。
+ * 只保留 `VOL1_MOB_BY_ID` 合法键 + 正整数计数（小数四舍五入，0/负数/NaN 丢弃）；
+ * 旧档缺字段 / 手改垃圾值一律收敛到 `{}`，导出/导入往返无损。
+ */
+export function normalizeBestiaryKills(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!(key in VOL1_MOB_BY_ID)) continue;
+    const n = Number(value);
+    if (!Number.isFinite(n)) continue;
+    const rounded = Math.round(n);
+    if (rounded >= 1) out[key] = rounded;
+  }
+  return out;
+}
+
 export function pickVol1MobForAct(act: number, rng: () => number = Math.random): Vol1MobDef {
   const list = VOL1_MOBS_BY_ACT[act] ?? VOL1_MOBS_BY_ACT[1];
   const idx = Math.max(0, Math.min(list.length - 1, Math.floor(rng() * list.length)));

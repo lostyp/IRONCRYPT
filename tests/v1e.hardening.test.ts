@@ -72,6 +72,7 @@ function metaWith(patch: Partial<MetaProgress>): MetaProgress {
     ...structuredClone(DEFAULT_META),
     clearedActs: [...VOL1_CLEARED],
     unlockedAchievements: [],
+    bestiaryKills: {}, // V1-Codex: always-emitted normalized field (see unlockedAchievements above)
     ...patch,
   };
 }

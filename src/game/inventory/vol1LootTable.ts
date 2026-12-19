@@ -2,7 +2,7 @@
  * IRONCRYPT — 卷一「石墓卷」掉落 / 获取表（M3-C · 批 5 · jackey）。
  *
  * 设计契约（bigger 派单 · 并行批 5 · 第 2 项）：
- *   把第一卷 **14 件装备 / 5 种消耗品 / 6 件关键证物** 明确映射到
+ *   把第一卷 **18 件装备 / 5 种消耗品 / 6 件关键证物** 明确映射到
  *   **Act 01–10** 的具体落点，供 work1 的 V1-B 接线**直接查表发掉落**。
  *
  * 落点四类（`LootSourceKind`）：
@@ -170,6 +170,15 @@ export const VOL1_BOSS_DROPS: Record<number, LootDrop[]> = {
         en: 'A broken Purifier insignia. Kaelen wore the same armour once.',
       },
     },
+    {
+      source: 'boss_guaranteed',
+      act: 4,
+      item: { kind: 'equipment', id: 'eq_cinder_hood' },
+      note: {
+        zh: '灰烬巡墓兜帽——凛在灰堆间替死者收殓时戴的粗呢帽。北境旅人套头盔件。',
+        en: 'The Cinder Barrow Hood — the felt hood Kaelen wears gathering the dead between the ash heaps. Helm piece of the North Wanderer set.',
+      },
+    },
   ],
   5: [
     {
@@ -196,6 +205,15 @@ export const VOL1_BOSS_DROPS: Record<number, LootDrop[]> = {
       note: {
         zh: '毁誓者的胫甲。誓约套第 1 件。',
         en: 'The Oathbreaker\'s greaves. First piece of the Warden Oath set.',
+      },
+    },
+    {
+      source: 'boss_guaranteed',
+      act: 6,
+      item: { kind: 'equipment', id: 'eq_warden_helm' },
+      note: {
+        zh: '灰狼誓约铁盔——盔沿内侧刻着「先数人头，再开门。」誓约套头盔件。',
+        en: 'The Gray Wolf Oath Helm — "Count the heads, then open the door," cut into the inner band. Helm piece of the Warden Oath set.',
       },
     },
   ],
@@ -272,12 +290,16 @@ export const VOL1_BOSS_DROPS: Record<number, LootDrop[]> = {
 export const VOL1_ELITE_POOLS: Record<number, LootDrop[]> = {
   1: [
     { source: 'elite_pool', act: 1, item: { kind: 'equipment', id: 'eq_march_boots' }, weight: 25 },
+    { source: 'elite_pool', act: 1, item: { kind: 'equipment', id: 'eq_iron_sallet' }, weight: 15 },
+    { source: 'elite_pool', act: 1, item: { kind: 'equipment', id: 'eq_recruit_brigandine' }, weight: 15 },
     { source: 'elite_pool', act: 1, item: { kind: 'consumable', id: 'cons_crimson_vial' }, weight: 30 },
     { source: 'elite_pool', act: 1, item: { kind: 'consumable', id: 'cons_shield_cell' }, weight: 25 },
     { source: 'elite_pool', act: 1, item: { kind: 'consumable', id: 'cons_rust_lockpick' }, weight: 10 },
   ],
   2: [
     { source: 'elite_pool', act: 2, item: { kind: 'equipment', id: 'eq_whetstone_ring' }, weight: 20 },
+    { source: 'elite_pool', act: 2, item: { kind: 'equipment', id: 'eq_iron_sallet' }, weight: 15 },
+    { source: 'elite_pool', act: 2, item: { kind: 'equipment', id: 'eq_recruit_brigandine' }, weight: 15 },
     { source: 'elite_pool', act: 2, item: { kind: 'consumable', id: 'cons_crimson_vial' }, weight: 25 },
     { source: 'elite_pool', act: 2, item: { kind: 'consumable', id: 'cons_ash_oil' }, weight: 20 },
     { source: 'elite_pool', act: 2, item: { kind: 'consumable', id: 'cons_frost_oil' }, weight: 15 },
@@ -285,18 +307,22 @@ export const VOL1_ELITE_POOLS: Record<number, LootDrop[]> = {
   ],
   3: [
     { source: 'elite_pool', act: 3, item: { kind: 'equipment', id: 'eq_wanderer_leathers' }, weight: 20 },
+    { source: 'elite_pool', act: 3, item: { kind: 'equipment', id: 'eq_iron_sallet' }, weight: 15 },
+    { source: 'elite_pool', act: 3, item: { kind: 'equipment', id: 'eq_recruit_brigandine' }, weight: 15 },
     { source: 'elite_pool', act: 3, item: { kind: 'consumable', id: 'cons_crimson_vial' }, weight: 30 },
     { source: 'elite_pool', act: 3, item: { kind: 'consumable', id: 'cons_shield_cell' }, weight: 25 },
     { source: 'elite_pool', act: 3, item: { kind: 'consumable', id: 'cons_ash_oil' }, weight: 20 },
   ],
   4: [
     { source: 'elite_pool', act: 4, item: { kind: 'equipment', id: 'eq_march_boots' }, weight: 20 },
+    { source: 'elite_pool', act: 4, item: { kind: 'equipment', id: 'eq_cinder_hood' }, weight: 12 },
     { source: 'elite_pool', act: 4, item: { kind: 'consumable', id: 'cons_crimson_vial' }, weight: 30 },
     { source: 'elite_pool', act: 4, item: { kind: 'consumable', id: 'cons_ash_oil' }, weight: 20 },
     { source: 'elite_pool', act: 4, item: { kind: 'consumable', id: 'cons_rust_lockpick' }, weight: 15 },
   ],
   5: [
     { source: 'elite_pool', act: 5, item: { kind: 'equipment', id: 'eq_whetstone_ring' }, weight: 18 },
+    { source: 'elite_pool', act: 5, item: { kind: 'equipment', id: 'eq_cinder_hood' }, weight: 12 },
     { source: 'elite_pool', act: 5, item: { kind: 'consumable', id: 'cons_frost_oil' }, weight: 20 },
     { source: 'elite_pool', act: 5, item: { kind: 'consumable', id: 'cons_rust_lockpick' }, weight: 20 },
     { source: 'elite_pool', act: 5, item: { kind: 'consumable', id: 'cons_crimson_vial' }, weight: 25 },
@@ -305,12 +331,14 @@ export const VOL1_ELITE_POOLS: Record<number, LootDrop[]> = {
   6: [
     { source: 'elite_pool', act: 6, item: { kind: 'equipment', id: 'eq_wanderer_leathers' }, weight: 18 },
     { source: 'elite_pool', act: 6, item: { kind: 'equipment', id: 'eq_whetstone_ring' }, weight: 12 },
+    { source: 'elite_pool', act: 6, item: { kind: 'equipment', id: 'eq_cinder_hood' }, weight: 12 },
     { source: 'elite_pool', act: 6, item: { kind: 'consumable', id: 'cons_crimson_vial' }, weight: 25 },
     { source: 'elite_pool', act: 6, item: { kind: 'consumable', id: 'cons_shield_cell' }, weight: 25 },
     { source: 'elite_pool', act: 6, item: { kind: 'consumable', id: 'cons_ash_oil' }, weight: 20 },
   ],
   7: [
     { source: 'elite_pool', act: 7, item: { kind: 'equipment', id: 'eq_whetstone_ring' }, weight: 15 },
+    { source: 'elite_pool', act: 7, item: { kind: 'equipment', id: 'eq_warden_helm' }, weight: 10 },
     { source: 'elite_pool', act: 7, item: { kind: 'consumable', id: 'cons_frost_oil' }, weight: 20 },
     { source: 'elite_pool', act: 7, item: { kind: 'consumable', id: 'cons_crimson_vial' }, weight: 25 },
     { source: 'elite_pool', act: 7, item: { kind: 'consumable', id: 'cons_shield_cell' }, weight: 25 },
@@ -318,12 +346,14 @@ export const VOL1_ELITE_POOLS: Record<number, LootDrop[]> = {
   ],
   8: [
     { source: 'elite_pool', act: 8, item: { kind: 'equipment', id: 'eq_march_boots' }, weight: 15 },
+    { source: 'elite_pool', act: 8, item: { kind: 'equipment', id: 'eq_warden_helm' }, weight: 10 },
     { source: 'elite_pool', act: 8, item: { kind: 'consumable', id: 'cons_frost_oil' }, weight: 25 },
     { source: 'elite_pool', act: 8, item: { kind: 'consumable', id: 'cons_ash_oil' }, weight: 25 },
     { source: 'elite_pool', act: 8, item: { kind: 'consumable', id: 'cons_rust_lockpick' }, weight: 20 },
     { source: 'elite_pool', act: 8, item: { kind: 'consumable', id: 'cons_crimson_vial' }, weight: 15 },
   ],
   9: [
+    { source: 'elite_pool', act: 9, item: { kind: 'equipment', id: 'eq_warden_helm' }, weight: 10 },
     { source: 'elite_pool', act: 9, item: { kind: 'consumable', id: 'cons_crimson_vial' }, weight: 30 },
     { source: 'elite_pool', act: 9, item: { kind: 'consumable', id: 'cons_shield_cell' }, weight: 30 },
     { source: 'elite_pool', act: 9, item: { kind: 'consumable', id: 'cons_ash_oil' }, weight: 20 },
@@ -539,10 +569,30 @@ export const VOL1_EVENT_REWARDS: LootDrop[] = [
 /* ------------------------------------------------------------------ */
 
 /**
- * 圣所军械库货架。**只卖消耗品**（售价取 `ConsumableDef.goldCost`，本表不重复写价）——
- * 装备全部来自 Boss / 精英 / 事件房，保证「打怪变强」而不是「氪金变强」。
+ * 圣所军械库货架：5 种消耗品 + V1-Codex 补入的 2 件头盔装备
+ * （灰狼誓约铁盔 / 灰烬巡墓兜帽）。消耗品售价取 `ConsumableDef.goldCost`，
+ * 装备售价 = `EquipmentDef.salvageSoulGems × 3`（UI 侧计算，本表不重复写价）
+ * ——圣所无金币经济，一律魂晶结算（1:1）。
  */
 export const VOL1_SANCTUARY_SHOP: LootDrop[] = [
+  {
+    source: 'sanctuary_shop',
+    act: 10,
+    item: { kind: 'equipment', id: 'eq_warden_helm' },
+    note: {
+      zh: '圣所军需官偶有一顶灰狼誓约铁盔到货（48 魂晶）。',
+      en: 'The sanctuary quartermaster occasionally stocks a Gray Wolf Oath Helm (48 gems).',
+    },
+  },
+  {
+    source: 'sanctuary_shop',
+    act: 10,
+    item: { kind: 'equipment', id: 'eq_cinder_hood' },
+    note: {
+      zh: '圣所军需官货架上的灰烬巡墓兜帽（33 魂晶）。',
+      en: 'The Cinder Barrow Hood on the sanctuary quartermaster\'s shelf (33 gems).',
+    },
+  },
   {
     source: 'sanctuary_shop',
     act: 10,

@@ -155,6 +155,12 @@ export interface MetaProgress {
   /* ---- M5-B user settings (meta v4 optional extension; absent = defaults) ---- */
   /** 音量滑条 / 屏幕震动开关（读档一律走 normalizeSettingsFields 钳制）。 */
   settings?: GameSettings;
+  /* ---- V1-Codex bestiary (meta v4 optional extension; absent = {}) ---- */
+  /**
+   * 卷一「石墓 90 怪图鉴」击杀计数（键 = `VOL1_MOB_BY_ID` 合法 mob id，值 ≥ 1）。
+   * 读档一律走 normalizeBestiaryKills：非法键 / 非正数全部丢弃，旧档默认 {}。
+   */
+  bestiaryKills?: Record<string, number>;
 }
 
 export interface BiomePalette {

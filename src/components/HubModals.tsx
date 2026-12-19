@@ -10,8 +10,8 @@ import {
   unlockedCatForms,
   unlockedCatSkins,
 } from '../game/pet/catEvolution';
-import { addConsumable } from '../game/inventory/equipmentManager';
-import { CONSUMABLE_BY_ID } from '../game/inventory/vol1Items';
+import { addConsumable, addEquipment, ownsEquipment } from '../game/inventory/equipmentManager';
+import { CONSUMABLE_BY_ID, EQUIPMENT_BY_ID } from '../game/inventory/vol1Items';
 import { VOL1_SANCTUARY_SHOP } from '../game/inventory/vol1LootTable';
 import { HERO_SKILL_BRANCHES, heroSkillBranchOf, type HeroSkillBranchId } from '../game/heroes/skillBranches';
 import {
@@ -562,6 +562,83 @@ export const HubModals: React.FC<HubModalsProps> = ({
                             {full
                               ? (lang === 'zh' ? '已满仓' : 'STACK FULL')
                               : `${lang === 'zh' ? '购买' : 'BUY'} ◆${def.goldCost}`}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* V1-Codex: 军需官货架 · 装备 — 同一货架的 2 件头盔（灰狼誓约铁盔 /
+                灰烬巡墓兜帽）。装备唯一不可重复购：已持有（含已穿戴）置灰。
+                售价 = salvageSoulGems × 3，魂晶结算（本表不重复写价，见 vol1LootTable）。 */}
+            {(meta.clearedActs ?? []).includes(VOL1_SHOP_UNLOCK_ACT) && (
+              <div className="mt-5">
+                <div className="flex items-center justify-between mb-2.5">
+                  <h3 className="font-pixel-display text-xs text-[#c99762]">
+                    {lang === 'zh' ? '军需官货架 · 装备' : 'Quartermaster Shelf · Equipment'}
+                  </h3>
+                  <span className="text-[10px] font-pixel-display text-[#94a3b8]">
+                    {lang === 'zh' ? '唯一 · 不可重复购' : 'unique · one per save'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {VOL1_SANCTUARY_SHOP.map((drop) => {
+                    const def = EQUIPMENT_BY_ID[drop.item.id];
+                    if (!def) return null; // consumables render in the grid above
+                    const bagOwned = ownsEquipment(meta.inventory, def.id);
+                    const equipped = Object.values(meta.inventory?.equipped ?? {}).includes(def.id);
+                    const owned = bagOwned || equipped;
+                    const price = def.salvageSoulGems * 3;
+                    const canAfford = meta.soulGems >= price;
+                    return (
+                      <div key={drop.item.id} className="bg-[#1b1c24] border-2 border-[#101116] p-3.5 flex items-center gap-3">
+                        <img
+                          src={`assets/icons/inventory/${def.iconKey}.png`}
+                          alt=""
+                          className="w-12 h-12 shrink-0 pixelated border border-[#2c3040] bg-[#121319] object-cover"
+                          onError={(ev) => { (ev.target as HTMLImageElement).style.visibility = 'hidden'; }}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <h4 className="font-pixel-display text-xs text-[#f8fafc] truncate">
+                              {lang === 'zh' ? def.name.zh : def.name.en}
+                            </h4>
+                            <span
+                              className="text-[9px] font-pixel-display shrink-0"
+                              style={{ color: RARITY_COLORS[def.rarity] ?? '#94a3b8' }}
+                            >
+                              {def.rarity}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[#94a3b8] mt-1 leading-relaxed">
+                            {lang === 'zh' ? def.desc.zh : def.desc.en}
+                          </p>
+                        </div>
+                        <div className="shrink-0">
+                          <button
+                            disabled={owned || !canAfford}
+                            onClick={() => {
+                              audio.upgradeBuy();
+                              onUpdateMeta({
+                                ...meta,
+                                soulGems: meta.soulGems - price,
+                                inventory: addEquipment(meta.inventory, def.id),
+                              });
+                            }}
+                            className={`pixel-btn px-3.5 py-1.5 font-pixel-display text-[10px] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed tabular-nums ${
+                              owned
+                                ? 'bg-[#2b2e3b] text-[#94a3b8]'
+                                : canAfford
+                                  ? 'bg-[#0284c7] hover:bg-[#0ea5e9] text-white'
+                                  : 'bg-[#2b2e3b] text-[#94a3b8]'
+                            }`}
+                          >
+                            {owned
+                              ? (lang === 'zh' ? '已持有' : 'OWNED')
+                              : `${lang === 'zh' ? '购买' : 'BUY'} ◆${price}`}
                           </button>
                         </div>
                       </div>

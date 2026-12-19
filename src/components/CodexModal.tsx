@@ -12,6 +12,13 @@ import { useState, useEffect } from 'react';
 import { getHeroPortraitDataUrl } from '../game/sprites';
 import { HEROES, WEAPONS } from '../game/data';
 import { ACHIEVEMENTS, ACHIEVEMENT_COUNT, ACHIEVEMENT_GROUPS, normalizeAchievementIds } from '../game/achievements/catalog';
+import {
+  VOL1_MOBS,
+  VOL1_MOBS_BY_ACT,
+  normalizeBestiaryKills,
+  type Vol1BehaviorId,
+  type Vol1MobDef,
+} from '../game/entities/vol1Mobs';
 import type { MetaProgress } from '../game/types';
 import {
   CODEX_BESTIARY,
@@ -68,6 +75,26 @@ const BOSS_LIST: Array<{ name: string; zh: string; accent: string }> = [
   { name: 'CRYO ARCHLICH', zh: '冰霜大巫妖', accent: '#38bdf8' },
   { name: 'CRIMSON OVERLORD', zh: '绯红霸主', accent: '#f43f5e' },
 ];
+
+/** V1-Codex: 16 种攻击行为的双语标签（vol1Mobs.Vol1BehaviorId）。 */
+const VOL1_BEHAVIOR_LABELS: Record<Vol1BehaviorId, { zh: string; en: string }> = {
+  slash_rush: { zh: '突进斩击', en: 'Slash Rush' },
+  shield_bash: { zh: '盾击冲撞', en: 'Shield Bash' },
+  spread_3: { zh: '三向散射', en: '3-Way Spread' },
+  sniper_line: { zh: '狙击射线', en: 'Sniper Line' },
+  lob_pool: { zh: '抛投弹坑', en: 'Lob Pool' },
+  boomerang_axe: { zh: '回旋飞斧', en: 'Boomerang Axe' },
+  ring_8: { zh: '八方弹环', en: '8-Way Ring' },
+  spiral_volley: { zh: '螺旋弹幕', en: 'Spiral Volley' },
+  wall_charge: { zh: '直线冲锋', en: 'Wall Charge' },
+  blink_backstab: { zh: '闪现背刺', en: 'Blink Backstab' },
+  suicide_burst: { zh: '自爆冲击', en: 'Suicide Burst' },
+  cross_turret: { zh: '十字炮台', en: 'Cross Turret' },
+  summon_adds: { zh: '召唤援军', en: 'Summon Adds' },
+  support_buff: { zh: '增益辅助', en: 'Support Buff' },
+  cone_spray: { zh: '锥形喷洒', en: 'Cone Spray' },
+  homing_arc: { zh: '追踪弧光', en: 'Homing Arc' },
+};
 
 export function CodexModal({ meta, lang, onClose }: CodexModalProps) {
   const [tab, setTab] = useState<TabId>('worldview');
@@ -191,9 +218,15 @@ export function CodexModal({ meta, lang, onClose }: CodexModalProps) {
             </>
           )}
           {tab === 'bestiary' && (
-            n >= CODEX_META.fragmentThresholds.bestiary
-              ? <EntryList entries={CODEX_BESTIARY} lang={lang} collected={collected} />
-              : <LockedNote zh={`收集 ${CODEX_META.fragmentThresholds.bestiary} 份档案碎片解锁`} en={`Collect ${CODEX_META.fragmentThresholds.bestiary} fragments to unlock`} lang={lang} />
+            n >= CODEX_META.fragmentThresholds.bestiary ? (
+              <>
+                <EntryList entries={CODEX_BESTIARY} lang={lang} collected={collected} />
+                {/* V1-Codex: 第一卷 · 石墓 90 怪图鉴（Act 01–10 分页，已发现计数）。 */}
+                <Vol1BestiarySection meta={meta} lang={lang} />
+              </>
+            ) : (
+              <LockedNote zh={`收集 ${CODEX_META.fragmentThresholds.bestiary} 份档案碎片解锁`} en={`Collect ${CODEX_META.fragmentThresholds.bestiary} fragments to unlock`} lang={lang} />
+            )
           )}
           {tab === 'bestiary' && n >= CODEX_META.fragmentThresholds.mirandaLog && (
             <EntryCard entry={CODEX_MIRANDA_LOG} lang={lang} />
@@ -363,6 +396,97 @@ function LockedNote({ zh, en, lang }: { zh: string; en: string; lang: LanguageCo
   return (
     <div className="bg-[#14161d] border-2 border-[#101116] p-6 text-center">
       <p className="text-xs text-[#64748b] font-pixel-display">🔒 {lang === 'zh' ? zh : en}</p>
+    </div>
+  );
+}
+
+/**
+ * V1-Codex: 第一卷「石墓 90 怪图鉴」— Act 01–10 分页切换，每幕 3×3 = 9 只。
+ * 128×128 精灵从 `assets/sprites/vol1/actXX_mobs.png`（384×384 九宫格）按
+ * backgroundSize 300% / position 0|50|100% 精准裁格，imageRendering pixelated。
+ * 未遭遇 → 剪影（brightness-0 opacity-60）+「???」；已遭遇 → 真图 + 双语名 +
+ * 攻击行为标签 + 击杀数 + 小传（meta.bestiaryKills，归一化后消费）。
+ */
+function Vol1BestiarySection({ meta, lang }: { meta: MetaProgress; lang: LanguageCode }) {
+  const kills = normalizeBestiaryKills(meta.bestiaryKills);
+  const discovered = VOL1_MOBS.filter((m) => (kills[m.id] ?? 0) > 0).length;
+  const [act, setAct] = useState(() => Math.min(10, Math.max(1, meta.currentAct || 1)));
+  const mobs = VOL1_MOBS_BY_ACT[act] ?? [];
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <h3 className="font-pixel-display text-xs text-[#e2c9a0]">
+          {lang === 'zh'
+            ? `第一卷 · 石墓 90 怪图鉴（已发现 ${discovered} / 90）`
+            : `Vol 1 · Crypt Bestiary (Discovered ${discovered} / 90)`}
+        </h3>
+        <div className="flex flex-wrap gap-1">
+          {Array.from({ length: 10 }, (_, i) => i + 1).map((a) => (
+            <button
+              key={a}
+              onClick={() => setAct(a)}
+              className={`px-2 py-1 text-[9px] font-pixel-display border-2 cursor-pointer ${
+                act === a
+                  ? 'border-[#facc15] bg-[#3a2c14] text-[#fde047]'
+                  : 'border-[#6b4728] bg-[#241b12] text-[#e2c9a0] hover:border-[#c99762]'
+              }`}
+            >
+              {lang === 'zh' ? `第${a}幕` : String(a).padStart(2, '0')}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="grid grid-cols-3 gap-2.5">
+        {mobs.map((mob) => (
+          <Vol1MobCell key={mob.id} mob={mob} kills={kills[mob.id] ?? 0} lang={lang} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Vol1MobCell({ mob, kills, lang }: { mob: Vol1MobDef; kills: number; lang: LanguageCode }) {
+  const found = kills > 0;
+  const behavior = VOL1_BEHAVIOR_LABELS[mob.behavior];
+  const name = lang === 'zh' ? mob.name.zh : mob.name.en;
+  const alt = lang === 'zh' ? mob.name.en : mob.name.zh;
+  const lore = lang === 'zh' ? mob.lore.zh : mob.lore.en;
+  return (
+    <div
+      className={`p-2 border-2 ${found ? 'bg-[#1b1c24] border-[#c99762]' : 'bg-[#14161d] border-[#101116]'}`}
+      title={found ? name : '???'}
+    >
+      <div
+        className={`w-full aspect-square ${found ? '' : 'brightness-0 opacity-60'}`}
+        style={{
+          backgroundImage: `url(${mob.spriteSheet})`,
+          backgroundSize: '300% 300%',
+          backgroundPosition: `${mob.cellCol * 50}% ${mob.cellRow * 50}%`,
+          imageRendering: 'pixelated',
+        }}
+      />
+      <div
+        className="font-pixel-display text-[10px] mt-1.5 truncate"
+        style={{ color: found ? '#fde047' : '#64748b' }}
+      >
+        {found ? name : '???'}
+      </div>
+      {found ? (
+        <>
+          <div className="text-[9px] text-[#94a3b8] truncate mt-0.5">{alt}</div>
+          <div className="text-[9px] text-[#38bdf8] font-pixel-display mt-0.5">
+            {lang === 'zh' ? behavior.zh : behavior.en}
+          </div>
+          <div className="text-[9px] text-[#4ade80] font-pixel-display tabular-nums mt-0.5">
+            {lang === 'zh' ? `击杀 ${kills}` : `Slain ${kills}`}
+          </div>
+          <p className="text-[9px] text-[#64748b] leading-snug mt-1">{lore}</p>
+        </>
+      ) : (
+        <div className="text-[9px] text-[#4b5563] font-pixel-display mt-0.5">
+          {lang === 'zh' ? '尚未遭遇' : 'Undiscovered'}
+        </div>
+      )}
     </div>
   );
 }

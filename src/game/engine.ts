@@ -1011,9 +1011,15 @@ export class GameEngine {
 
     gameBus.emit('campaign:segment_entered', { act, segment });
 
+    // V1-Codex: vol-1 acts tag the segment banner with the act's dungeon-style
+    // name (world/vol1DungeonThemes) — e.g. "1/3 · 雨夜青石墓廊".
+    const vol1Theme = act >= 1 && act <= 10 ? getVol1DungeonTheme(act) : undefined;
+    const segSubtext = vol1Theme
+      ? `${segment}/3 · ${getLanguage() === 'zh' ? vol1Theme.titleZh : vol1Theme.titleEn}`
+      : `${segment}/3`;
     this.showBanner(
       `ACT ${act} · ${getLanguage() === 'zh' ? actCfg.title.zh : actCfg.title.en}`,
-      `${segment}/3`,
+      segSubtext,
       2.5,
     );
     this.emitHud();
@@ -6447,6 +6453,15 @@ export class GameEngine {
     this.bossPatterns.delete(e.id);
     this.bossCatalogByKey.delete(e.id);
     this.runKills++;
+    // V1-Codex: vol-1 story-mob kills feed the 90-mob bestiary (meta v4,
+    // lossless per-mob count; onMetaUpdate persists via App → saveMetaProgress).
+    if (e.mobId && VOL1_MOB_BY_ID[e.mobId]) {
+      const bestiaryKills = { ...(this.meta.bestiaryKills ?? {}) };
+      bestiaryKills[e.mobId] = (bestiaryKills[e.mobId] ?? 0) + 1;
+      const mobMeta: MetaProgress = { ...this.meta, bestiaryKills };
+      this.meta = mobMeta;
+      this.callbacks.onMetaUpdate(mobMeta);
+    }
     // V1-A coalball: kills feed cat xp (elite/boss worth more; anvil xpMult applies).
     this.grantCatXp(e.entityClass === 'elite' ? 8 : e.isBoss ? 30 : 2);
     // 霜毒猫 status_burst: kills spread poison + frost in a radius.
