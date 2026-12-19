@@ -1029,6 +1029,10 @@ export default function App() {
             engineRef.current?.salvageInventoryItem(itemId);
             setInventoryTick((t) => t + 1);
           }}
+          onSalvageDuplicates={() => {
+            engineRef.current?.salvageDuplicateInventoryItems();
+            setInventoryTick((t) => t + 1);
+          }}
           onUseConsumable={(itemId) => {
             engineRef.current?.useInventoryConsumable(itemId);
             setInventoryTick((t) => t + 1);

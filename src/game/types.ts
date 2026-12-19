@@ -498,6 +498,10 @@ export interface BossHudInfo {
   enraged: boolean;
   /** E2: phase-change thresholds as fractions of maxHp, ascending (bar tick lines). */
   phaseMarks?: number[];
+  /** V1-Boss-And-Build-Polish: 当前阶段紧凑双语副标题（仅卷一 catalog Boss 填充）。 */
+  phaseLabel?: string;
+  /** V1-Boss-And-Build-Polish: 阶段切换阈值升序（maxHp 分数，仅卷一 catalog Boss 填充）。 */
+  phaseThresholds?: number[];
 }
 
 export interface BossIntroInfo {

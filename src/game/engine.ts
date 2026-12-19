@@ -77,7 +77,8 @@ import {
 } from './entities/vol1Mobs';
 import { getVol1DungeonTheme } from './world/vol1DungeonThemes';
 // V3-A: localized boss display names (HP bar / intro card, zh 不再恒显英文)
-import { bossDisplayText } from './boss/bossDisplay';
+// V1-Boss-And-Build-Polish: + bossPhaseHudInfo（多阶段血条 HUD 信息，仅卷一调用）
+import { bossDisplayText, bossPhaseHudInfo } from './boss/bossDisplay';
 // V3-A: Act 27 hidden rift story gate (crimsonPact + ≥4 fragments)
 import { hiddenRiftOpen } from './story/flagQuery';
 import { initBossPatternRuntime, runBossPatterns, type BossPatternRuntime } from './boss/patternRunner';
@@ -115,6 +116,7 @@ import {
   createInventoryState,
   equipItem,
   normalizeInventoryState,
+  salvageDuplicateEquipment,
   salvageEquipment,
   unequipSlot,
   useConsumable,
@@ -1498,6 +1500,35 @@ export class GameEngine {
     this.addFloatingText(this.player.x, this.player.y - 22, `+${res.soulGems} SOUL SHARDS`, '#7dd3fc', 1.0);
     this.emitHud();
     return { ok: true, gems: res.soulGems };
+  }
+
+  /**
+   * V1-Boss-And-Build-Polish: 一键安全分解背包里未穿戴的冗余重复装备。
+   * 安全不变式（纯函数 salvageDuplicateEquipment）：已穿戴槽位 / 武器 /
+   * 消耗品 / 证物绝不触碰；未穿戴的 defId 至少保留 1 件；魂晶按
+   * `salvageSoulGems` 逐件累加（局内入 runGems，圣所入 meta.soulGems）。
+   * 返回 `{ ok, count, gems }`（ok = false 即无冗余可分解）。
+   */
+  public salvageDuplicateInventoryItems(): { ok: boolean; count: number; gems: number } {
+    const res = salvageDuplicateEquipment(this.inventoryState());
+    if (res.salvagedCount <= 0) return { ok: false, count: 0, gems: 0 };
+    if (this.mode === 'PLAYING') {
+      this.commitInventory(res.next);
+      this.runGems += res.soulGems;
+    } else {
+      this.commitInventory(res.next, { soulGems: this.meta.soulGems + res.soulGems });
+    }
+    audio.pickupGem();
+    const zhSalv = getLanguage() === 'zh';
+    this.addFloatingText(
+      this.player.x,
+      this.player.y - 22,
+      zhSalv ? `分解 ×${res.salvagedCount} → +${res.soulGems} 魂晶` : `SALVAGED ×${res.salvagedCount} → +${res.soulGems} SHARDS`,
+      '#7dd3fc',
+      1.0,
+    );
+    this.emitHud();
+    return { ok: true, count: res.salvagedCount, gems: res.soulGems };
   }
 
   /**
@@ -6571,8 +6602,15 @@ export class GameEngine {
 
     if (e.isBoss) {
       this.runBossesSlain++;
-      this.hitstopTimer = 0.075;
-      this.shakeMag = 11;
+      // V1-Boss-And-Build-Polish: 卷一 Boss 击杀高潮——短促顿帧（~160ms）+
+      // 金色闪屏/震屏（复用 cutsceneFx 共享通道，服从防晕影设置）+ 清晰击败横幅。
+      // 卷二/三 Boss（含隐藏 Boss）维持原有反馈（红线：不碰卷二/卷三）。
+      const vol1Climax = e.catalogKey ? bossEntry(e.catalogKey)?.volume === 'catacombs' : false;
+      if (vol1Climax) {
+        this.cutsceneFx({ shake: 13, flash: true, hitstopMs: 160 });
+      }
+      this.hitstopTimer = Math.max(this.hitstopTimer, vol1Climax ? 0.16 : 0.075);
+      if (!vol1Climax) this.shakeMag = Math.max(this.shakeMag, 11);
       audio.explosion();
       for (let i = 0; i < 12; i++) {
         this.spawnPickup('coin', e.x, e.y, Math.round(3 * stats.dropMult));
@@ -6647,6 +6685,17 @@ export class GameEngine {
             .join(' · '),
           3.4
         );
+      } else if (vol1Climax) {
+        // V1-Boss-And-Build-Polish: 无解锁横幅时（如 Act 01–08、10）展示清晰的
+        // 击败横幅（放在 loot/unlock 横幅之后，避免被「WEAPON ACQUIRED」覆盖）；
+        // 有解锁时沿用既有 banner.bossConquered（含击败语义 + 解锁信息）。
+        const zhKill = getLanguage() === 'zh';
+        this.showBanner(
+          t('hud.bossDefeated', getLanguage()),
+          bossDisplayText(e.catalogKey, zhKill ? 'zh' : 'en', e.name),
+          2.6,
+        );
+        this.emitHud(); // 立即入快照（cutscene 暂停期 update 停发，不补发则横幅滞留旧值）
       }
 
       const updatedMeta: MetaProgress = {
@@ -9752,6 +9801,22 @@ export class GameEngine {
             activeBoss.name,
           )
       : '';
+    // V1-Boss-And-Build-Polish: 当前阶段副标题 + 阶段阈值——**仅卷一**
+    // （catalog volume 'catacombs'）Boss 填充；卷二/三 Boss HUD 维持原样。
+    let bossPhaseExtra: { phaseLabel?: string; phaseThresholds?: number[] } = {};
+    if (activeBoss?.catalogKey) {
+      const phaseCat = bossEntry(activeBoss.catalogKey);
+      if (phaseCat && phaseCat.volume === 'catacombs') {
+        const phaseInfo = bossPhaseHudInfo(
+          activeBoss.catalogKey,
+          activeBoss.hp / Math.max(1, activeBoss.maxHp),
+          getLanguage() === 'zh' ? 'zh' : 'en',
+        );
+        if (phaseInfo) {
+          bossPhaseExtra = { phaseLabel: phaseInfo.phaseLabel, phaseThresholds: phaseInfo.thresholds };
+        }
+      }
+    }
     const bossHud: BossHudInfo | null = activeBoss
       ? {
           name: bossDisplayNameStr,
@@ -9763,6 +9828,7 @@ export class GameEngine {
           ...(activeBoss.catalogKey && this.bossCatalogByKey.has(activeBoss.id)
             ? { phaseMarks: bossPhaseTicks(this.bossCatalogByKey.get(activeBoss.id)!) }
             : {}),
+          ...bossPhaseExtra,
         }
       : null;
 

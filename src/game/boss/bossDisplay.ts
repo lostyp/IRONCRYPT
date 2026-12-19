@@ -18,6 +18,7 @@
 
 import type { LocalizedText } from '../story/types';
 import { ACT_BUNDLES } from '../story/acts';
+import { bossEntry, bossPhaseTicks } from './bossCatalog';
 
 /**
  * Hidden bosses have no `ActBundle.boss` entry — their localized names are
@@ -55,4 +56,71 @@ export function bossDisplayText(
   const loc = bossDisplayName(bossKey);
   if (!loc) return fallbackName;
   return lang === 'zh' ? loc.zh : loc.en;
+}
+
+/* ------------------------------------------------------------------ */
+/* V1-Boss-And-Build-Polish — 多阶段血条 HUD 信息                        */
+/* ------------------------------------------------------------------ */
+
+/** 汉字序数（阶段副标题用；卷一 Boss 最多 3 相位，超出兜底数字）。 */
+const ZH_PHASE_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'] as const;
+
+/** `bossPhaseHudInfo` 的返回：当前阶段 + 总阶段数 + 紧凑双语副标题 + 切换阈值。 */
+export interface BossPhaseHudInfo {
+  /** 当前相位下标（0 起，随 hpFraction 实时变化）。 */
+  phaseIndex: number;
+  /** 总相位数（= catalog phases.length）。 */
+  phaseTotal: number;
+  /** 紧凑双语副标题（zh: `二阶段 · 裂盾狂怒` / en: `PHASE 2 · Oath-Lock Fury`）。 */
+  phaseLabel: string;
+  /** 非零阶段切换阈值（maxHp 分数，升序，如 [0.3, 0.66]）。 */
+  thresholds: number[];
+}
+
+/**
+ * 卷一 Boss 血条 HUD 信息推导（纯函数，零 DOM/引擎依赖）。
+ *
+ * 输入 catalog key + 当前血量分数 + 语言，输出当前相位下标 / 总相位数 /
+ * 双语阶段副标题 / 升序非零切换阈值。未知 key 或非法输入返回 `null`
+ * （HUD 侧隐藏阶段副标题，维持旧渲染）。
+ *
+ * 引擎只在**卷一**（volume 'catacombs'）Boss 战调用本函数——卷二/三
+ * Boss HUD 维持原样（红线：绝不触碰卷二/卷三逻辑与数据）。
+ */
+export function bossPhaseHudInfo(
+  bossKey: string | undefined | null,
+  hpFraction: number,
+  lang: 'zh' | 'en',
+): BossPhaseHudInfo | null {
+  const entry = bossEntry(bossKey);
+  if (!entry || entry.phases.length === 0) return null;
+
+  // 钳制血量分数到 [0, 1]，再沿 catalog 相位带定位（与 bossPhaseAt 同一带判定）。
+  // 非法值：NaN / -∞ 视为 0（末相位），+∞ 视为满血（相位 0）。
+  const hp = Number.isFinite(hpFraction)
+    ? Math.min(1, Math.max(0, hpFraction))
+    : hpFraction > 0
+      ? 1
+      : 0;
+  let phaseIndex = entry.phases.length - 1;
+  for (let i = 0; i < entry.phases.length; i++) {
+    if (hp > entry.phases[i].untilHpPct) {
+      phaseIndex = i;
+      break;
+    }
+  }
+
+  const phaseNo = phaseIndex + 1;
+  const label = entry.phases[phaseIndex].label;
+  const phaseLabel =
+    lang === 'zh'
+      ? `${ZH_PHASE_NUM[Math.min(phaseNo - 1, ZH_PHASE_NUM.length - 1)]}阶段 · ${label.zh}`
+      : `PHASE ${phaseNo} · ${label.en}`;
+
+  return {
+    phaseIndex,
+    phaseTotal: entry.phases.length,
+    phaseLabel,
+    thresholds: bossPhaseTicks(entry),
+  };
 }

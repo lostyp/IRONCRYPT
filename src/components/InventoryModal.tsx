@@ -25,6 +25,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { audio } from '../game/audio';
 import { tWeapon } from '../game/i18n';
+import { t as tKey, tf as tFmt } from '../game/i18n';
+import {
+  salvageDuplicateEquipment,
+  summarizeEquippedBonuses,
+} from '../game/inventory/equipmentManager';
 import type { BuildModifier, BuildStatKey } from '../game/build/types';
 import { activeSetBonuses } from '../game/inventory/equipmentManager';
 import {
@@ -82,6 +87,8 @@ export interface InventoryModalProps {
   onUnequip(slot: EquipSlot): void;
   /** Salvage a bag equipment → soul gems. */
   onSalvage(itemId: string): void;
+  /** V1-Boss-And-Build-Polish: salvage ALL redundant duplicate bag equipment → soul gems. */
+  onSalvageDuplicates(): void;
   onUseConsumable(itemId: string): void;
   /** V1-Playtest-Fix: equip a bag weapon to main (0) / off (1) hand. */
   onEquipBagWeapon(uid: string, hand: 0 | 1): void;
@@ -335,6 +342,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
   onEquip,
   onUnequip,
   onSalvage,
+  onSalvageDuplicates,
   onUseConsumable,
   onEquipBagWeapon,
   onSwapHands,
@@ -397,6 +405,10 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
     () => setBonuses.flatMap((b) => (b.tier ? b.modifiers : [])),
     [setBonuses],
   );
+
+  // V1-Boss-And-Build-Polish: 配装总加成汇总（7 槽 + 套装按 stat+op 合并）+ 冗余重复预览。
+  const bonusRows = useMemo(() => summarizeEquippedBonuses(inventory), [inventory]);
+  const dupes = useMemo(() => salvageDuplicateEquipment(inventory), [inventory]);
 
   const bagCells = useMemo<BagCell[]>(() => {
     const cells: BagCell[] = [];
@@ -606,7 +618,8 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
         (sel.kind === 'key' && cell.kind === 'key' && sel.id === cell.id));
     return (
       <button
-        key={cell.kind === 'bag_weapon' ? cell.uid : `${cell.kind}-${cell.id}`}
+        // V1-Boss-And-Build-Polish: 重复件入包后 id 可重复，拼 idx 保 key 唯一
+        key={cell.kind === 'bag_weapon' ? `bw-${cell.uid}-${idx}` : `${cell.kind}-${cell.id}-${idx}`}
         type="button"
         onClick={() => {
           audio.uiClick();
@@ -826,6 +839,30 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                 </>
               )}
             </div>
+
+            {/* V1-Boss-And-Build-Polish: 当前配装总加成（合并汇总标签条，空装显示提示不撑高） */}
+            <div className="pixel-frame-dark p-3 flex flex-col gap-1.5">
+              <div className="font-pixel-display text-[11px] text-[#fde047]">
+                {tKey('bag.bonusTitle', lang)}
+              </div>
+              {bonusRows.length === 0 ? (
+                <div className="text-[10px] font-pixel-ui text-[#64748b]">
+                  {tKey('bag.bonusEmpty', lang)}
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-1">
+                  {bonusRows.map((row) => (
+                    <span
+                      key={`${row.stat}-${row.op}`}
+                      title={row.op === 'mul' ? '×' : '+'}
+                      className="px-1.5 py-0.5 bg-[#10141f] border border-[#2c3140] text-[9px] font-pixel-ui text-[#7dd3fc] tabular-nums whitespace-nowrap"
+                    >
+                      {lang === 'zh' ? row.zh : row.en}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* ------------------- RIGHT: icon grid + detail ------------------- */}
@@ -854,6 +891,26 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                 {shownCells.length} / 24+
               </span>
             </div>
+
+            {/* V1-Boss-And-Build-Polish: 一键安全分解多余重复装备（无冗余时不渲染，零视觉干扰） */}
+            {dupes.salvagedCount > 0 && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  title={tKey('bag.salvageDuplicatesTip', lang)}
+                  onClick={() => {
+                    audio.uiClick();
+                    onSalvageDuplicates();
+                  }}
+                  className="pixel-btn bg-[#4a2a2a] hover:bg-[#6a3a3a] text-[#fca5a5] font-pixel-display text-[10px] px-3 py-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  {tFmt('bag.salvageDuplicates', { n: dupes.salvagedCount, gems: dupes.soulGems }, lang)}
+                </button>
+                <span className="text-[9px] font-pixel-ui text-[#64748b] truncate">
+                  {tKey('bag.salvageDuplicatesTip', lang)}
+                </span>
+              </div>
+            )}
 
             {/* 6×4 visible icon grid */}
             <div className="pixel-frame-dark p-3">

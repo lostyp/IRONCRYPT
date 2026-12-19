@@ -345,6 +345,12 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <span className="font-pixel-display text-xs sm:text-sm text-[#ffffff] drop-shadow-[2px_2px_0_#000] tracking-wider uppercase truncate">
                   {hud.boss.name}
                 </span>
+                {/* V1-Boss-And-Build-Polish: 当前阶段紧凑双语副标题（随血量越过阈值实时切换） */}
+                {hud.boss.phaseLabel && (
+                  <span className="font-pixel-display text-[9px] text-[#fbbf24] drop-shadow-[1px_1px_0_#000] tracking-wider whitespace-nowrap">
+                    {hud.boss.phaseLabel}
+                  </span>
+                )}
                 {hud.boss.enraged && (
                   <span className="font-pixel-display text-[9px] text-[#fca5a5] drop-shadow-[1px_1px_0_#000] uppercase">
                     {t('hud.enraged')}
@@ -383,12 +389,16 @@ export const GameHud: React.FC<GameHudProps> = ({
                     <span className="absolute inset-0 flex items-center justify-end pr-2 text-[8px] font-pixel-display text-white/90 drop-shadow-[1px_1px_0_#000] tabular-nums">
                       {Math.ceil(hud.boss.hp)}/{hud.boss.maxHp}
                     </span>
-                    {/* E2: phase-change tick marks (bossCatalog phases) */}
+                    {/* E2: phase-change tick marks (bossCatalog phases) — V1-Boss-And-Build-Polish 提亮：黑描边竖向分割刻度更清晰 */}
                     {(hud.boss.phaseMarks ?? []).map((m) => (
                       <div
                         key={`pm-${m}`}
-                        className="absolute top-0 bottom-0 w-[2px] -translate-x-1/2 bg-[#fbbf24]/90 shadow-[0_0_3px_rgba(251,191,36,0.8)]"
-                        style={{ left: `${m * 100}%` }}
+                        className="absolute top-0 bottom-0 w-[3px] -translate-x-1/2"
+                        style={{
+                          left: `${m * 100}%`,
+                          background: 'linear-gradient(to bottom, #fde68a, #fbbf24)',
+                          boxShadow: '0 0 4px rgba(251,191,36,0.95), 0 0 0 1px rgba(0,0,0,0.85)',
+                        }}
                         aria-hidden="true"
                       />
                     ))}

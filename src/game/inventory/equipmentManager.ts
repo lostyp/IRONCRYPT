@@ -147,17 +147,14 @@ export function normalizeInventoryState(
   migrateLegacy(equippedRaw.accessory2);
 
   /* ----------------------------- bag gear ----------------------------- */
-  const wornIds = new Set<string>(Object.values(out.equipped).filter(Boolean) as string[]);
   const bagRaw = Array.isArray(src.bagEquipment) ? src.bagEquipment : [];
   for (const id of bagRaw) {
     if (typeof id !== 'string' || !id) continue;
     if (!EQUIPMENT_BY_ID[id]) continue;
-    if (wornIds.has(id)) continue;
-    if (out.bagEquipment.includes(id)) continue;
+    // V1-Boss-And-Build-Polish: 允许重复件入包（Diablo 式冗余副本）——不再去重、
+    // 不再剔除已穿戴 id 的背包副本；冗余交给 salvageDuplicateEquipment 一键安全分解。
     out.bagEquipment.push(id);
   }
-  // 迁移/钳制兜底：背包里绝不留已穿戴的 id（含迁移早期直接入包的项）。
-  out.bagEquipment = out.bagEquipment.filter((id) => !wornIds.has(id));
 
   /* ---------------------------- bag weapons ---------------------------- */
   const seenUids = new Set<string>();
@@ -269,21 +266,28 @@ export function equipItem(
   const displaced = next.equipped[slot];
   next.equipped[slot] = itemId;
 
-  if (displaced && displaced !== itemId && !next.bagEquipment.includes(displaced)) {
+  // V1-Boss-And-Build-Polish: 被替换的旧装备始终退回背包（允许与背包已有副本
+  // 并存——副本数 +1，绝不丢失）。
+  if (displaced && displaced !== itemId) {
     next.bagEquipment.push(displaced);
   }
 
-  next.bagEquipment = next.bagEquipment.filter((id) => id !== itemId);
+  // 穿戴消费恰好**一件**背包副本（重复件安全：绝不全量清除）。
+  // displaced === itemId（同件重落位，如戒指重选同一槽）时不消费副本。
+  if (displaced !== itemId) {
+    const ownIdx = next.bagEquipment.indexOf(itemId);
+    if (ownIdx >= 0) next.bagEquipment.splice(ownIdx, 1);
+  }
   return next;
 }
 
-/** 卸下某个槽位的装备（退回背包）。 */
+/** 卸下某个槽位的装备（退回背包；允许与背包已有副本并存，副本数 +1）。 */
 export function unequipSlot(state: InventoryState, slot: EquipSlot): InventoryState {
   const id = state.equipped[slot];
   if (!id) return state;
   const next = cloneState(state);
   delete next.equipped[slot];
-  if (!next.bagEquipment.includes(id)) next.bagEquipment.push(id);
+  next.bagEquipment.push(id);
   return next;
 }
 
@@ -314,10 +318,12 @@ export function salvageEquipment(state: InventoryState, itemId: string): Salvage
 /* Add / use consumables & key items                                    */
 /* ------------------------------------------------------------------ */
 
-/** 把一件装备放进背包（已拥有则不重复添加）。 */
+/**
+ * 把一件装备放进背包。**V1-Boss-And-Build-Polish：允许重复件**（Diablo 式
+ * 冗余副本可积累，交给「一键安全分解」清理），未知 id 仍然拒绝。
+ */
 export function addEquipment(state: InventoryState, itemId: string): InventoryState {
   if (!EQUIPMENT_BY_ID[itemId]) return state;
-  if (ownsEquipment(state, itemId)) return state;
   const next = cloneState(state);
   next.bagEquipment.push(itemId);
   return next;
@@ -458,6 +464,143 @@ export function activeEquipmentModifiers(state: InventoryState): BuildModifier[]
     mods.push(...bonus.modifiers);
   }
   return mods;
+}
+
+/* ------------------------------------------------------------------ */
+/* V1-Boss-And-Build-Polish: 配装总加成汇总 + 一键安全分解冗余重复       */
+/* ------------------------------------------------------------------ */
+
+/** 双语属性名 + 展示单位（与 InventoryModal 侧 STAT_META 同口径）。 */
+const BONUS_STAT_META: Record<BuildStatKey, { zh: string; en: string; unit: 'pct' | 'points' | 'flat' | 'sec' }> = {
+  critChance: { zh: '暴击率', en: 'Crit chance', unit: 'points' },
+  critDamage: { zh: '暴击伤害', en: 'Crit damage', unit: 'pct' },
+  damage: { zh: '武器伤害', en: 'Weapon damage', unit: 'pct' },
+  fireRate: { zh: '射速', en: 'Fire rate', unit: 'pct' },
+  projectiles: { zh: '额外弹丸', en: 'Extra projectiles', unit: 'flat' },
+  pierce: { zh: '穿透', en: 'Pierce', unit: 'flat' },
+  maxHp: { zh: '最大生命', en: 'Max HP', unit: 'flat' },
+  maxShield: { zh: '最大护盾', en: 'Max shield', unit: 'flat' },
+  shieldRegen: { zh: '护盾回复', en: 'Shield regen', unit: 'pct' },
+  shieldDelay: { zh: '护盾回复延迟', en: 'Shield regen delay', unit: 'sec' },
+  maxEnergy: { zh: '最大能量', en: 'Max energy', unit: 'flat' },
+  moveSpeed: { zh: '移动速度', en: 'Move speed', unit: 'pct' },
+  dashCooldown: { zh: '冲刺冷却', en: 'Dash cooldown', unit: 'sec' },
+  skillCooldown: { zh: '技能冷却', en: 'Skill cooldown', unit: 'pct' },
+  skillPower: { zh: '技能强度', en: 'Skill power', unit: 'pct' },
+  petDamage: { zh: '宠物伤害', en: 'Pet damage', unit: 'pct' },
+  statusDuration: { zh: '异常状态持续', en: 'Status duration', unit: 'pct' },
+  pickupRadius: { zh: '拾取范围', en: 'Pickup radius', unit: 'pct' },
+  goldMult: { zh: '金币获取', en: 'Gold gain', unit: 'pct' },
+  soulGemMult: { zh: '魂晶获取', en: 'Soul gem gain', unit: 'pct' },
+  damageReduction: { zh: '减伤', en: 'Damage reduction', unit: 'pct' },
+  shopPriceMult: { zh: '商店折扣', en: 'Shop prices', unit: 'pct' },
+};
+
+/** 汇总行数值格式（带符号；百分比取整、秒一位小数——同 UI formatValue 口径）。 */
+function formatBonusValue(value: number, unit: 'pct' | 'points' | 'flat' | 'sec'): string {
+  const sign = value > 0 ? '+' : '';
+  if (unit === 'pct') return `${sign}${Math.round(value * 100)}%`;
+  if (unit === 'points') return `${sign}${Math.round(value)}%`;
+  if (unit === 'sec') return `${sign}${Math.round(value * 10) / 10}s`;
+  return `${sign}${Math.round(value)}`;
+}
+
+/** 一条配装总加成汇总行（按 stat + op 合并后的紧凑双语行）。 */
+export interface EquippedBonusRow {
+  stat: BuildStatKey;
+  op: 'add' | 'mul';
+  /** 合并后的总值（add 直接累加；mul 为增量累加，展示 (1+Σ)× 语义）。 */
+  value: number;
+  /** 中文格式化行（如 `最大生命 +20`）。 */
+  zh: string;
+  /** 英文格式化行（如 `Max HP +20`）。 */
+  en: string;
+}
+
+/**
+ * 当前配装总加成汇总（纯函数）：聚合 7 个防具/饰品槽已穿戴装备 +
+ * 已激活套装（2/3 件）的全部 `BuildModifier`，按 stat + op 合并成紧凑
+ * 双语摘要行（含可选 `extraModifiers`，供武器等其他来源追加）。
+ * 空装返回空数组。排序按 stat 字典序稳定输出。
+ */
+export function summarizeEquippedBonuses(
+  state: InventoryState,
+  opts?: { extraModifiers?: BuildModifier[] },
+): EquippedBonusRow[] {
+  const mods = [...activeEquipmentModifiers(state), ...(opts?.extraModifiers ?? [])];
+  const agg = aggregateMods(mods);
+  const rows: EquippedBonusRow[] = [];
+  for (const { stat, op, value } of agg.values()) {
+    const meta = BONUS_STAT_META[stat] ?? { zh: stat, en: stat, unit: 'flat' as const };
+    const formatted = formatBonusValue(value, meta.unit);
+    rows.push({ stat, op, value, zh: `${meta.zh} ${formatted}`, en: `${meta.en} ${formatted}` });
+  }
+  rows.sort((a, b) => a.stat.localeCompare(b.stat) || a.op.localeCompare(b.op));
+  return rows;
+}
+
+/** `salvageDuplicateEquipment` 的返回。 */
+export interface SalvageDuplicatesResult {
+  /** 分解后的新背包状态（入参不变；无冗余时 === 入参引用）。 */
+  next: InventoryState;
+  /** 实际分解件数。 */
+  salvagedCount: number;
+  /** 魂晶总返还（逐件 `EquipmentDef.salvageSoulGems` 累加）。 */
+  soulGems: number;
+}
+
+/**
+ * 一键安全分解背包里未穿戴的冗余重复装备（纯函数，V1-Boss-And-Build-Polish）。
+ *
+ * 绝对安全不变式：
+ *   - 绝不触碰已穿戴槽位、背包武器、消耗品、主线证物（只处理 `bagEquipment`）；
+ *   - 某 defId 已穿在身上 → 背包里所有同 defId 均视为冗余，全部分解；
+ *   - 某 defId 未穿在身上 → 背包里**必须至少保留 1 件**，只分解多出来的 n−1 件
+ *     （绝不删光任何唯一收集件）；
+ *   - 未知 id 原样保留（不分解、不丢弃）；
+ *   - 魂晶按 `EquipmentDef.salvageSoulGems` 逐件累加。
+ *
+ * 无冗余时返回入参原引用（`salvagedCount: 0`），调用方零成本跳过。
+ */
+export function salvageDuplicateEquipment(state: InventoryState): SalvageDuplicatesResult {
+  const wornIds = new Set<string>();
+  for (const slot of EQUIP_SLOTS) {
+    const id = state.equipped[slot];
+    if (id) wornIds.add(id);
+  }
+
+  const keep: string[] = [];
+  const keptPerDef = new Map<string, number>();
+  let salvagedCount = 0;
+  let soulGems = 0;
+  for (const id of state.bagEquipment) {
+    const def = EQUIPMENT_BY_ID[id];
+    // 未知 id：原样保留（读档钳制归 normalizeInventoryState 管）。
+    if (!def) {
+      keep.push(id);
+      continue;
+    }
+    // 已穿戴的同 defId：背包内所有副本均为冗余，全部分解。
+    if (wornIds.has(id)) {
+      salvagedCount += 1;
+      soulGems += def.salvageSoulGems;
+      continue;
+    }
+    // 未穿戴：每种至少保留 1 件，只分解多出来的 n−1 件。
+    const kept = keptPerDef.get(id) ?? 0;
+    if (kept >= 1) {
+      salvagedCount += 1;
+      soulGems += def.salvageSoulGems;
+      continue;
+    }
+    keptPerDef.set(id, 1);
+    keep.push(id);
+  }
+
+  if (salvagedCount === 0) return { next: state, salvagedCount: 0, soulGems: 0 };
+  const next = cloneState(state);
+  next.bagEquipment = keep;
+  return { next, salvagedCount, soulGems };
 }
 
 /* ------------------------------------------------------------------ */

@@ -73,7 +73,10 @@ test('normalizeInventoryState — corrupt bag is clamped (unknown ids, bad slots
     keyItems: ['key_darian_signet', 'key_darian_signet', 'bogus_key'],
   });
   assert.equal(bag.equipped.armor, 'eq_warden_plate');
-  assert.deepEqual(bag.bagEquipment, ['eq_tally_tag']); // worn/unknown/dupes removed
+  // V1-Boss-And-Build-Polish: 未知 id 丢弃；重复件与已穿戴 id 的背包副本
+  // 保留（Diablo 式冗余，由 salvageDuplicateEquipment 一键安全分解）。
+  // 2 件背包副本 + accessory1 槽种不匹配的旧档迁移兑底件 = 3 副本。
+  assert.deepEqual(bag.bagEquipment, ['eq_warden_plate', 'eq_warden_plate', 'eq_warden_plate', 'eq_tally_tag']);
   assert.equal(bag.consumables['cons_crimson_vial'], 5); // maxStack clamp
   assert.equal(bag.consumables['bogus_potion'], undefined);
   assert.deepEqual(bag.keyItems, ['key_darian_signet']);
@@ -149,12 +152,13 @@ test('useConsumable — decrements stock, deletes the key at zero, refuses when 
 
 /* ------------------------------ loot grants ------------------------------- */
 
-test('grantLootItem — equipment dedupes, consumables stack with maxStack, key items mirror flags', () => {
+test('grantLootItem — equipment allows duplicate copies (Diablo-style, salvageable), consumables stack with maxStack, key items mirror flags', () => {
   let inv = createInventoryState();
   const gear = grantLootItem(inv, { kind: 'equipment', id: 'eq_wanderer_cloak' });
   assert.equal(gear.granted, true);
   inv = grantLootItem(gear.state, { kind: 'equipment', id: 'eq_wanderer_cloak' }).state;
-  assert.equal(inv.bagEquipment.filter((id) => id === 'eq_wanderer_cloak').length, 1);
+  // V1-Boss-And-Build-Polish: 重复获取入包为重复件（冗余可一键安全分解）
+  assert.equal(inv.bagEquipment.filter((id) => id === 'eq_wanderer_cloak').length, 2);
 
   const cons = grantLootItem(inv, { kind: 'consumable', id: 'cons_crimson_vial', count: 99 });
   assert.equal(cons.state.consumables['cons_crimson_vial'], 5); // maxStack clamp
