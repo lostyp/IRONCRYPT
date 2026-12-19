@@ -15,6 +15,15 @@
  *  - `letterbox_banner`: in-act light bottom subtitle band only — no
  *                        full-screen dim, never blocks play view, no pop-ups.
  *
+ * V1-Live-Stage (卷一实机演剧): acts 1–10 with `cinematic` / `boss_entrance`
+ * drop the opaque backdrop and the full-screen static CG `<img>` entirely —
+ * the stage is the LIVE 60fps game scene behind (engine keeps torches,
+ * weather, rigs breathing while paused by 'cutscene' only). Presentation is
+ * reduced to: slim 8vh cinematic bars (slide in/out) + soft corner vignette
+ * (clear center) + the same minimal subtitle bar; boss_entrance renders its
+ * nameplate as a slim strip under the TOP bar so the boss sprite on center
+ * stage is never covered. Acts 11–30 keep the classic CG theater zero-regress.
+ *
  * Sticky CG / zero-broken-image: from `beatIndex` we scan backwards to the
  * nearest `kind:'cg'` beat and keep its cg/kenBurns/ambientFx; a missing file
  * (`<img onError>`) or a cg-less script falls back per act volume to
@@ -30,6 +39,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CutsceneState } from '../game/cutscene/director';
+import { isVol1LiveStage } from '../game/cutscene/stageChoreography';
 import type { AmbientFx, KenBurnsDir } from '../game/cutscene/types';
 import { ACT_BUNDLES_BY_ACT } from '../game/story/acts';
 import type { LanguageCode, LocalizedText } from '../game/story/types';
@@ -45,6 +55,11 @@ interface CutsceneOverlayProps {
   onMoveChoice(delta: number): void;
   /** V1-A: shared engine FX channel (shake / white flash / hitstop). */
   onFx?(fx: { shake?: number; flash?: boolean; hitstopMs?: number }): void;
+  /**
+   * V1-Live-Stage: 演出刚结束（activeScript → null）后的黑边滑出窗口 ——
+   * 仅渲染上下窄电影黑边平滑收起，随后 App 卸载本组件（其他一切不渲染）。
+   */
+  exiting?: boolean;
 }
 
 const BRONZE = '#5a3e28';
@@ -94,6 +109,8 @@ function stickyCg(state: CutsceneState): StickyCg | null {
 
 const CUTSCENE_CSS = `
 @keyframes cutLetterboxIn { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes cutLetterboxOutTop { from { transform: translateY(0); } to { transform: translateY(-100%); } }
+@keyframes cutLetterboxOutBottom { from { transform: translateY(0); } to { transform: translateY(100%); } }
 @keyframes cutKenBurnsIn    { from { transform: scale(1.00); } to { transform: scale(1.08); } }
 @keyframes cutKenBurnsOut   { from { transform: scale(1.08); } to { transform: scale(1.00); } }
 @keyframes cutKenBurnsLeft  { from { transform: scale(1.06) translateX(1.6%); } to { transform: scale(1.06) translateX(-1.6%); } }
@@ -266,6 +283,7 @@ export function CutsceneOverlay({
   onChoose,
   onMoveChoice,
   onFx,
+  exiting,
 }: CutsceneOverlayProps) {
   const script = state.activeScript;
   const [cgFailed, setCgFailed] = useState<Record<string, boolean>>({});
@@ -338,6 +356,13 @@ export function CutsceneOverlay({
   const isCinematic = presentation === 'cinematic';
   const isBossEntrance = presentation === 'boss_entrance';
   const isBanner = presentation === 'letterbox_banner';
+  /**
+   * V1-Live-Stage: 卷一 cinematic / boss_entrance → 实机演剧舞台。舞台背景
+   * 完全透明（底层 60fps 真实地牢/圣殿 + 精绘骨骼角色清晰可见），只有上下
+   * 窄电影黑边 + 柔和四角暗角 + 底部字幕条；绝无全屏静态 CG 幻灯片。
+   * 卷二/卷三（act > 10）与 banner 保持原有呈现零回退。
+   */
+  const liveStage = script ? isVol1LiveStage(script.act, presentation) : false;
   const skippable = script?.skippable !== false;
 
   const triggerSkip = useCallback(() => {
@@ -429,7 +454,25 @@ export function CutsceneOverlay({
     return () => cancelAnimationFrame(raf);
   }, [script, showHistory, isChoice, advanceOrChoose, onMoveChoice]);
 
-  if (!script) return null;
+  if (!script) {
+    // V1-Live-Stage: 黑边滑出窗口（仅卷一实机演剧结束后，App 保持 520ms）。
+    if (exiting) {
+      return (
+        <div className="fixed inset-0 z-50 pointer-events-none">
+          <style>{CUTSCENE_CSS}</style>
+          <div
+            className="absolute top-0 left-0 right-0 z-20 bg-black"
+            style={{ height: '8vh', animation: 'cutLetterboxOutTop 0.45s ease-in both' }}
+          />
+          <div
+            className="absolute bottom-0 left-0 right-0 z-20 bg-black"
+            style={{ height: '8vh', animation: 'cutLetterboxOutBottom 0.45s ease-in both' }}
+          />
+        </div>
+      );
+    }
+    return null;
+  }
 
   /* sticky CG + zero-broken-image fallback */
   const sticky = stickyCg(state);
@@ -530,15 +573,16 @@ export function CutsceneOverlay({
     >
       <style>{CUTSCENE_CSS}</style>
 
-      {/* boss_entrance keeps the stage readable behind the card; cinematic
-          letterboxes fully; banner mode never dims the play view */}
-      {(isCinematic || isBossEntrance) && (
+      {/* V1-Live-Stage: 实机演剧完全无背景板（真实场景即舞台）；卷二/卷三
+          boss_entrance 保留半透明压暗，cinematic 全黑幕；banner 从不压暗 */}
+      {(isCinematic || isBossEntrance) && !liveStage && (
         <div className="absolute inset-0" style={{ background: isBossEntrance ? 'rgba(9, 10, 15, 0.78)' : IRON_DEEP }} />
       )}
 
       {/* full-bleed CG stage + Ken Burns + ambient particles (not in banner mode);
-          V1-A: Ken Burns duration syncs to the cg beat's holdMs and replays per beat */}
-      {!isBanner && (
+          V1-A: Ken Burns duration syncs to the cg beat's holdMs and replays per beat;
+          V1-Live-Stage: 卷一实机演剧绝不渲染全屏静态 CG <img> —— 底层是活的游戏画面 */}
+      {!isBanner && !liveStage && (
         <div className={`absolute inset-0 overflow-hidden ${isCinematic ? 'top-[11vh] bottom-[11vh]' : ''}`}>
           <div
             key={`cg-${sticky?.beatIndex ?? 0}-${cgKey}`}
@@ -557,6 +601,14 @@ export function CutsceneOverlay({
         </div>
       )}
 
+      {/* V1-Live-Stage: 柔和四角径向暗角 —— 中心完全透明清晰，绝不发糊挡角色 */}
+      {liveStage && (
+        <div
+          className="absolute inset-0 z-10 pointer-events-none"
+          style={{ background: 'radial-gradient(ellipse 74% 60% at 50% 46%, rgba(0,0,0,0) 52%, rgba(2,4,10,0.42) 100%)' }}
+        />
+      )}
+
       {/* flash effect overlay (boss_entrance / cinematic line effect) */}
       {flashKey > 0 && (
         <div
@@ -566,8 +618,8 @@ export function CutsceneOverlay({
         />
       )}
 
-      {/* cinematic letterbox bars */}
-      {isCinematic && (
+      {/* cinematic letterbox bars (classic CG mode, acts 11-30) */}
+      {isCinematic && !liveStage && (
         <>
           <div
             className="absolute top-0 left-0 right-0 z-20 bg-black origin-top"
@@ -580,8 +632,22 @@ export function CutsceneOverlay({
         </>
       )}
 
-      {/* boss_entrance: arrival card + name banner */}
-      {isBossEntrance && (
+      {/* V1-Live-Stage: 上下窄电影黑边（8vh，平滑滑入）—— 真实舞台间的电影感画幅 */}
+      {liveStage && (
+        <>
+          <div
+            className="absolute top-0 left-0 right-0 z-20 bg-black origin-top"
+            style={{ height: '8vh', animation: 'cutLetterboxIn 0.55s ease-out both' }}
+          />
+          <div
+            className="absolute bottom-0 left-0 right-0 z-20 bg-black origin-bottom"
+            style={{ height: '8vh', animation: 'cutLetterboxIn 0.55s ease-out both' }}
+          />
+        </>
+      )}
+
+      {/* boss_entrance: arrival card + name banner (classic CG mode, acts 11-30) */}
+      {isBossEntrance && !liveStage && (
         <div className="absolute inset-0 z-20 flex flex-col items-center justify-center pointer-events-none">
           <div
             key={`card-${state.beatIndex}`}
@@ -614,10 +680,50 @@ export function CutsceneOverlay({
         </div>
       )}
 
+      {/* V1-Live-Stage: boss_entrance 压迫感登场名牌条 —— 贴顶部黑边下方，
+          绝不遮挡画面中央正在亮相的精绘 Boss 本体 */}
+      {isBossEntrance && liveStage && (
+        <div
+          className="absolute left-0 right-0 z-20 flex justify-center pointer-events-none"
+          style={{ top: 'calc(8vh + 10px)' }}
+        >
+          <div
+            key={`plate-${state.beatIndex}`}
+            className="flex items-center gap-4 px-8 py-2.5 max-w-[min(88vw,680px)]"
+            style={{
+              background: 'linear-gradient(180deg, rgba(23, 29, 41, 0.92), rgba(15, 20, 32, 0.88))',
+              border: `3px solid ${BRONZE}`,
+              borderTop: 'none',
+              boxShadow: `0 0 0 3px ${IRON_DEEP}, 0 6px 26px rgba(90, 62, 40, 0.45)`,
+              animation: 'cutCardIn 0.45s ease-out both',
+            }}
+          >
+            <span className="font-pixel-display text-[9px] tracking-[0.3em] whitespace-nowrap" style={{ color: BRONZE_LIGHT }}>
+              {actTitle}
+            </span>
+            <div className="h-6 w-[3px] shrink-0" style={{ background: `linear-gradient(180deg, transparent, ${BRONZE}, transparent)` }} />
+            <h2
+              className="font-pixel-display text-base sm:text-xl text-center whitespace-nowrap"
+              style={{ color: GOLD_LIGHT, textShadow: `0 0 16px rgba(245, 158, 11, 0.45), 0 3px 0 #0a0b0e` }}
+            >
+              {bossName || '??'}
+            </h2>
+            <span
+              className="font-pixel-display text-[8px] px-2.5 py-1 tracking-[0.3em] shrink-0"
+              style={{ color: '#0f1420', background: GOLD }}
+            >
+              BOSS
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* subtitle / choices zone (bottom) */}
       <div
-        className={`absolute left-0 right-0 z-30 flex flex-col ${isCinematic ? 'bottom-[11vh]' : 'bottom-0'}`}
-        style={isBossEntrance ? { bottom: '4vh' } : undefined}
+        className={`absolute left-0 right-0 z-30 flex flex-col ${
+          liveStage ? 'bottom-[8vh]' : isCinematic ? 'bottom-[11vh]' : 'bottom-0'
+        }`}
+        style={isBossEntrance && !liveStage ? { bottom: '4vh' } : undefined}
       >
         {/* choice prompt (theater-style panel, still per presentation zone) */}
         {isChoice && script.choice && (

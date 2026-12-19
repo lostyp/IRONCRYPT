@@ -20,6 +20,7 @@ import { loadMetaProgress, saveMetaProgress } from './game/data';
 import { GameEngine } from './game/engine';
 import { gameBus } from './game/events/gameBus';
 import { CutsceneDirector, type CutsceneState } from './game/cutscene/director';
+import { isVol1LiveStage } from './game/cutscene/stageChoreography';
 import type { ActTrigger } from './game/cutscene/types';
 import { EventOverlay } from './components/EventOverlay';
 import { EVENTS_BY_ACT, type StoryEventChoice, type StoryEventDef } from './game/story/events';
@@ -670,6 +671,46 @@ export default function App() {
     engineRef.current?.cutsceneFx(fx);
   }, []);
 
+  /* ------------------ V1-Live-Stage: 实机演剧接线（仅卷一 cinematic/boss_entrance） ------------------
+   * 1) 随 CutsceneState 逐拍同步 engine.setCutsceneStageBeat（说话者/effect），
+   *    引擎侧在「仅 cutscene 暂停」时 60fps 演剧：推镜/对视/手势/气泡/符文波；
+   * 2) 过场结束（activeScript → null）时保留 520ms 黑边滑出窗口，上下窄电影
+   *    黑边平滑收起后卸载 —— 镜头回弹与战斗无缝衔接，零幻灯片残影。 */
+  const [stageExitBars, setStageExitBars] = useState(false);
+  const priorStageScriptRef = useRef<{ act: number; presentation: string } | null>(null);
+  /** V1-Live-Stage 收口（bigger Review）：卷一实机演剧期间淡出 GameHud ——
+   * 8vh 黑边不再裁半血条/武器栏，旧 bossIntro 卡也不与新名牌重叠露头。 */
+  const liveStageHudHidden = Boolean(
+    cutsceneState.activeScript && isVol1LiveStage(cutsceneState.activeScript.act, cutsceneState.activeScript.presentation),
+  );
+
+  useEffect(() => {
+    const script = cutsceneState.activeScript;
+    if (script) {
+      priorStageScriptRef.current = isVol1LiveStage(script.act, script.presentation)
+        ? { act: script.act, presentation: script.presentation }
+        : null;
+      setStageExitBars(false);
+      const beat = script.beats[cutsceneState.beatIndex];
+      const lineBeat = beat && beat.kind === 'line' ? beat : null;
+      engineRef.current?.setCutsceneStageBeat({
+        active: isVol1LiveStage(script.act, script.presentation),
+        act: script.act,
+        presentation: script.presentation,
+        speakerId: lineBeat?.speakerId,
+        effect: lineBeat?.effect,
+      });
+    } else {
+      engineRef.current?.setCutsceneStageBeat(null);
+      if (priorStageScriptRef.current) {
+        priorStageScriptRef.current = null;
+        setStageExitBars(true);
+        const t = window.setTimeout(() => setStageExitBars(false), 520);
+        return () => window.clearTimeout(t);
+      }
+    }
+  }, [cutsceneState]);
+
   /** ForgeModal props snapshot (re-read per forgeTick remount). */
   const forgeSnapshot = forgeOpen && screen === 'PLAYING' ? engineRef.current?.forgeState() : null;
 
@@ -924,7 +965,8 @@ export default function App() {
 
       {/* Active HUD */}
       {hud && screen !== 'TITLE_MENU' && (
-        <GameHud
+        <div className={`transition-opacity duration-500 ${liveStageHudHidden ? 'pointer-events-none opacity-0' : 'opacity-100'}`}>
+          <GameHud
           hud={hud}
           sfxMuted={sfxMuted}
           musicMuted={musicMuted}
@@ -946,7 +988,8 @@ export default function App() {
           vol1Objective={hud.mode === 'HUB' ? vol1Objective : null}
           onHubStartCampaignAct={handleStartCampaignAct}
           onHubOpenCampaignSelect={handleOpenCampaignSelect}
-        />
+          />
+        </div>
       )}
 
       {/* V1-Tier1: 圣殿常驻剧情 NPC 轻量对白气泡（不暂停，点击/6s 消散） */}
@@ -1188,6 +1231,19 @@ export default function App() {
           onChoose={(c) => cutsceneRef.current?.choose(c)}
           onMoveChoice={(d) => cutsceneRef.current?.moveChoice(d)}
           onFx={handleCutsceneFx}
+        />
+      )}
+      {/* V1-Live-Stage: 黑边滑出窗口（仅卷一实机演剧结束后 520ms） */}
+      {!cutsceneState.activeScript && stageExitBars && (
+        <CutsceneOverlay
+          state={cutsceneState}
+          lang={lang}
+          exiting
+          onTick={() => {}}
+          onAdvance={() => {}}
+          onSkip={() => {}}
+          onChoose={() => {}}
+          onMoveChoice={() => {}}
         />
       )}
     </main>

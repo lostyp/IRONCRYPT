@@ -1,6 +1,16 @@
 import { audio } from './audio';
 import { setInputMode } from './input/inputMode';
 import {
+  computeFacingDir,
+  resolveActorEmote,
+  resolveStageFocus,
+  resolveStageZoomTarget,
+  stepStageCamera,
+  type StageAnchor,
+  type StageBeatInfo,
+  type StageEmote,
+} from './cutscene/stageChoreography';
+import {
   getKnightWeaponMuzzleWorldPos,
   getWeaponRigSpec,
   KnightPoseInput,
@@ -664,6 +674,260 @@ export class GameEngine {
   public setPaused(p: boolean) {
     if (p) this.pushPause('modal');
     else this.popPause('modal');
+  }
+
+  /* ---------------- V1-Live-Stage: 实机演剧舞台（仅卷一 cinematic / boss_entrance） ----------------
+   *
+   * 舞台激活（stageBeat 且仅由 'cutscene' 暂停）时 update() 仍不跑 —— 玩家移动/
+   * 射击、敌人 AI/碰撞伤害 100% 冻结（绝对无伤）；但 loop 每帧驱动 stageTick：
+   * worldTime 继续（火把火焰/骨骼待机帧/符文圈活着）、粒子继续飘（天气/环境）、
+   * 演剧镜头缩放与焦点运镜平滑插值、说话 NPC/Boss 循环对话手势骨骼帧、煤球轻跳、
+   * 双方自动对视朝向、说话者头顶像素演出气泡、Boss 登场 windup 蓄力 + 脚下符文
+   * 冲击波粒子。过场结束 stageBeat=null，黑边收起（CutsceneOverlay）+ 镜头顺滑回弹。
+   */
+  private stageBeat: StageBeatInfo | null = null;
+  /** 当前演剧缩放因子（1.0 = 静止；getActiveZoom 最终乘上它）。 */
+  private stageZoom = 1.0;
+  /** 煤球轻跳基准 y（舞台结束回弹还原用）。 */
+  private stagePetBaseY: number | null = null;
+  /** 说话者头顶演出气泡运行态。 */
+  private stageEmote: (StageEmote & { x: number; y: number; age: number }) | null = null;
+  /** 当前舞台焦点点（renderDynamicLightmap 的演剧追光用）。 */
+  private stageFocusPt: { x: number; y: number } | null = null;
+  /** Boss 登场符文冲击波发射计时器（秒）。 */
+  private stageRuneTimer = 0;
+  /** NPC/Boss 对话手势循环相位（attackAnim 锯齿驱动）。 */
+  private stageGesturePhase = 0;
+
+  /**
+   * App 随 CutsceneState 变化同步（每拍推进都会带最新 speakerId/effect）。
+   * info=null（过场结束/换到非卷一演出）→ 黑边收起 + 镜头回弹 1.0×。
+   */
+  public setCutsceneStageBeat(info: StageBeatInfo | null): void {
+    const prev = this.stageBeat;
+    const wasActive = Boolean(prev?.active);
+    const isActive = Boolean(info?.active);
+    this.stageBeat = info;
+    if (isActive && !wasActive) {
+      // 舞台开演：拍平运行态，煤球基准位记下，Boss 登场立刻进入蓄力 + 首轮符文波。
+      this.stageEmote = null;
+      this.stageGesturePhase = 0;
+      this.stagePetBaseY = this.pet.y;
+      this.stageRuneTimer = 0;
+      if (info?.presentation === 'boss_entrance') {
+        const boss = this.enemies.find((e) => e.isBoss && e.entityClass !== 'npc');
+        if (boss) {
+          boss.state = 'windup';
+          boss.stateTimer = 0.36; // 风位帧：held mid-windup 蓄力架势
+          this.emitStageRuneWave(boss.x, boss.y);
+        }
+      }
+    } else if (isActive && prev) {
+      // 同场换拍：换说话者才重置气泡与手势相位（同拍推进不清零）。
+      if (prev.speakerId !== info?.speakerId || prev.effect !== info?.effect) {
+        this.stageEmote = null;
+        this.stageGesturePhase = 0;
+      }
+    }
+    if (!isActive && wasActive) {
+      // 收演：还原被舞台借用的运行态（Boss AI resume 后会接管 state；煤球回地面）。
+      const boss = this.enemies.find((e) => e.isBoss && e.entityClass !== 'npc');
+      if (boss && boss.state === 'windup' && boss.stateTimer === 0.36) {
+        boss.state = 'idle';
+        boss.stateTimer = 0;
+      }
+      if (this.stagePetBaseY !== null) {
+        this.pet.y = this.stagePetBaseY;
+        this.stagePetBaseY = null;
+      }
+      this.stageEmote = null;
+      // stageZoom 留在当前值：loop 里的 stageTick 会继续把它指数回弹到 1.0。
+    }
+  }
+
+  /** 舞台安全锁：仅由 'cutscene' 暂停（无 modal/pause/inventory/story 叠加）。 */
+  private isStageOnlyPaused(): boolean {
+    return this.pauseReasons.size === 1 && this.pauseReasons.has('cutscene');
+  }
+
+  /** 当前 Boss 焦点演员（排除 story npc 与未孵化实体）。 */
+  private stageBossActor(): EnemyEntity | null {
+    return this.enemies.find((e) => e.isBoss && e.entityClass !== 'npc' && e.state !== 'spawning') ?? null;
+  }
+
+  /** 舞台脚下符文冲击波：一圈金/青铜符文粒子从 Boss 脚底向外扩散。 */
+  private emitStageRuneWave(x: number, y: number): void {
+    const count = 14;
+    for (let i = 0; i < count; i++) {
+      const ang = (i / count) * Math.PI * 2;
+      this.particles.push({
+        x: x + Math.cos(ang) * 10,
+        y: y + 8 + Math.sin(ang) * 5,
+        vx: Math.cos(ang) * 46,
+        vy: Math.sin(ang) * 20,
+        size: Math.random() < 0.5 ? 2.4 : 1.6,
+        color: Math.random() < 0.55 ? '#f59e0b' : '#c99762',
+        life: 0.85,
+        maxLife: 0.85,
+        fade: true,
+      });
+    }
+  }
+
+  /** 每帧舞台驱动（loop 调用，update 之外 —— 暂停期也运转）。 */
+  private stageTick(dt: number): void {
+    const staging = Boolean(this.stageBeat?.active) && this.isStageOnlyPaused();
+
+    // 镜头缩放：演出中逼近演出目标，收演后指数回弹 1.0（两条路都平滑）。
+    const targetZoom = staging && this.stageBeat
+      ? resolveStageZoomTarget(this.stageBeat.presentation, !this.screenShakeEnabled())
+      : 1.0;
+    this.stageZoom = stepStageCamera(this.stageZoom, targetZoom, dt);
+    if (!staging && this.stageZoom === 1.0 && !this.stageBeat) return;
+
+    if (!staging || !this.stageBeat) return;
+
+    // —— 以下仅在「舞台激活 + 仅 cutscene 暂停」时运行（纯演出，零战斗语义）——
+    this.worldTime += dt; // 火把火焰 / 骨骼待机帧 / 符文圈 / 商贩闲继续呼吸
+    this.updateParticles(dt); // 天气与环境粒子继续飘
+
+    const beat = this.stageBeat;
+    const anchors = this.stageAnchors();
+    const prefer = beat.presentation === 'boss_entrance' ? ('boss' as const) : ('npc' as const);
+    const focus = resolveStageFocus(beat.speakerId, anchors, { prefer });
+
+    // 运镜：焦点平滑推近（zoom 由 stageZoom 在 getActiveZoom 生效）。
+    this.camX = stepStageCamera(this.camX, focus.x, dt);
+    this.camY = stepStageCamera(this.camY, focus.y - 12, dt);
+
+    // 双方自动对视：玩家 ↔ 对面演员（narrator 也对视，戏感在）。
+    const opposing = anchors.find((a) => a.kind === 'npc' || a.kind === 'boss');
+    if (opposing) {
+      this.player.facing = computeFacingDir(this.player.x, opposing.x);
+      const actor = this.enemies.find(
+        (e) =>
+          e.state !== 'spawning' &&
+          ((opposing.kind === 'boss' && e.isBoss && e.entityClass !== 'npc') ||
+            (opposing.kind === 'npc' && e.entityClass === 'npc' && e.npcId === opposing.id)),
+      );
+      if (actor) actor.facing = computeFacingDir(actor.x, this.player.x);
+    }
+
+    // 说话者骨骼动作：NPC/Boss 循环对话手势（attackAnim 锯齿 → windup/attack clip），
+    // 煤球轻跳（y 正弦弹跳，收演还原）；玩家保持待机呼吸（克制）。
+    this.stageGesturePhase += dt;
+    const speakerEntity = this.stageSpeakerEntity(focus);
+    if (speakerEntity) {
+      this.stageGesturePhase %= 1.1;
+      speakerEntity.attackAnim = 1 - this.stageGesturePhase / 1.1; // 1→0 锯齿循环手势
+    }
+    if (beat.speakerId === 'soot' && this.stagePetBaseY !== null) {
+      this.pet.y = this.stagePetBaseY - Math.abs(Math.sin(this.worldTime * 5.2)) * 6;
+    }
+
+    // Boss 登场持续符文冲击波（登场演出期间周期发射）。
+    if (beat.presentation === 'boss_entrance') {
+      const boss = this.stageBossActor();
+      this.stageRuneTimer -= dt;
+      if (boss) {
+        if (this.stageRuneTimer <= 0) {
+          this.emitStageRuneWave(boss.x, boss.y);
+          this.stageRuneTimer = 0.62;
+        }
+        if (boss.state !== 'windup') {
+          boss.state = 'windup';
+          boss.stateTimer = 0.36;
+        }
+      }
+    }
+
+    // 头顶演出气泡：换拍由 setCutsceneStageBeat 重置；这里只推进年齡与跟随锚点。
+    const emote = resolveActorEmote({ speakerId: beat.speakerId, effect: beat.effect });
+    if (emote) {
+      if (!this.stageEmote || this.stageEmote.kind !== emote.kind) {
+        this.stageEmote = { ...emote, x: focus.x, y: focus.y, age: 0 };
+      }
+      this.stageEmote.x = focus.x;
+      this.stageEmote.y = focus.y;
+      this.stageEmote.age += dt;
+    } else {
+      this.stageEmote = null;
+    }
+
+    // 追光点随焦点演员走（renderDynamicLightmap 每帧读取）。
+    this.stageFocusPt = { x: focus.x, y: focus.y };
+  }
+
+  /** 当前房在场演员表（纯数据，喂给 resolveStageFocus）。 */
+  private stageAnchors(): StageAnchor[] {
+    const anchors: StageAnchor[] = [{ id: 'ash', x: this.player.x, y: this.player.y, kind: 'player' }];
+    anchors.push({ id: 'soot', x: this.pet.x, y: this.pet.y, kind: 'pet' });
+    for (const e of this.enemies) {
+      if (e.state === 'spawning') continue;
+      if (e.entityClass === 'npc' && e.npcId) {
+        anchors.push({ id: e.npcId, x: e.x, y: e.y, kind: 'npc' });
+      } else if (e.isBoss && e.entityClass !== 'npc') {
+        anchors.push({ id: e.catalogKey ?? e.type, x: e.x, y: e.y, kind: 'boss' });
+      }
+    }
+    return anchors;
+  }
+
+  /** 焦点演员实体（NPC/Boss 骨骼手势的施加对象；player/pet 返回 null）。 */
+  private stageSpeakerEntity(focus: { kind: string; anchorId: string | null }): EnemyEntity | null {
+    if (!focus.anchorId || (focus.kind !== 'npc' && focus.kind !== 'boss')) return null;
+    return (
+      this.enemies.find(
+        (e) =>
+          e.state !== 'spawning' &&
+          ((focus.kind === 'npc' && e.entityClass === 'npc' && e.npcId === focus.anchorId) ||
+            (focus.kind === 'boss' && e.isBoss && e.entityClass !== 'npc' && (e.catalogKey ?? e.type) === focus.anchorId)),
+      ) ?? null
+    );
+  }
+
+  /** 说话者头顶紧凑像素演出气泡（世界空间，emissive 层）。 */
+  private renderStageEmote(ctx: CanvasRenderingContext2D): void {
+    const emote = this.stageEmote;
+    if (!emote) return;
+    // 1.7s 显 / 0.9s 隐循环 + 0.14s 弹入，克制不抢戏。
+    const cycle = emote.age % 2.6;
+    if (cycle > 1.7) return;
+    const pop = cycle < 0.14 ? 0.6 + (cycle / 0.14) * 0.4 : 1;
+    const px = Math.round(emote.x);
+    const py = Math.round(emote.y - 26 - (cycle < 0.14 ? (1 - cycle / 0.14) * 4 : 0));
+    const w = emote.glyph ? 20 : 14;
+    const h = 14;
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.scale(pop, pop);
+    ctx.fillStyle = 'rgba(9, 10, 15, 0.88)';
+    ctx.strokeStyle = '#c99762';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(-w / 2, -h, w, h, 3);
+    ctx.fill();
+    ctx.stroke();
+    // 气泡尾巴
+    ctx.fillStyle = '#c99762';
+    ctx.fillRect(-2, 0, 4, 3);
+    if (emote.glyph) {
+      ctx.font = 'bold 9px "Press Start 2P", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 2.5;
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#090a0f';
+      ctx.strokeText(emote.glyph, 0, -h / 2 + 1);
+      ctx.fillStyle = emote.kind === 'battle' ? '#fde047' : emote.kind === 'cat' ? '#f9a8d4' : '#f59e0b';
+      ctx.fillText(emote.glyph, 0, -h / 2 + 1);
+    } else {
+      // talk：三枚呼吸点（纯气泡，无字素）
+      const blink = 0.55 + Math.sin(this.worldTime * 6) * 0.35;
+      ctx.fillStyle = `rgba(226, 201, 160, ${blink})`;
+      for (let i = -1; i <= 1; i++) ctx.fillRect(i * 4 - 1, -h / 2 - 1, 2, 2);
+    }
+    ctx.restore();
   }
 
   public toggleAutoAim() {
@@ -2631,6 +2895,17 @@ export class GameEngine {
   }
 
   private getActiveZoom(): number {
+    // V1-Live-Stage: 演剧推镜因子（舞台激活时 1.30/1.36×，收演回弹 1.0）。
+    if (this.stageZoom !== 1.0) {
+      if (this.floor?.isHub) {
+        const cw = Math.max(320, this.canvas.clientWidth);
+        const ch = Math.max(240, this.canvas.clientHeight);
+        const fitW = cw / (17.8 * TILE_SIZE);
+        const fitH = ch / (11.4 * TILE_SIZE);
+        return Math.max(0.85, Math.min(2.35, Math.min(fitW, fitH))) * this.stageZoom;
+      }
+      return this.zoom * this.stageZoom;
+    }
     if (this.floor?.isHub) {
       const cw = Math.max(320, this.canvas.clientWidth);
       const ch = Math.max(240, this.canvas.clientHeight);
@@ -3712,6 +3987,9 @@ export class GameEngine {
       this.pollGamepad();
       this.update(dt);
     }
+    // V1-Live-Stage: 演剧舞台驱动（缩放回弹/实机演剧动画）——暂停期也运转，
+    // 但只在「舞台激活 + 仅 cutscene 暂停」时真正演（见 stageTick）。
+    this.stageTick(dt);
     this.render();
 
     this.rafId = requestAnimationFrame(this.loop);
@@ -7708,6 +7986,8 @@ export class GameEngine {
     this.renderParticles(ctx);
     this.renderFloatingTexts(ctx);
     this.renderWorldLabels(ctx);
+    // V1-Live-Stage: 说话者头顶像素演出气泡（世界空间，随镜头推近）。
+    this.renderStageEmote(ctx);
     ctx.restore();
 
     // 4. Subtle Cinematic Vignette & Crosshair
@@ -9180,6 +9460,12 @@ export class GameEngine {
 
     // 2. Hero Lantern Visibility Light
     stampLight(this.player.x, this.player.y, 132, 'rgba(215, 225, 240, 0.72)', 'rgba(120, 140, 170, 0.25)');
+
+    // 2.5 V1-Live-Stage 演剧追光：舞台激活时焦点演员头顶一盏柔和剧场追光
+    //（暗房登场/画外音机位也能读清演员；只加演出光，不动任何游戏数值）
+    if (this.stageBeat?.active && this.isStageOnlyPaused() && this.stageFocusPt) {
+      stampLight(this.stageFocusPt.x, this.stageFocusPt.y - 6, 210 + flicker * 0.6, 'rgba(255, 214, 140, 0.52)', 'rgba(245, 158, 11, 0.17)');
+    }
 
     // 3. Glowing World Props (Forge, Portal, Anvil, Frost Pillars, Ice Crystals, Lava Braziers, Mystic Merchant Lantern)
     for (const p of this.floor.props) {
