@@ -5,7 +5,8 @@
  * Batch 2 (P0): Act 06–10 (卷一 · 石墓卷 后半) — zh + en.
  * Batch 3 (P0): Act 11–15 (卷二 · 霜窟卷 前半) — zh + en.
  * Batch 4 (P0): Act 16–20 (卷二 · 霜窟卷 后半) — zh + en.
- * Next batch lands as `act21.ts` … `act25.ts` (卷三 · 黑曜堡卷), then 26–30.
+ * Batch 5 (P0): Act 21–25 (卷三 · 黑曜堡卷 前半) — zh + en.
+ * Next batch lands as `act26.ts` … `act30.ts` (卷三 · 黑曜堡卷 后半) + endings.
  *
  * Wiring (work1 E2/E3): each bundle's `intro/outro` carry `presentation`
  * and `beats` per docs/STORY_AND_PROGRESSION.md §7.2 v2.1; the CutsceneDirector
@@ -33,12 +34,18 @@ import { ACT17 } from './act17';
 import { ACT18 } from './act18';
 import { ACT19 } from './act19';
 import { ACT20 } from './act20';
+import { ACT21 } from './act21';
+import { ACT22 } from './act22';
+import { ACT23 } from './act23';
+import { ACT24 } from './act24';
+import { ACT25 } from './act25';
 
 export const ACT_BUNDLES: ActBundle[] = [
   ACT01, ACT02, ACT03, ACT04, ACT05,
   ACT06, ACT07, ACT08, ACT09, ACT10,
   ACT11, ACT12, ACT13, ACT14, ACT15,
   ACT16, ACT17, ACT18, ACT19, ACT20,
+  ACT21, ACT22, ACT23, ACT24, ACT25,
 ];
 
 export const ACT_BUNDLES_BY_ACT: Record<number, ActBundle> = Object.fromEntries(
