@@ -11,6 +11,7 @@
 import { useState, useEffect } from 'react';
 import { getHeroPortraitDataUrl } from '../game/sprites';
 import { HEROES, WEAPONS } from '../game/data';
+import { ACHIEVEMENTS, ACHIEVEMENT_COUNT, ACHIEVEMENT_GROUPS, normalizeAchievementIds } from '../game/achievements/catalog';
 import type { MetaProgress } from '../game/types';
 import {
   CODEX_BESTIARY,
@@ -29,7 +30,7 @@ interface CodexModalProps {
   onClose(): void;
 }
 
-type TabId = 'worldview' | 'fragments' | 'chronicle' | 'bestiary' | 'heroes';
+type TabId = 'worldview' | 'fragments' | 'chronicle' | 'bestiary' | 'heroes' | 'achievements';
 
 const pick = (text: LocalizedText, lang: LanguageCode): string => text[lang] ?? text.en;
 
@@ -72,6 +73,8 @@ export function CodexModal({ meta, lang, onClose }: CodexModalProps) {
   const [tab, setTab] = useState<TabId>('worldview');
   const collected = meta.storyFlags.fragments;
   const n = collected.length;
+  // M5-A: achievements tab — unlocked count reads meta.unlockedAchievements.
+  const unlockedAch = normalizeAchievementIds(meta.unlockedAchievements);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -92,6 +95,7 @@ export function CodexModal({ meta, lang, onClose }: CodexModalProps) {
     { id: 'chronicle', label: lang === 'zh' ? '编年史' : 'Chronicle', enabled: true },
     { id: 'bestiary', label: lang === 'zh' ? '生物图鉴' : 'Bestiary', enabled: n >= CODEX_META.fragmentThresholds.bestiary },
     { id: 'heroes', label: lang === 'zh' ? '英雄档案' : 'Heroes', enabled: true },
+    { id: 'achievements', label: lang === 'zh' ? `成就 ${unlockedAch.length}/${ACHIEVEMENT_COUNT}` : `Achievements ${unlockedAch.length}/${ACHIEVEMENT_COUNT}`, enabled: true },
   ];
 
   return (
@@ -193,6 +197,68 @@ export function CodexModal({ meta, lang, onClose }: CodexModalProps) {
           )}
           {tab === 'bestiary' && n >= CODEX_META.fragmentThresholds.mirandaLog && (
             <EntryCard entry={CODEX_MIRANDA_LOG} lang={lang} />
+          )}
+          {tab === 'achievements' && (
+            <div className="flex flex-col gap-4">
+              <div className="flex items-center justify-between">
+                <h3 className="font-pixel-display text-xs text-[#e2c9a0]">
+                  {lang === 'zh' ? '成就进度' : 'Progress'}
+                </h3>
+                <span className="font-pixel-display text-sm text-[#fde047] tabular-nums">
+                  {unlockedAch.length}/{ACHIEVEMENT_COUNT}
+                </span>
+              </div>
+              {/* progress bar */}
+              <div className="h-2 bg-[#121319] border border-[#2c3040] overflow-hidden">
+                <div
+                  className="h-full"
+                  style={{
+                    width: `${(unlockedAch.length / ACHIEVEMENT_COUNT) * 100}%`,
+                    background: 'linear-gradient(90deg, #c99762 0%, #facc15 100%)',
+                  }}
+                />
+              </div>
+              {ACHIEVEMENT_GROUPS.map((group) => (
+                <div key={group.id} className="flex flex-col gap-2">
+                  <h4 className="font-pixel-display text-[10px] text-[#c99762] tracking-wider">
+                    {lang === 'zh' ? group.label.zh : group.label.en}
+                  </h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {ACHIEVEMENTS.filter((a) => a.group === group.id).map((a) => {
+                      const got = unlockedAch.includes(a.id);
+                      const masked = a.hidden && !got;
+                      return (
+                        <div
+                          key={a.id}
+                          className={`flex gap-2.5 p-2.5 border-2 ${
+                            got ? 'bg-[#2b2117] border-[#c99762]' : 'bg-[#14161d] border-[#101116]'
+                          }`}
+                        >
+                          <span
+                            className={`inline-flex items-center justify-center w-7 h-7 shrink-0 border-2 ${
+                              got ? 'border-[#facc15] text-[#fde047] bg-[#3a2c14]' : 'border-[#2c3040] text-[#4b5563] bg-[#121319]'
+                            }`}
+                            aria-hidden="true"
+                          >
+                            {got ? '★' : '🔒'}
+                          </span>
+                          <div className="min-w-0">
+                            <div className={`font-pixel-display text-[11px] ${got ? 'text-[#fde047]' : 'text-[#94a3b8]'}`}>
+                              {masked ? (lang === 'zh' ? '？？？' : '???') : lang === 'zh' ? a.title.zh : a.title.en}
+                            </div>
+                            <p className={`text-[10px] leading-snug mt-0.5 ${got ? 'text-[#cbd5e1]' : 'text-[#64748b]'}`}>
+                              {masked
+                                ? lang === 'zh' ? '隐藏成就 —— 继续探索铁墓。' : 'Hidden achievement — keep exploring.'
+                                : lang === 'zh' ? a.desc.zh : a.desc.en}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
           )}
           {tab === 'heroes' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

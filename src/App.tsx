@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AchievementManager, LocalAchievementProvider } from './game/achievements/achievementManager';
+import { AchievementToast } from './components/AchievementToast';
 import { CodexModal } from './components/CodexModal';
 import { CutsceneOverlay } from './components/CutsceneOverlay';
 import { ForgeModal } from './components/ForgeModal';
@@ -53,6 +55,8 @@ export default function App() {
 
   const metaRef = useRef<MetaProgress>(meta);
   metaRef.current = meta;
+  /** M5-A: achievement runtime (created in the engine effect, see below). */
+  const achievementManagerRef = useRef<AchievementManager | null>(null);
   const storyManagerRef = useRef<StoryManager | null>(null);
   const storyStateRef = useRef<StoryRuntimeState>(storyState);
   storyStateRef.current = storyState;
@@ -98,6 +102,7 @@ export default function App() {
     setMeta(next);
     saveMetaProgress(next);
     engineRef.current?.updateMeta(next);
+    achievementManagerRef.current?.evaluate(); // M5-A: meta-driven achievements
   }, []);
 
   /** E2-b: heritage relic loadout edits from the title campaign select (v4 meta). */
@@ -209,10 +214,29 @@ export default function App() {
         metaRef.current = nextMeta;
         setMeta(nextMeta);
         saveMetaProgress(nextMeta);
+        achievementManagerRef.current?.evaluate(); // M5-A
       },
     });
 
     engineRef.current = engine;
+
+    // M5-A: achievement runtime — LocalAchievementProvider mirrors unlocks
+    // into meta.unlockedAchievements; the provider seam swaps to steamworks-rs
+    // in the M5 Steam build without touching this wiring.
+    const achievementManager = new AchievementManager({
+      provider: new LocalAchievementProvider(),
+      getMeta: () => metaRef.current,
+      commitUnlock: (ids) => {
+        const next: MetaProgress = { ...metaRef.current, unlockedAchievements: ids };
+        metaRef.current = next;
+        setMeta(next);
+        saveMetaProgress(next);
+        engineRef.current?.updateMeta(next);
+      },
+      bus: gameBus,
+    });
+    achievementManager.init(); // retroactive unlocks for existing saves
+    achievementManagerRef.current = achievementManager;
 
     // Story runtime (M1): subscribes to gameBus, drives StoryOverlay.
     const storyManager = new StoryManager({
@@ -225,6 +249,7 @@ export default function App() {
         setMeta(full);
         saveMetaProgress(full);
         engineRef.current?.updateMeta(full);
+        achievementManagerRef.current?.evaluate(); // M5-A
       },
       requirePause: (pause) => {
         if (pause) engineRef.current?.pushPause('story');
@@ -247,6 +272,7 @@ export default function App() {
         setMeta(full);
         saveMetaProgress(full);
         engineRef.current?.updateMeta(full);
+        achievementManagerRef.current?.evaluate(); // M5-A
       },
       requirePause: (pause) => {
         if (pause) engineRef.current?.pushPause('cutscene');
@@ -475,6 +501,8 @@ export default function App() {
       unsubInvClosed();
       unsubHub();
       unsubRush();
+      achievementManagerRef.current?.dispose();
+      achievementManagerRef.current = null;
       gameBus.clear();
       engine.destroy();
       engineRef.current = null;
@@ -664,6 +692,7 @@ export default function App() {
           onSelectCampaignAct={handleStartCampaignAct}
           onUpdateHeritage={handleUpdateHeritage}
           onSelectHero={handleSelectHero}
+          onImportSave={handleMetaUpdate}
           onStartRun={() => handleStartRun(0, 0)}
           onEnterHub={handleEnterHub}
         />
@@ -778,6 +807,9 @@ export default function App() {
         />
       )}
 
+      {/* M5-A: achievement unlock banner (top-right, queued, non-blocking) */}
+      <AchievementToast lang={lang} />
+
       {/* Pause Modal */}
       {screen === 'PAUSED' && !hubModal && !mapOpen && (
         <PauseModal
@@ -785,9 +817,11 @@ export default function App() {
           autoAim={meta.autoAim}
           musicMuted={musicMuted}
           sfxMuted={sfxMuted}
+          meta={meta}
           onToggleAutoAim={handleToggleAutoAim}
           onToggleMusic={handleToggleMusic}
           onToggleSfx={handleToggleSfx}
+          onImportSave={handleMetaUpdate}
           onResume={handleResume}
           onOpenCodex={() => handleOpenHubModal('chronicle')}
           onRestart={() => handleStartRun(0, 0)}

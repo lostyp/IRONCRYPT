@@ -129,6 +129,9 @@ export interface MetaProgress {
   heroSkillChoice?: Partial<Record<HeroId, 'a' | 'b'>>;
   /** Boss Rush 最佳通关秒数（键 = 档位 id，当前仅 'vol1'；absent = 无纪录）。 */
   bossRushBestSeconds?: Record<string, number>;
+  /* ---- M5-A achievements (meta v4 optional extension; absent = none) ---- */
+  /** 已解锁成就的 catalog id 列表（经 normalizeAchievementIds 校验去重）。 */
+  unlockedAchievements?: string[];
 }
 
 export interface BiomePalette {

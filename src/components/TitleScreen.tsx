@@ -5,6 +5,8 @@ import { LANGUAGES, useI18n } from '../game/i18n';
 import { getHeroPortraitDataUrl } from '../game/sprites';
 import { HeroId, MetaProgress } from '../game/types';
 import { CampaignSelectModal } from './CampaignSelectModal';
+import { SaveTransferSection } from './SaveTransferSection';
+import { useInputMode } from './useInputMode';
 import type { CampaignState } from '../game/campaign/actMachine';
 import { useGamepadNav } from './useGamepadNav';
 
@@ -19,6 +21,8 @@ interface TitleScreenProps {
   onSelectCampaignAct(act: number): void;
   onUpdateHeritage(relicIds: string[]): void;
   onSelectHero: (heroId: HeroId) => void;
+  /** M5-A: imported save applied through the App commit path (即时生效). */
+  onImportSave: (next: MetaProgress) => void;
   onStartRun: () => void;
   onEnterHub: () => void;
 }
@@ -33,10 +37,12 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onSelectCampaignAct,
   onUpdateHeritage,
   onSelectHero,
+  onImportSave,
   onStartRun,
   onEnterHub,
 }) => {
   const { lang, setLang, t, tf, tHero } = useI18n();
+  const inputMode = useInputMode(); // M5-A: controls line follows last-used device
   const activeHero = getHeroDef(meta.selectedHero);
   const activeHeroLoc = tHero(activeHero);
 
@@ -308,9 +314,12 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </div>
       </div>
 
-      {/* Single flat control-hint line */}
-      <div className="text-[11px] text-[#94a3b8] tracking-wide text-center font-pixel-ui">
-        {t('title.controls')}
+      {/* M5-A: 存档导出 / 导入 + 设备感知按键提示（手柄接入后自动切手柄文案） */}
+      <div className="flex flex-col items-center gap-2 pointer-events-auto">
+        <SaveTransferSection meta={meta} onImportSave={onImportSave} />
+        <div className="text-[11px] text-[#94a3b8] tracking-wide text-center font-pixel-ui">
+          {inputMode === 'gamepad' ? t('title.controlsPad') : t('title.controls')}
+        </div>
       </div>
 
       {/* E2-b campaign select: 30-act grid + heritage relic loadout (v4 meta) */}

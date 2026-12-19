@@ -65,7 +65,15 @@ const MAIN_KEY = 'ironcrypt_meta_v4';
 const VOL1_CLEARED = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 function metaWith(patch: Partial<MetaProgress>): MetaProgress {
-  return { ...structuredClone(DEFAULT_META), clearedActs: [...VOL1_CLEARED], ...patch };
+  // M5-A: normalizeMetaProgress now always emits `unlockedAchievements`
+  // (validated catalog-id list, empty by default) — mirror that here so the
+  // export→import round-trip stays byte-for-byte identity.
+  return {
+    ...structuredClone(DEFAULT_META),
+    clearedActs: [...VOL1_CLEARED],
+    unlockedAchievements: [],
+    ...patch,
+  };
 }
 
 /* ------------------------------------------------------------------ */

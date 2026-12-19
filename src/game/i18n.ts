@@ -90,6 +90,16 @@ const UI_STRINGS = {
     'title.startRunAs': 'Start Run as {hero}',
     'title.sanctuaryHub': 'Sanctuary Hub',
     'title.controls': 'WASD Move · Mouse Shoot · Space Special Skill · Q Swap · Tab Auto-Aim · M Map · E Interact · Esc Pause',
+    'title.controlsPad': 'Stick Move · RT Shoot · (B) Skill · (Select) Aim · (Start) Pause · (A) Interact · (Y) Bag',
+
+    'save.title': 'SAVE BACKUP',
+    'save.export': 'Export Save',
+    'save.import': 'Import Save',
+    'save.okCopied': 'Copied to clipboard · backup file downloaded',
+    'save.okExported': 'Backup file downloaded',
+    'save.okImported': 'Save imported and applied',
+    'save.errInvalid': 'Import failed: not a valid save JSON',
+    'save.errSchema': 'Import failed: incompatible save version',
 
     'stat.hp': 'HP',
     'stat.shd': 'SHD',
@@ -188,6 +198,7 @@ const UI_STRINGS = {
     'pause.sanctuaryHub': 'Sanctuary Hub',
     'pause.titleScreen': 'Title Screen',
     'pause.controls': 'WASD Move · Mouse Shoot · Space Skill · Tab Aim · M Map',
+    'pause.controlsPad': 'Stick Move · RT Shoot · (B) Skill · (Select) Aim',
 
     'map.header': 'FLOOR {floor} · {biome}',
     'map.stats': 'Rooms Cleared: {cleared}/{total} · Foes Slain: {kills}',
@@ -270,6 +281,16 @@ const UI_STRINGS = {
     'title.startRunAs': '以 {hero} 出征地牢',
     'title.sanctuaryHub': '圣殿大厅',
     'title.controls': 'WASD 移动 · 鼠标射击 · 空格 专属技能 · Q 切换武器 · Tab 自动瞄准 · M 地图 · E 交互 · Esc 暂停',
+    'title.controlsPad': '左摇杆 移动 · RT 射击 · (B) 技能 · (Select) 瞄准 · (Start) 暂停 · (A) 交互 · (Y) 背包',
+
+    'save.title': '存档备份',
+    'save.export': '导出存档',
+    'save.import': '导入存档',
+    'save.okCopied': '已复制到剪贴板，备份文件已下载',
+    'save.okExported': '备份文件已下载',
+    'save.okImported': '存档已导入并生效',
+    'save.errInvalid': '导入失败：不是有效的存档 JSON',
+    'save.errSchema': '导入失败：存档版本不兼容',
 
     'stat.hp': '生命',
     'stat.shd': '护盾',
@@ -368,6 +389,7 @@ const UI_STRINGS = {
     'pause.sanctuaryHub': '返回圣殿大厅',
     'pause.titleScreen': '返回主界面',
     'pause.controls': 'WASD 移动 · 鼠标射击 · 空格 技能 · Tab 瞄准 · M 地图',
+    'pause.controlsPad': '左摇杆 移动 · RT 射击 · (B) 技能 · (Select) 瞄准',
 
     'map.header': '层数 {floor} · {biome}',
     'map.stats': '已清理房间：{cleared}/{total} · 击杀：{kills}',
@@ -450,6 +472,16 @@ const UI_STRINGS = {
     'title.startRunAs': '{hero} で出撃',
     'title.sanctuaryHub': '聖域ハブ',
     'title.controls': 'WASD 移動 · マウス 射撃 · Space 固有スキル · Q 武器切替 · Tab 自動照準 · M マップ · E 調べる · Esc 一時停止',
+    'title.controlsPad': 'スティック 移動 · RT 射撃 · (B) スキル · (Select) 照準 · (Start) 一時停止 · (A) 調べる · (Y) バッグ',
+
+    'save.title': 'セーブバックアップ',
+    'save.export': 'セーブ書き出し',
+    'save.import': 'セーブ読み込み',
+    'save.okCopied': 'クリップボードにコピーし、バックアップをダウンロードしました',
+    'save.okExported': 'バックアップファイルをダウンロードしました',
+    'save.okImported': 'セーブを読み込み、反映しました',
+    'save.errInvalid': '読み込み失敗：有効なセーブ JSON ではありません',
+    'save.errSchema': '読み込み失敗：セーブ互換バージョンではありません',
 
     'stat.hp': 'HP',
     'stat.shd': '盾',
@@ -548,6 +580,7 @@ const UI_STRINGS = {
     'pause.sanctuaryHub': '聖域ハブへ戻る',
     'pause.titleScreen': 'タイトル画面へ',
     'pause.controls': 'WASD 移動 · マウス 射撃 · Space スキル · Tab 照準 · M マップ',
+    'pause.controlsPad': 'スティック 移動 · RT 射撃 · (B) スキル · (Select) 照準',
 
     'map.header': '階層 {floor} · {biome}',
     'map.stats': '制圧部屋: {cleared}/{total} · 討伐数: {kills}',
@@ -630,6 +663,16 @@ const UI_STRINGS = {
     'title.startRunAs': '{hero}(으)로 출격',
     'title.sanctuaryHub': '성역 허브',
     'title.controls': 'WASD 이동 · 마우스 사격 · Space 특수 스킬 · Q 무기 교체 · Tab 자동 조준 · M 지도 · E 상호작용 · Esc 일시정지',
+    'title.controlsPad': '스틱 이동 · RT 사격 · (B) 스킬 · (Select) 조준 · (Start) 일시정지 · (A) 상호작용 · (Y) 가방',
+
+    'save.title': '세이브 백업',
+    'save.export': '세이브 내보내기',
+    'save.import': '세이브 가져오기',
+    'save.okCopied': '클립보드에 복사하고 백업 파일을 다운로드했습니다',
+    'save.okExported': '백업 파일을 다운로드했습니다',
+    'save.okImported': '세이브를 가져와 적용했습니다',
+    'save.errInvalid': '가져오기 실패: 올바른 세이브 JSON이 아닙니다',
+    'save.errSchema': '가져오기 실패: 호환되지 않는 세이브 버전입니다',
 
     'stat.hp': 'HP',
     'stat.shd': '실드',
@@ -728,6 +771,7 @@ const UI_STRINGS = {
     'pause.sanctuaryHub': '성역 허브로',
     'pause.titleScreen': '타이틀 화면',
     'pause.controls': 'WASD 이동 · 마우스 사격 · Space 스킬 · Tab 조준 · M 지도',
+    'pause.controlsPad': '스틱 이동 · RT 사격 · (B) 스킬 · (Select) 조준',
 
     'map.header': '{floor}층 · {biome}',
     'map.stats': '클리어한 방: {cleared}/{total} · 처치: {kills}',
@@ -810,6 +854,16 @@ const UI_STRINGS = {
     'title.startRunAs': 'Iniciar con {hero}',
     'title.sanctuaryHub': 'Santuario',
     'title.controls': 'WASD Mover · Ratón Disparar · Espacio Habilidad · Q Cambiar · Tab Autoapuntado · M Mapa · E Interactuar · Esc Pausa',
+    'title.controlsPad': 'Stick Mover · RT Disparar · (B) Habilidad · (Select) Mira · (Start) Pausa · (A) Interactuar · (Y) Bolsa',
+
+    'save.title': 'COPIA DE GUARDADO',
+    'save.export': 'Exportar partida',
+    'save.import': 'Importar partida',
+    'save.okCopied': 'Copiado al portapapeles · copia descargada',
+    'save.okExported': 'Archivo de copia descargado',
+    'save.okImported': 'Partida importada y aplicada',
+    'save.errInvalid': 'Error al importar: no es un JSON de partida válido',
+    'save.errSchema': 'Error al importar: versión de partida incompatible',
 
     'stat.hp': 'PV',
     'stat.shd': 'ESC',
@@ -908,6 +962,7 @@ const UI_STRINGS = {
     'pause.sanctuaryHub': 'Volver al Santuario',
     'pause.titleScreen': 'Pantalla de Título',
     'pause.controls': 'WASD Mover · Ratón Disparar · Espacio Habilidad · Tab Mira · M Mapa',
+    'pause.controlsPad': 'Stick Mover · RT Disparar · (B) Habilidad · (Select) Mira',
 
     'map.header': 'PISO {floor} · {biome}',
     'map.stats': 'Salas despejadas: {cleared}/{total} · Bajas: {kills}',

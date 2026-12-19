@@ -10,6 +10,8 @@ const RELIC_RARITY_COLORS: Record<string, string> = {
   legendary: '#f43f5e',
 };
 import { LANGUAGES, useI18n } from '../game/i18n';
+import { keyHint, localizeKeyHints } from '../game/input/inputMode';
+import { useInputMode } from './useInputMode';
 import { getEntityIconDataUrl, getHeroPortraitDataUrl, getWeaponIconDataUrl } from '../game/sprites';
 import { HubModalType, HudSnapshot } from '../game/types';
 
@@ -114,6 +116,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   onTriggerSkill,
 }) => {
   const { lang, cycleLang, t, tf, tWeapon, tRoomStatus } = useI18n();
+  const inputMode = useInputMode(); // M5-A: [E]/[I]/[Space] hints follow last-used device
   const currentLangShort = LANGUAGES.find((l) => l.code === lang)?.short ?? 'EN';
   const hpPct = Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100));
   const shieldPct = Math.max(0, Math.min(100, (hud.shield / Math.max(1, hud.maxShield)) * 100));
@@ -423,14 +426,14 @@ export const GameHud: React.FC<GameHudProps> = ({
                   {currentLangShort}
                 </button>
 
-                {/* V1-B: 背包 [I] */}
+                {/* V1-B: 背包 [I] ↔ 手柄 (Y) — M5-A 动态提示 */}
                 <button
                   onClick={() => {
                     audio.uiClick();
                     onOpenInventory();
                   }}
-                  aria-label={lang === 'zh' ? '背包 (I)' : 'Inventory (I)'}
-                  title={lang === 'zh' ? '背包 / 装备 [I]' : 'Inventory / Equipment [I]'}
+                  aria-label={lang === 'zh' ? `背包 ${keyHint('inventory', inputMode)}` : `Inventory ${keyHint('inventory', inputMode)}`}
+                  title={lang === 'zh' ? `背包 / 装备 ${keyHint('inventory', inputMode)}` : `Inventory / Equipment ${keyHint('inventory', inputMode)}`}
                   className="pixel-btn bg-[#4a3b28] hover:bg-[#63513a] text-[#e2b57e] w-8 h-8 flex items-center justify-center cursor-pointer"
                 >
                   <svg viewBox="0 0 16 16" className="w-3.5 h-3.5" aria-hidden="true">
@@ -477,8 +480,8 @@ export const GameHud: React.FC<GameHudProps> = ({
                 </button>
                 <button
                   onClick={onPause}
-                  aria-label={t('hud.pauseTitle')}
-                  title={t('hud.pauseTitle')}
+                  aria-label={localizeKeyHints(t('hud.pauseTitle'), inputMode)}
+                  title={localizeKeyHints(t('hud.pauseTitle'), inputMode)}
                   className="pixel-btn bg-[#5c4f3e] hover:bg-[#74634e] text-[#f8fafc] w-8 h-8 flex items-center justify-center cursor-pointer"
                 >
                   <svg viewBox="0 0 14 14" className="w-3.5 h-3.5 fill-current">
@@ -501,21 +504,21 @@ export const GameHud: React.FC<GameHudProps> = ({
                   onClick={onInteract}
                   className="font-pixel-ui text-xs sm:text-sm font-bold text-[#f1f5f9] hover:text-[#fde047] cursor-pointer leading-snug"
                 >
-                  {t('hud.interactKey')}
+                  {localizeKeyHints(t('hud.interactKey'), inputMode)}
                 </button>
                 <button
                   type="button"
                   onClick={onPause}
                   className="font-pixel-ui text-xs sm:text-sm font-bold text-[#f1f5f9] hover:text-[#fde047] cursor-pointer leading-snug"
                 >
-                  {t('hud.menuKey')}
+                  {localizeKeyHints(t('hud.menuKey'), inputMode)}
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenModal('chronicle')}
                   className="font-pixel-ui text-xs sm:text-sm font-bold text-[#f1f5f9] hover:text-[#fde047] cursor-pointer leading-snug"
                 >
-                  {t('hud.mapKey')}
+                  {localizeKeyHints(t('hud.mapKey'), inputMode)}
                 </button>
                 {/* V1-B: 每日挑战入口（圣所；Act 03 通关解锁） */}
                 {hud.mode === 'HUB' && dailyUnlocked && (
@@ -524,7 +527,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                     onClick={() => onOpenModal('daily')}
                     className="font-pixel-ui text-xs sm:text-sm font-bold text-[#fde047] hover:text-[#fbbf24] cursor-pointer leading-snug"
                   >
-                    {lang === 'zh' ? '[B] 每日挑战' : '[B] Daily'}
+                    {localizeKeyHints(lang === 'zh' ? '[B] 每日挑战' : '[B] Daily', inputMode)}
                   </button>
                 )}
               </div>
@@ -610,8 +613,8 @@ export const GameHud: React.FC<GameHudProps> = ({
 
                 <button
                   onClick={onPause}
-                  aria-label={t('hud.pauseTitle')}
-                  title={t('hud.pauseTitle')}
+                  aria-label={localizeKeyHints(t('hud.pauseTitle'), inputMode)}
+                  title={localizeKeyHints(t('hud.pauseTitle'), inputMode)}
                   className="pixel-btn bg-[#5c4f3e] hover:bg-[#74634e] text-[#f8fafc] w-8 h-8 flex items-center justify-center cursor-pointer"
                 >
                   <svg viewBox="0 0 14 14" className="w-3.5 h-3.5 fill-current">
@@ -695,7 +698,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               )}
             </div>
             <span className="text-[9px] text-[#fde68a] font-pixel-display whitespace-nowrap drop-shadow-[1px_1px_0_#000]">
-              {hud.skillActiveRatio > 0 ? t('hud.active') : t('hud.space')}
+              {hud.skillActiveRatio > 0 ? t('hud.active') : keyHint('dash', inputMode)}
             </span>
           </button>
         </div>
@@ -711,7 +714,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                   : 'bg-[#2a2f3d] hover:bg-[#373e50] text-[#fde047]'
               }`}
             >
-              <span className="text-white">[E]</span>
+              <span className="text-white">{keyHint('interact', inputMode)}</span>
               <span>{hud.interactPrompt.label}</span>
               {hud.interactPrompt.price ? (
                 <span className="text-[#facc15] tabular-nums">{hud.interactPrompt.price}G</span>

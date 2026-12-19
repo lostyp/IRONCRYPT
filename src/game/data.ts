@@ -16,6 +16,7 @@ import { CAMPAIGN_ACTS, HERITAGE_SLOTS_MAX } from './campaign/actMachine';
 import { createInventoryState, normalizeInventoryState } from './inventory/equipmentManager';
 import { normalizeHeroSkillChoice, resolveHeroSkill } from './heroes/skillBranches';
 import { normalizeBossRushRecords } from './modes/oathAndRush';
+import { normalizeAchievementIds } from './achievements/catalog';
 
 export const TILE_SIZE = 32;
 
@@ -1016,6 +1017,9 @@ export function normalizeMetaProgress(parsed: Partial<MetaProgress>): MetaProgre
     // saves without them → all-A branches / no record; garbage clamped).
     heroSkillChoice: normalizeHeroSkillChoice(parsed.heroSkillChoice),
     bossRushBestSeconds: normalizeBossRushRecords(parsed.bossRushBestSeconds),
+    // M5-A: achievement ids validated against the catalog (old v4 saves
+    // without the field → none; hand-edited garbage ids dropped, deduped).
+    unlockedAchievements: normalizeAchievementIds(parsed.unlockedAchievements),
   };
 }
 

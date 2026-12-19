@@ -1,4 +1,5 @@
 import { audio } from './audio';
+import { setInputMode } from './input/inputMode';
 import {
   getKnightWeaponMuzzleWorldPos,
   getWeaponRigSpec,
@@ -1965,6 +1966,7 @@ export class GameEngine {
 
   private handleKeyDown(e: KeyboardEvent) {
     audio.unlock();
+    setInputMode('keyboard'); // M5-A: any key/mouse action flips hints to keyboard
     const code = e.code;
 
     if (code === 'Escape') {
@@ -2057,6 +2059,12 @@ export class GameEngine {
       pad.buttons.forEach((b, i) => {
         if (b && (b.pressed || (b.value ?? 0) > 0.5)) pressed.add(i);
       });
+      // M5-A: any pad input (button/stick/dpad) flips hints to gamepad.
+      const aax0 = pad.axes[2] ?? 0;
+      const aay0 = pad.axes[3] ?? 0;
+      if (pressed.size > 0 || len > moveDz || Math.hypot(aax0, aay0) > 0.45) {
+        setInputMode('gamepad');
+      }
       if (pressed.has(12)) mvY = -1; // dpad up
       if (pressed.has(13)) mvY = 1; // dpad down
       if (pressed.has(14)) mvX = -1; // dpad left
@@ -2125,6 +2133,7 @@ export class GameEngine {
 
   private handleMouseDown(e: MouseEvent) {
     audio.unlock();
+    setInputMode('keyboard');
     if (e.button === 0 && !this.isPaused && this.mode !== 'TITLE_MENU') {
       this.mouseDown = true;
     }
@@ -2137,6 +2146,7 @@ export class GameEngine {
   }
 
   private handleWheel() {
+    setInputMode('keyboard');
     if (!this.isPaused && this.mode !== 'TITLE_MENU') {
       this.swapWeapon();
     }

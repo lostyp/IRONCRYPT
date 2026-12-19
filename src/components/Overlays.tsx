@@ -1,8 +1,10 @@
 import React, { useEffect, useRef } from 'react';
 import { audio } from '../game/audio';
 import { LANGUAGES, useI18n } from '../game/i18n';
-import { HudSnapshot, RunSummary } from '../game/types';
+import { HudSnapshot, MetaProgress, RunSummary } from '../game/types';
 import { MinimapGrid } from './GameHud';
+import { SaveTransferSection } from './SaveTransferSection';
+import { useInputMode } from './useInputMode';
 import { activateFocusedIn, moveNavFocus, useGamepadNav } from './useGamepadNav';
 
 interface PauseModalProps {
@@ -10,9 +12,13 @@ interface PauseModalProps {
   autoAim: boolean;
   musicMuted: boolean;
   sfxMuted: boolean;
+  /** M5-A: current meta — save export snapshot. */
+  meta: MetaProgress;
   onToggleAutoAim: () => void;
   onToggleMusic: () => void;
   onToggleSfx: () => void;
+  /** M5-A: imported save applied through the App commit path (即时生效). */
+  onImportSave: (next: MetaProgress) => void;
   onResume: () => void;
   onRestart: () => void;
   onReturnHub: () => void;
@@ -25,9 +31,11 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   autoAim,
   musicMuted,
   sfxMuted,
+  meta,
   onToggleAutoAim,
   onToggleMusic,
   onToggleSfx,
+  onImportSave,
   onResume,
   onRestart,
   onOpenCodex,
@@ -35,6 +43,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   onReturnTitle,
 }) => {
   const { lang, setLang, t } = useI18n();
+  const inputMode = useInputMode(); // M5-A: controls line follows last-used device
   const panelRef = useRef<HTMLDivElement>(null);
 
   /* --------------- V1-E: gamepad + keyboard navigation (pad-only loop) ---
@@ -143,6 +152,9 @@ export const PauseModal: React.FC<PauseModalProps> = ({
           </div>
         </div>
 
+        {/* M5-A: 存档导出 / 导入（备份 + QA） */}
+        <SaveTransferSection meta={meta} onImportSave={onImportSave} />
+
         <div className="w-full flex flex-col gap-2.5">
           <button
             onClick={onResume}
@@ -177,7 +189,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
         </div>
 
         <p className="text-[11px] text-[#94a3b8] text-center">
-          {t('pause.controls')}
+          {inputMode === 'gamepad' ? t('pause.controlsPad') : t('pause.controls')}
         </p>
       </div>
     </div>

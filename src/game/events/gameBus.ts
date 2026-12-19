@@ -71,6 +71,9 @@ export interface GameEventMap {
   /* ---- V1-D modes: 誓约 / Boss Rush (engine → App screen sync) ---- */
   /** 圣所 Boss Rush 门开启连战 run —— App 同步切到 PLAYING 屏。 */
   'bossrush:started': { bossCount: number; oathLevel: number };
+  /* ---- M5-A achievements (AchievementManager → AchievementToast/Codex) ---- */
+  /** An achievement unlocked (deduped — emitted exactly once per unlock). */
+  'achievement:unlocked': import('../achievements/achievementManager').AchievementUnlockedPayload;
 }
 
 type Handler<K extends keyof GameEventMap> = (payload: GameEventMap[K]) => void;
