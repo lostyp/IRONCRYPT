@@ -61,3 +61,15 @@
   `shrine_war`（战戟+绯红战旗）/ `shrine_guard`（塔盾+青色屏障弧）/ `shrine_venom`（兜帽绿眼+蛇杖）/ `shrine_sage`（尖帽+法球+书）/ `shrine_echo`（同心回音环）。
 - **重铸熔炉** `public/assets/icons/props/reforging_furnace.png`，96×96，铁砧+炉口炽火+飞溅火星。
 - manifest 已加 16 条（status=`M3-A-delivered`）；`src/game/weapons/mechanics.ts` 等 work1 工程接入后即可直接用这些 PNG 路径。未跑 SD。
+
+---
+
+## 6. 单幕最小美术交付与停产冻结（2026-12-19，按 owner 指示）
+- **owner 指示**：「游戏资源部分满足单幕即可，尽快推进游戏开发进度」。
+- **单幕（Act 01）已全量闭环**：
+  - `public/assets/story/cg_act01_open.png`（480×270，`v1-5-pruned-emaonly`，seed `3018920`）：雨夜背影灰烬 + 黑猫煤球遥望远山石墓；
+  - 复用已定稿的 `cg_act1_gate.png`、`portrait_cat.png`、`portrait_npc_vigil.png`。
+- **同批已通过目检的 5 张附带产出**（零额外耗时，一并保留入库）：
+  - `cg_act04_open.png`（seed `104420264`，雪夜焦黑北境废墟）、`cg_act06_open.png`（seed `3068926`，铁链反锁的骑士营门）、`cg_act07_open.png`（seed `3078928`，血誓回廊深处红印）、`cg_act10_open.png`（seed `3108931`，霜纹石阶冰蓝寒窟）、`portrait_rin.png`（128×128 方案 A `#171d29` 纯底，seed `4018933`，白袍覆面百夫长·凛）。
+- **冻结与回退策略**：其余卷一/卷二/卷三批量 SD 生图**全部冻结停产**；未单独出图的幕 CG/立绘由工程层按卷复用现有定稿资产（`cg_act1_gate` / `cg_act2_depths` / `cg_act3_citadel` / `cg_prologue_*` / 现有 16+ 立绘）兜底，保证零 404、全速优先推进 E1-b/E2/E3 游戏开发。
+- manifest 已登记全部 6 张（`status: "act01-delivered"`，总计 138 条），生成脚本见 `scripts/sd/gen_m3_cg.py`。
