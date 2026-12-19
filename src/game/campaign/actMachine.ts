@@ -187,3 +187,36 @@ export function actFloorConfigs(act: number): ActFloorConfig[] {
   const cfg = actConfig(act);
   return cfg ? VOLUME_FLOOR_CFG[cfg.volume] : VOLUME_FLOOR_CFG.catacombs;
 }
+
+/* ---- V1-hotfix（试玩 P0）：出口门路由 —— 纯函数接缝，可无 DOM 单测 ---- */
+
+/** Where stepping on an exit-door prop (`next_floor`) sends the party. */
+export type ExitDoorRoute =
+  | { kind: 'campaign_next_segment'; next: 2 | 3 }
+  | { kind: 'campaign_complete_act' }
+  | { kind: 'dungeon_next_floor' }
+  | { kind: 'dungeon_finish_run' };
+
+/**
+ * V1-hotfix: hardened exit-door decision. `campaign_complete_act` (which
+ * triggers completeCampaignAct → enterHub, the "kicked back to the Sanctuary"
+ * bug) may ONLY fire for a healthy campaign run: act set AND segment === 3.
+ * Stale/corrupted wiring (act set with no segment, or a leftover act on a
+ * plain dungeon run) falls through to the ordinary dungeon path.
+ */
+export function routeExitDoor(
+  campaignAct: number | null,
+  campaignSegment: 1 | 2 | 3 | null,
+  floorIndex: number,
+  stageCount: number,
+): ExitDoorRoute {
+  if (campaignAct !== null) {
+    if (campaignSegment !== null && campaignSegment < 3) {
+      return { kind: 'campaign_next_segment', next: (campaignSegment + 1) as 2 | 3 };
+    }
+    if (campaignSegment === 3) return { kind: 'campaign_complete_act' };
+    // Act armed but segment missing = corrupted wiring → plain dungeon path.
+  }
+  if (floorIndex + 1 >= stageCount) return { kind: 'dungeon_finish_run' };
+  return { kind: 'dungeon_next_floor' };
+}

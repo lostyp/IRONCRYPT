@@ -135,7 +135,16 @@ export const GameHud: React.FC<GameHudProps> = ({
   const energyPct = Math.max(0, Math.min(100, (hud.energy / Math.max(1, hud.maxEnergy)) * 100));
 
   return (
-    <div className="fixed inset-0 z-10 pointer-events-none p-3 sm:p-4 flex flex-col justify-between">
+    <div
+      className="fixed inset-0 z-10 pointer-events-none p-3 sm:p-4 flex flex-col justify-between"
+      /* V1-hotfix（试玩 P0）：阻止任意 HUD 按钮在 mousedown 时抢焦点 ——
+       * 残留焦点 + 战斗中 Space 冲刺 keyup 会被浏览器当成对按钮的点击
+       * （误暂停/误返回大厅）。容器级 preventDefault 一次覆盖全部按钮
+       * （点击事件照常触发，仅取消获焦/选中默认行为），新增按钮也自动受益。 */
+      onMouseDown={(e) => {
+        if ((e.target as HTMLElement).closest('button')) e.preventDefault();
+      }}
+    >
       {/* TOP BAR ROW */}
       <div className="flex items-start justify-between gap-4">
         {/* Top-Left: Retro Bronze Framed Vitals Box + Active Hero Portrait + Buff Micro-Slots */}

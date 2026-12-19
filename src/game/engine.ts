@@ -96,7 +96,7 @@ import {
   salvageBagWeapon,
 } from './inventory/equipmentManager';
 import { ACT_BUNDLES_BY_ACT } from './story/acts';
-import { actBossKey, actConfig, actFloorConfigs, advanceAct, hiddenBossKey, normalizeHeritageRelics } from './campaign/actMachine';
+import { actBossKey, actConfig, actFloorConfigs, advanceAct, hiddenBossKey, normalizeHeritageRelics, routeExitDoor } from './campaign/actMachine';
 import {
   emberCycleSec,
   emberPhaseFromTimer,
@@ -677,6 +677,12 @@ export class GameEngine {
   public enterTitleMenu() {
     this.pauseReasons.clear();
     this.applyPauseState();
+    // V1-hotfix（试玩 P0）：标题/圣所是硬边界 —— 残留战役接线绝不许漏进
+    // 之后开的普通地牢局（否则出口门会误判成「通关回圣所」）。
+    this.campaignAct = null;
+    this.campaignSegment = null;
+    this.campaignBossKey = null;
+    this.hiddenBossFight = null;
     audio.setMusicTrack('sanctuary');
     this.loadHub('TITLE_MENU');
   }
@@ -684,6 +690,11 @@ export class GameEngine {
   public enterHub() {
     audio.unlock();
     this.clearTransientPauses();
+    // V1-hotfix（试玩 P0）：同上 —— 回圣所即清战役接线。
+    this.campaignAct = null;
+    this.campaignSegment = null;
+    this.campaignBossKey = null;
+    this.hiddenBossFight = null;
     audio.setMusicTrack('sanctuary');
     gameBus.emit('hub:entered', null);
     this.loadHub('HUB');
@@ -693,6 +704,10 @@ export class GameEngine {
     audio.unlock();
     this.clearTransientPauses();
     this.mode = 'PLAYING';
+    // V1-hotfix（试玩 P0）：每一次开新局（含圣所门直进地牢）都发 run:started，
+    // 让 App 无条件同步 PLAYING 屏 —— 此前圣所门直进不切屏，暂停恢复后
+    // 会掉回 HUB。
+    gameBus.emit('run:started', { mode: 'dungeon' });
     this.floorIndex = startFloorIndex;
     this.resetRunWiringState();
     // V1-D: oath level locks in at run start (unlocked post-vol-1 only).
@@ -779,9 +794,12 @@ export class GameEngine {
     audio.unlock();
     this.clearTransientPauses();
     this.mode = 'PLAYING';
+    // V1-hotfix（试玩 P0）：必须先清残留接线、再武装新战役 ——
+    // resetRunWiringState 会清 campaignAct 等，放在赋值之后就
+    // 会把刚启动的战役误清成 null（出口门随即误走普通地牢路径）。
+    this.resetRunWiringState();
     this.campaignAct = act;
     this.campaignBossKey = actBossKey(act) ?? ACT_BUNDLES_BY_ACT[act]?.boss?.id ?? null;
-    this.resetRunWiringState();
     // V1-D: oath level locks in at run start (unlocked post-vol-1 only).
     this.runOathLevel = effectiveOathLevel(this.meta);
     this.runCoins = 0;
@@ -1107,6 +1125,13 @@ export class GameEngine {
 
   /** Fresh-run reset for shrine / forge / affix / cat / inventory / daily wiring state. */
   private resetRunWiringState(): void {
+    // V1-hotfix（试玩 P0）：残留战役接线必须先清零 —— 普通地牢/中途退回后，
+    // 旧的 act/segment 若漏进新局，踩出口门会误触发 completeCampaignAct
+    // → enterHub（老板实测「经常直接跳回圣殿大厅」的主根因之一）。
+    this.campaignAct = null;
+    this.campaignSegment = null;
+    this.campaignBossKey = null;
+    this.hiddenBossFight = null;
     this.shrineAnswered.clear();
     this.shrinePrayStacks.clear();
     this.shrineMods = [];
@@ -2622,6 +2647,12 @@ export class GameEngine {
 
   private handleKeyUp(e: KeyboardEvent) {
     this.heldKeys.delete(e.code);
+    // V1-hotfix（试玩 P0）：HUD 按钮点击后残留焦点时，战斗中按空格冲刺
+    // / 回车的 keyup 会被浏览器当成对那个 <button> 的点击（误暂停/
+    // 误返回大厅）。PLAYING 未暂停时对 Space/Enter keyup preventDefault。
+    if (this.mode === 'PLAYING' && !this.isPaused && (e.code === 'Space' || e.code === 'Enter')) {
+      e.preventDefault();
+    }
   }
 
   /**
@@ -3443,14 +3474,17 @@ export class GameEngine {
       }
       if (prop.interactAction === 'next_floor') {
         audio.roomClear();
-        if (this.campaignAct !== null) {
-          // E2 campaign: portal in segment 1/2 → next segment; segment-3 boss room → act clear
-          if (this.campaignSegment !== null && this.campaignSegment < 3) {
-            this.loadCampaignSegment((this.campaignSegment + 1) as 1 | 2 | 3);
-          } else {
-            this.completeCampaignAct();
-          }
-        } else if (this.floorIndex + 1 >= STAGES.length) {
+        // V1-hotfix（试玩 P0）：出口门判定加固（routeExitDoor 纯函数接缝，
+        // 单测覆盖）。只有健康战役局（campaignAct !== null && segment === 3）
+        // 才许 completeCampaignAct → enterHub；segment 1/2 进下一段；
+        // 一切异常/残留状态一律走普通 loadDungeonFloor / finishRun，
+        // 绝不误回圣所。
+        const route = routeExitDoor(this.campaignAct, this.campaignSegment, this.floorIndex, STAGES.length);
+        if (route.kind === 'campaign_next_segment') {
+          this.loadCampaignSegment(route.next);
+        } else if (route.kind === 'campaign_complete_act') {
+          this.completeCampaignAct();
+        } else if (route.kind === 'dungeon_finish_run') {
           this.finishRun(true);
         } else {
           this.loadDungeonFloor(this.floorIndex + 1);

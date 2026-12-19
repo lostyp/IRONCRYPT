@@ -78,6 +78,9 @@ export interface GameEventMap {
   /* ---- V1-D modes: 誓约 / Boss Rush (engine → App screen sync) ---- */
   /** 圣所 Boss Rush 门开启连战 run —— App 同步切到 PLAYING 屏。 */
   'bossrush:started': { bossCount: number; oathLevel: number };
+  /* ---- V1-hotfix（试玩 P0）：任意新局（含圣所门直进地牢）---- */
+  /** A fresh dungeon run started —— App 无条件同步 PLAYING 屏 + 关弹窗。 */
+  'run:started': { mode: string };
   /* ---- M5-A achievements (AchievementManager → AchievementToast/Codex) ---- */
   /** An achievement unlocked (deduped — emitted exactly once per unlock). */
   'achievement:unlocked': import('../achievements/achievementManager').AchievementUnlockedPayload;

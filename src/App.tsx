@@ -101,6 +101,13 @@ export default function App() {
 
   const lastActiveScreenRef = useRef<'HUB' | 'PLAYING'>('PLAYING');
 
+  // V1-hotfix（试玩 P0）：DOM 按钮点击后残留焦点，战斗中 Space 冲刺的
+  // keyup 会被浏览器当成对那个按钮的点击（误暂停/误返回大厅）。
+  // 每次进入游玩态的转场都主动抹掉 activeElement 焦点。
+  const blurActiveElement = useCallback(() => {
+    (document.activeElement as HTMLElement | null)?.blur?.();
+  }, []);
+
   const handleMetaUpdate = useCallback((next: MetaProgress) => {
     metaRef.current = next; // sync BEFORE React re-renders (StoryManager reads it)
     setMeta(next);
@@ -137,7 +144,9 @@ export default function App() {
       campaignSelectPauseRef.current = false;
       engineRef.current?.popPause('modal');
     }
-  }, []);
+    // V1-hotfix: 选幕弹窗切回游玩时抹掉残留按钮焦点。
+    blurActiveElement();
+  }, [blurActiveElement]);
 
   /** E2-b: launch a campaign act from the title campaign select. */
   const handleStartCampaignAct = useCallback((act: number) => {
@@ -150,8 +159,9 @@ export default function App() {
     setActiveEvent(null);
     lastActiveScreenRef.current = 'PLAYING';
     setScreen('PLAYING');
+    blurActiveElement(); // V1-hotfix: 进战斗前抹掉残留按钮焦点
     engineRef.current?.startCampaignAct(act, metaRef.current.heritageRelics);
-  }, []);
+  }, [blurActiveElement]);
 
   /** Cutscene ↔ BuildManager mutex: when the perk 3-choice closes, release
    * the director gate so queued cutscene starts fire. */
@@ -420,13 +430,29 @@ export default function App() {
       setScreen('HUB');
     });
     // V1-D: 圣所 Boss Rush 门直接开连战 run —— 同步切到 PLAYING 屏。
+    // V1-hotfix：补齐 lastActiveScreenRef（此前漏更 → 暂停恢复掉回 HUB）
+    // 与 campaignSelectOpen 关闭。
     const unsubRush = gameBus.on('bossrush:started', () => {
-      setMapOpen(false);
+      lastActiveScreenRef.current = 'PLAYING';
+      setScreen('PLAYING');
       setHubModal(null);
+      setMapOpen(false);
+      setCampaignSelectOpen(false);
       setPerkOffer(null);
       setActiveEvent(null);
       setRunSummary(null);
+    });
+    // V1-hotfix：任意新局（含圣所门直进地牢）都同步 PLAYING 屏 + 关全部
+    // 弹窗 —— 此前圣所门直进不切屏，暂停恢复后掉回 HUB。
+    const unsubRun = gameBus.on('run:started', () => {
+      lastActiveScreenRef.current = 'PLAYING';
       setScreen('PLAYING');
+      setHubModal(null);
+      setMapOpen(false);
+      setCampaignSelectOpen(false);
+      setPerkOffer(null);
+      setActiveEvent(null);
+      setRunSummary(null);
     });
 
     // DEV-only M2/E2 screenshot/debug hooks (stripped from production builds).
@@ -587,6 +613,7 @@ export default function App() {
       unsubInvClosed();
       unsubHub();
       unsubRush();
+      unsubRun();
       achievementManagerRef.current?.dispose();
       achievementManagerRef.current = null;
       gameBus.clear();
@@ -636,7 +663,8 @@ export default function App() {
   const handleInventoryClose = useCallback(() => {
     engineRef.current?.closeInventory();
     setInventoryOpen(false);
-  }, []);
+    blurActiveElement(); // V1-hotfix: 关背包切回游玩时抹掉残留按钮焦点
+  }, [blurActiveElement]);
 
   /** V1-B: start today's daily challenge (Act 03 gate checked engine-side). */
   const handleStartDailyRun = useCallback(() => {
@@ -647,8 +675,9 @@ export default function App() {
     setActiveEvent(null);
     lastActiveScreenRef.current = 'PLAYING';
     setScreen('PLAYING');
+    blurActiveElement(); // V1-hotfix: 进战斗前抹掉残留按钮焦点
     engineRef.current?.startDailyRun();
-  }, []);
+  }, [blurActiveElement]);
 
   const handleStartRun = useCallback((startFloorIndex: number = 0, startingCoins: number = 0) => {
     // Prologue fires first; the act-1 intro arrives via floor:entered during
@@ -661,8 +690,9 @@ export default function App() {
     setActiveEvent(null);
     lastActiveScreenRef.current = 'PLAYING';
     setScreen('PLAYING');
+    blurActiveElement(); // V1-hotfix: 进战斗前抹掉残留按钮焦点
     engineRef.current?.startNewRun(startFloorIndex, startingCoins);
-  }, []);
+  }, [blurActiveElement]);
 
   const handleHubEnterCrypt = useCallback(() => {
     if (meta.unlockedBiomes.length > 1) {
@@ -707,7 +737,8 @@ export default function App() {
   const handleResume = useCallback(() => {
     engineRef.current?.popPause('pause');
     setScreen(lastActiveScreenRef.current);
-  }, []);
+    blurActiveElement(); // V1-hotfix: 恢复游玩时抹掉暂停菜单按钮焦点
+  }, [blurActiveElement]);
 
   const handleOpenHubModal = useCallback((modal: Exclude<HubModalType, null>) => {
     audio.uiClick();
@@ -719,7 +750,8 @@ export default function App() {
   const handleCloseHubModal = useCallback(() => {
     setHubModal(null);
     engineRef.current?.popPause('modal');
-  }, []);
+    blurActiveElement(); // V1-hotfix: 关圣所弹窗切回游玩时抹掉残留焦点
+  }, [blurActiveElement]);
 
   const handleToggleMap = useCallback(() => {
     if (screen !== 'PLAYING') return;
