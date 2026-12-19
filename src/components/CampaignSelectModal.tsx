@@ -487,7 +487,7 @@ export const CampaignSelectModal: React.FC<CampaignSelectModalProps> = ({
                 className={`px-3 py-2 flex items-center justify-between gap-2 border-2 transition-colors cursor-pointer text-left ${
                   isActive
                     ? 'weapon-slot-active text-[#fef08a]'
-                    : 'pixel-frame-dark text-[#cbd5e1] hover:border-[#64748b]'
+                    : 'pixel-frame-dark pixel-frame-hoverable text-[#cbd5e1]'
                 } ${!volUnlocked ? 'opacity-65' : ''}`}
               >
                 <div className="min-w-0">
@@ -540,20 +540,20 @@ export const CampaignSelectModal: React.FC<CampaignSelectModalProps> = ({
                 }}
                 aria-pressed={isSelected}
                 className={`relative flex flex-col justify-between gap-1.5 p-2.5 min-h-[96px] text-left transition-transform cursor-pointer focus-visible:outline-2 focus-visible:outline-[#fde047] ${
-                  isCurrent
-                    ? 'weapon-slot-active'
-                    : 'pixel-frame-dark'
-                } ${
                   isSelected
-                    ? 'ring-2 ring-[#fde047] -translate-y-0.5'
-                    : 'hover:border-[#94a3b8]'
+                    ? 'weapon-slot-active -translate-y-0.5'
+                    : isCurrent
+                      ? 'act-card-current pixel-frame-hoverable'
+                      : 'pixel-frame-dark pixel-frame-hoverable'
                 } ${!unlocked ? 'opacity-45' : ''}`}
               >
                 {/* Top row: Act number + status */}
                 <div className="flex items-center justify-between gap-1 w-full">
                   <span
                     className="font-pixel-display text-[10px] tabular-nums"
-                    style={{ color: isCurrent ? '#fde047' : activeVolMeta.accent }}
+                    style={{
+                      color: isSelected ? '#fde047' : isCurrent ? '#7dd3fc' : activeVolMeta.accent,
+                    }}
                   >
                     ACT {String(actNum).padStart(2, '0')}
                   </span>
@@ -595,7 +595,7 @@ export const CampaignSelectModal: React.FC<CampaignSelectModalProps> = ({
 
                 {/* Bottom: Current tag / best time / floor count */}
                 <div className="flex items-center justify-between gap-1 text-[10px] font-pixel-ui text-[#94a3b8] tabular-nums">
-                  <span>
+                  <span className={isCurrent ? 'text-[#7dd3fc]' : undefined}>
                     {isCurrent
                       ? isZh
                         ? '★ 当前幕'

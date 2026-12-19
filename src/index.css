@@ -138,6 +138,58 @@
     0 4px 10px rgba(0, 0, 0, 0.65);
 }
 
+/* ── CampaignSelectModal：幕卡 / 卷 Tab 的交互态 ──
+ * .pixel-frame-dark 的原生 border / box-shadow 优先级高于 Tailwind utilities
+ * （无层级样式压过 @layer utilities），hover:border-* 与 ring-* 会被整体吞掉，
+ * 导致战役选幕悬停/点选毫无视觉反馈。这里给深色像素框定义显式 hover 态与
+ * 当前存档幕态；点选高亮仍走 .weapon-slot-active 金框（isSelected 驱动）。
+ * 注意：只供 CampaignSelectModal 使用，勿在其他组件套用（避免全局波及）。 */
+.act-card-current,
+.pixel-frame-hoverable {
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    transform 120ms ease,
+    translate 120ms ease;
+}
+
+/* 悬停：亮边框 #cbd5e1 + 背景提亮 + 轻微外光晕，滑过即肉眼可见 */
+.pixel-frame-hoverable:hover:not(:disabled) {
+  border-color: #cbd5e1;
+  background: linear-gradient(180deg, #2f3448 0%, #1e2233 60%, #161a29 100%);
+  box-shadow:
+    inset 0 2px 0 #8b93b2,
+    inset 2px 0 0 #5d6584,
+    inset -2px 0 0 #3d4460,
+    inset 0 -2px 0 #2c3247,
+    0 0 0 2px rgba(203, 213, 225, 0.3),
+    0 0 16px rgba(148, 163, 184, 0.28),
+    0 6px 14px rgba(0, 0, 0, 0.72),
+    0 3px 0 rgba(0, 0, 0, 0.78);
+}
+
+/* 当前存档幕（未被选中）：柔和青色描边 + 青 glow，
+ * 与选中金框（.weapon-slot-active）构成双色系统，绝不混淆 */
+.act-card-current {
+  background: linear-gradient(180deg, #232b3e 0%, #161a2b 60%, #101320 100%);
+  border: 3px solid #155e75;
+  box-shadow:
+    inset 0 2px 0 #55707f,
+    inset 2px 0 0 #3c5566,
+    inset -2px 0 0 #29394a,
+    inset 0 -2px 0 #1e2a3a,
+    0 0 10px rgba(34, 211, 238, 0.2),
+    0 6px 14px rgba(0, 0, 0, 0.72),
+    0 3px 0 rgba(0, 0, 0, 0.78);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .act-card-current,
+  .pixel-frame-hoverable {
+    transition: none;
+  }
+}
+
 .pixel-buff-slot {
   background: linear-gradient(180deg, #1b171c 0%, #0f0d12 100%);
   border: 2px solid #c99762;
