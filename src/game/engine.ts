@@ -7,7 +7,21 @@ import {
 } from './characterRig';
 import { computePlayerStats, computeRunStats, RARITY_COLORS, STAGES, TILE_SIZE, WEAPON_MAP, WEAPONS } from './data';
 import { BuildManager, type BuildEffect, type DamageTargetCtx } from './build/buildManager';
-import { buildHubWorld, GeneratedFloor, generateDungeonFloor, generateCampaignFloor } from './dungeon';
+import { buildBossRushArena, buildHubWorld, GeneratedFloor, generateDungeonFloor, generateCampaignFloor } from './dungeon';
+import { isAdvancedMechanic, resolveHeroSkill, type HeroSkillBranchDef } from './heroes/skillBranches';
+import {
+  BOSS_RUSH_VOL1,
+  bossRushClearBonusGems,
+  bossRushSupplyIndex,
+  effectiveOathLevel,
+  isBossRushVol1Unlocked,
+  isOathUnlocked,
+  normalizeOathLevel,
+  oathDamageBonus,
+  oathLevelDef,
+  OATH_MAX_LEVEL,
+  settleBossRushRecord,
+} from './modes/oathAndRush';
 import {
   ELITE_AFFIX_BY_ID,
   eliteDamageTakenMult,
@@ -255,6 +269,9 @@ export class GameEngine {
     dashDx: 0,
     dashDy: 0,
     hasteTimer: 0,
+    /** V1-D: active haste potency (branch A defaults; branch B overrides). */
+    hasteSpeedMult: 1.38,
+    hasteFireMult: 1.45,
     skillAnimTimer: 0,
     iFrames: 0,
     hitFlash: 0,
@@ -304,6 +321,14 @@ export class GameEngine {
   /** Per-boss catalog runtime (patternRunner) keyed by enemy id. */
   private bossPatterns = new Map<number, BossPatternRuntime>();
   private bossCatalogByKey = new Map<number, BossCatalogEntry>();
+
+  /* -------- V1-D modes: 誓约阶梯 + 第一卷 Boss Rush -------- */
+  /** 本局生效誓约等级（run 启动时由 effectiveOathLevel 落定，局中不热改）。 */
+  private runOathLevel = 0;
+  /** Boss Rush vol-1 连战状态（null = 非 rush 局）。 */
+  private bossRush: { bossKeys: string[]; index: number; startMs: number; supplyDone: boolean } | null = null;
+  /** Rush 通关奖金（finishRun 的 bonusGems 数据源；非 rush 局为 null）。 */
+  private rushClearBonusGems: number | null = null;
 
   /* -------- V1-A M3 wiring: shrines / forge / cat evolution -------- */
   /** Answered shrines this run (pray OR smash — no second visit). */
@@ -459,6 +484,8 @@ export class GameEngine {
       this.player.energy = this.player.maxEnergy;
       this.player.dashCooldown = 0;
       this.player.hasteTimer = 0;
+      this.player.hasteSpeedMult = 1.38;
+      this.player.hasteFireMult = 1.45;
       const starter = WEAPON_MAP[meta.equippedStarter] || WEAPON_MAP.rusty_revolver;
       const heroSec = WEAPON_MAP[stats.hero.secondaryWeaponId] || WEAPON_MAP.butchers_knife;
       const secondary =
@@ -564,6 +591,8 @@ export class GameEngine {
     this.mode = 'PLAYING';
     this.floorIndex = startFloorIndex;
     this.resetRunWiringState();
+    // V1-D: oath level locks in at run start (unlocked post-vol-1 only).
+    this.runOathLevel = effectiveOathLevel(this.meta);
     // V1-B: fold the equipped armor/accessories into the run bag
     // (BUILD_CAPS clamping + segment snapshots apply automatically).
     this.build.setRunModifiers('equipment', activeEquipmentModifiers(this.inventoryState()));
@@ -597,6 +626,8 @@ export class GameEngine {
     this.player.dashCooldown = 0;
     this.player.dashMaxCooldown = stats.dashCooldown;
     this.player.hasteTimer = 0;
+    this.player.hasteSpeedMult = 1.38;
+    this.player.hasteFireMult = 1.45;
     this.player.skillAnimTimer = 0;
     this.player.iFrames = 0;
     this.player.critFrenzyTimer = 0;
@@ -647,6 +678,8 @@ export class GameEngine {
     this.campaignAct = act;
     this.campaignBossKey = actBossKey(act) ?? ACT_BUNDLES_BY_ACT[act]?.boss?.id ?? null;
     this.resetRunWiringState();
+    // V1-D: oath level locks in at run start (unlocked post-vol-1 only).
+    this.runOathLevel = effectiveOathLevel(this.meta);
     this.runCoins = 0;
     this.runGems = 0;
     this.runKills = 0;
@@ -677,6 +710,8 @@ export class GameEngine {
     this.player.dashCooldown = 0;
     this.player.dashMaxCooldown = stats.dashCooldown;
     this.player.hasteTimer = 0;
+    this.player.hasteSpeedMult = 1.38;
+    this.player.hasteFireMult = 1.45;
     this.player.skillAnimTimer = 0;
     this.player.iFrames = 0;
     this.player.critFrenzyTimer = 0;
@@ -880,6 +915,9 @@ export class GameEngine {
     this.affixCritEnergyCd.clear();
     this.build.setRunModifiers('shrine', []);
     this.build.setRunModifiers('affix', []);
+    // V1-D: stale rush state must never leak into the next run
+    this.bossRush = null;
+    this.rushClearBonusGems = null;
     // V1-B: stale equipment/daily bags must never leak into the next run
     // (the fresh bags are re-folded right after by the run starters).
     this.build.setRunModifiers('equipment', []);
@@ -1444,6 +1482,168 @@ export class GameEngine {
     };
   }
 
+  /* --------------- V1-D modes: 誓约碑 / Boss Rush 入口 --------------- */
+
+  /** 圣所「誓约碑」循环调档（0→1→…→5→0），写 meta.oathLevel（通关第一卷解锁）。 */
+  private cycleOathAtHub(): void {
+    if (this.mode !== 'HUB') return;
+    if (!isOathUnlocked(this.meta)) {
+      audio.uiClick();
+      this.addFloatingText(
+        this.player.x,
+        this.player.y - 44,
+        getLanguage() === 'zh' ? '通关第一卷后解锁' : 'CLEAR VOLUME I TO UNLOCK',
+        '#94a3b8',
+        1.5,
+      );
+      this.spawnBurst(this.player.x, this.player.y - 8, '#64748b', 6, 60);
+      return;
+    }
+    const next = (normalizeOathLevel(this.meta.oathLevel) + 1) % (OATH_MAX_LEVEL + 1);
+    const def = oathLevelDef(next);
+    const updatedMeta: MetaProgress = { ...this.meta, oathLevel: next };
+    this.meta = updatedMeta;
+    this.callbacks.onMetaUpdate(updatedMeta);
+    audio.upgradeBuy();
+    const zh = getLanguage() === 'zh';
+    const effectBits = [
+      `HP ×${def.enemyHpMult.toFixed(2)}`,
+      `SPD ×${def.projSpeedMult.toFixed(2)}`,
+      `★ +${Math.round(def.eliteChanceAdd * 100)}%`,
+      `◆ ×${def.gemRewardMult.toFixed(2)}`,
+      def.bossEliteDamageBonus > 0 ? (zh ? '首领/精英伤 +1' : 'BOSS/ELITE +1') : null,
+      def.normalDamageBonus > 0 ? (zh ? '常规伤 +1' : 'NORMAL +1') : null,
+    ].filter(Boolean);
+    this.showBanner(
+      zh ? def.name.zh : def.name.en,
+      effectBits.join(' · '),
+      3.2,
+    );
+    this.spawnShockwave(this.player.x, this.player.y, 66, next > 0 ? '#ef4444' : '#38bdf8', 0.34, 4);
+    this.emitHud();
+  }
+
+  /**
+   * 圣所「Boss Rush 门」→ 第一卷连战（Act 01–10 全部 10 位 Boss，通关 Act 10
+   * 解锁）。走 startNewRun 复用全部 run 复位逻辑，随后落位单间竞技场。
+   */
+  public startBossRushVol1(): boolean {
+    if (!isBossRushVol1Unlocked(this.meta)) return false;
+    const rushDef = BOSS_RUSH_VOL1;
+    if (rushDef.bossKeys.length === 0) return false;
+    this.startNewRun(0, 0); // resets run wiring (incl. stale rush state) + oath lock-in
+    const headEntry = bossEntry(rushDef.bossKeys[0]);
+    this.floor = buildBossRushArena(headEntry?.name ?? 'BOSS RUSH', headEntry?.subtitle ?? '');
+    this.campaignBossKey = rushDef.bossKeys[0];
+    this.bossRush = { bossKeys: rushDef.bossKeys, index: 0, startMs: performance.now(), supplyDone: false };
+    this.player.x = this.floor.spawnX;
+    this.player.y = this.floor.spawnY;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.shield = this.player.maxShield;
+    this.pet.x = this.player.x - 24;
+    this.pet.y = this.player.y + 8;
+    this.camX = this.player.x;
+    this.camY = this.player.y;
+    audio.setMusicTrack('dungeon');
+    const zh = getLanguage() === 'zh';
+    this.showBanner(
+      zh ? rushDef.name.zh : rushDef.name.en,
+      zh ? `10 位卷一 Boss 连战 · 第 5 位后补给 · 当前誓约 ${this.runOathLevel}` : `10 vol-1 bosses · supply after #5 · oath ${this.runOathLevel}`,
+      3.4,
+    );
+    gameBus.emit('bossrush:started', { bossCount: rushDef.bossKeys.length, oathLevel: this.runOathLevel });
+    this.emitHud();
+    return true;
+  }
+
+  /** Boss kill in a rush run → next boss / mid supply / final settle. */
+  private advanceBossRush(): void {
+    const rush = this.bossRush;
+    if (!rush) return;
+    // 清屏敌方弹幕（连战间隔仁慈）
+    this.projectiles = this.projectiles.filter((pr) => pr.fromPlayer);
+    rush.index += 1;
+
+    if (rush.index >= rush.bossKeys.length) {
+      // ---- 终盘结算：记录最佳秒数 + 胜利结算 ----
+      const secs = Math.max(1, Math.round((performance.now() - rush.startMs) / 1000));
+      const prev = this.meta.bossRushBestSeconds?.[BOSS_RUSH_VOL1.id];
+      const best = settleBossRushRecord(prev, secs);
+      const updatedMeta: MetaProgress = {
+        ...this.meta,
+        bossRushBestSeconds: { ...(this.meta.bossRushBestSeconds ?? {}), [BOSS_RUSH_VOL1.id]: best },
+      };
+      this.meta = updatedMeta;
+      this.callbacks.onMetaUpdate(updatedMeta);
+      this.rushClearBonusGems = bossRushClearBonusGems(secs, prev);
+      const zh = getLanguage() === 'zh';
+      this.showBanner(
+        zh ? `BOSS RUSH 通关 · ${secs} 秒` : `BOSS RUSH CLEAR · ${secs}s`,
+        prev === undefined || best < prev
+          ? zh ? '新纪录！' : 'NEW RECORD!'
+          : zh ? `最佳 ${best} 秒` : `BEST ${best}s`,
+        3.6,
+      );
+      this.bossRush = null;
+      this.finishRun(true);
+      return;
+    }
+
+    // ---- 中场补给：第 supplyIndex 位 Boss 后（回满 + 三选一）----
+    if (rush.index === bossRushSupplyIndex(BOSS_RUSH_VOL1) && !rush.supplyDone) {
+      rush.supplyDone = true;
+      this.player.hp = this.player.maxHp;
+      this.player.shield = this.player.maxShield;
+      this.player.energy = this.player.maxEnergy;
+      this.player.iFrames = Math.max(this.player.iFrames, 1.0);
+      const offer = this.build.offerPerkChoices('boss');
+      if (offer) {
+        this.pushPause('perk');
+        gameBus.emit('perk:offer', offer);
+      }
+      const zh = getLanguage() === 'zh';
+      this.showBanner(zh ? '中场补给' : 'SUPPLY DROP', zh ? '状态回满 · 三选一强化' : 'Fully restored · pick 1 of 3', 2.8);
+    }
+
+    // ---- 下一场 Boss ----
+    const nextKey = rush.bossKeys[rush.index];
+    this.campaignBossKey = nextKey;
+    const room = this.floor.rooms.find((r) => r.type === 'boss');
+    if (room) this.spawnBoss(room);
+    const entry = bossEntry(nextKey);
+    const zh = getLanguage() === 'zh';
+    this.showBanner(
+      `${rush.index + 1} / ${rush.bossKeys.length} · ${entry?.name ?? nextKey}`,
+      entry?.subtitle ?? '',
+      2.8,
+    );
+    audio.bossIntro();
+    audio.setMusicTrack('boss');
+    if (entry) {
+      this.bossIntro = {
+        bossType: 'boss_warden',
+        name: entry.name,
+        subtitle: entry.subtitle,
+        accentColor: entry.accentColor,
+      };
+      this.bossIntroTimer = 2.1;
+    }
+    this.emitHud();
+  }
+
+  /** DEV/QA: live rush snapshot. */
+  public devBossRushInfo(): Record<string, unknown> {
+    return {
+      unlocked: isBossRushVol1Unlocked(this.meta),
+      active: this.bossRush !== null,
+      index: this.bossRush?.index ?? null,
+      supplyDone: this.bossRush?.supplyDone ?? null,
+      oath: this.runOathLevel,
+      best: this.meta.bossRushBestSeconds?.[BOSS_RUSH_VOL1.id] ?? null,
+    };
+  }
+
   /** DEV staging: grant a bag equipment id (screenshot/QA hooks). */
   public devGrantEquipment(itemId: string): string {
     const res = grantLootItem(this.inventoryState(), { kind: 'equipment', id: itemId });
@@ -1531,7 +1731,14 @@ export class GameEngine {
   public triggerSkill() {
     if (this.isPaused || this.mode === 'TITLE_MENU') return;
     if (this.player.dashCooldown > 0 || this.player.dashTimer > 0) return;
-    this.tryDash();
+    // V1-D: 圣所英雄台二选一 —— 分支 B 走数据驱动的 castAdvancedSkill，
+    // 分支 A 保持 legacy per-hero 行为（resolveHeroSkill absent → A）。
+    const branchSkill = resolveHeroSkill(this.meta.selectedHero, this.meta.heroSkillChoice?.[this.meta.selectedHero]);
+    if (isAdvancedMechanic(branchSkill.mechanic)) {
+      this.castAdvancedSkill(branchSkill);
+    } else {
+      this.tryDash();
+    }
     gameBus.emit('skill:cast', { heroId: this.meta.selectedHero });
     // M2 on_skill_cast: soul_lantern / echo_sigil / eclipse_idol
     this.runBuildEffects(this.build.onSkillCast(), { x: this.player.x, y: this.player.y });
@@ -1573,6 +1780,8 @@ export class GameEngine {
     this.player.pumpTimer = 0;
     this.player.meleeSwingTimer = 0;
     this.player.hasteTimer = 0;
+    this.player.hasteSpeedMult = 1.38;
+    this.player.hasteFireMult = 1.45;
     this.player.skillAnimTimer = 0;
     this.player.facing = 1;
     this.player.aimAngle = 0;
@@ -1847,6 +2056,9 @@ export class GameEngine {
         this.player.dashTimer = 0.16;
         this.player.iFrames = Math.max(this.player.iFrames, 0.22);
         this.player.hasteTimer = 3.2;
+        // V1-D: branch-A haste potency pinned (branch B may have changed it last cast)
+        this.player.hasteSpeedMult = 1.38;
+        this.player.hasteFireMult = 1.45;
         audio.dash();
         audio.pickupWeapon();
         this.spawnShockwave(this.player.x, this.player.y, 58, '#38bdf8', 0.28, 3);
@@ -2059,6 +2271,274 @@ export class GameEngine {
     this.emitHud();
   }
 
+  /**
+   * V1-D: 分支 B（进阶主动技）统一执行器 — 数据驱动的单一 switch，
+   * 参数读 `skill.params`（heroes/skillBranches.ts），引擎不加 per-hero 常量。
+   * 冷却已由 computePlayerStats（分支 cooldown）折进 dashMaxCooldown。
+   */
+  private castAdvancedSkill(skill: HeroSkillBranchDef) {
+    const stats = this.runStats();
+    const p = this.player;
+    const zh = getLanguage() === 'zh';
+    const P = skill.params;
+
+    // 位移/朝向与 tryDash 同源：无输入时朝准星。
+    let dx = 0;
+    let dy = 0;
+    if (this.heldKeys.has('KeyW') || this.heldKeys.has('ArrowUp')) dy -= 1;
+    if (this.heldKeys.has('KeyS') || this.heldKeys.has('ArrowDown')) dy += 1;
+    if (this.heldKeys.has('KeyA') || this.heldKeys.has('ArrowLeft')) dx -= 1;
+    if (this.heldKeys.has('KeyD') || this.heldKeys.has('ArrowRight')) dx += 1;
+    if (dx === 0 && dy === 0) {
+      dx = Math.cos(p.aimAngle);
+      dy = Math.sin(p.aimAngle);
+    } else {
+      const len = Math.hypot(dx, dy);
+      dx /= len;
+      dy /= len;
+    }
+
+    p.dashCooldown = p.dashMaxCooldown;
+    p.skillAnimTimer = 0.42;
+    audio.dash();
+
+    switch (skill.mechanic) {
+      case 'bulwark_aegis': {
+        // 铁骑士·磐壁圣盾：原地举盾 —— +护盾 +无敌 +清弹 +震波
+        p.iFrames = Math.max(p.iFrames, P.iframes ?? 0.4);
+        p.shield = Math.min(p.maxShield, p.shield + (P.shieldGain ?? 2));
+        p.shieldRegenTimer = 0;
+        const clearR = P.clearRadius ?? 110;
+        this.projectiles = this.projectiles.filter((pr) => {
+          if (pr.fromPlayer) return true;
+          if (Math.hypot(pr.x - p.x, pr.y - p.y) <= clearR) {
+            this.spawnBurst(pr.x, pr.y, '#fde68a', 3, 60);
+            return false;
+          }
+          return true;
+        });
+        const slamDmg = Math.round((P.shockwaveDamage ?? 12) * stats.damageMult);
+        for (const e of this.enemies) {
+          if (e.entityClass === 'npc') continue;
+          const dist = Math.hypot(e.x - p.x, e.y - p.y);
+          if (dist <= (P.shockwaveRadius ?? 88) + e.radius) {
+            const ang = Math.atan2(e.y - p.y, e.x - p.x);
+            this.damageEnemy(e, slamDmg, true, Math.cos(ang) * 220, Math.sin(ang) * 220);
+          }
+        }
+        this.spawnShockwave(p.x, p.y, P.shockwaveRadius ?? 88, '#fde047', 0.32, 4);
+        this.spawnBurst(p.x, p.y, '#f59e0b', 20, 130);
+        this.addFloatingText(p.x, p.y - 26, zh ? '磐壁圣盾！' : 'AEGIS BULWARK!', '#fde047', 1.05);
+        break;
+      }
+
+      case 'overdrive_rush': {
+        // 闪电突击手·极限超频：更短更猛的极速窗口
+        p.dashDx = dx;
+        p.dashDy = dy;
+        p.dashTimer = P.dashTime ?? 0.14;
+        p.iFrames = Math.max(p.iFrames, P.iframes ?? 0.2);
+        p.hasteTimer = P.hasteSeconds ?? 2.6;
+        p.hasteSpeedMult = P.hasteSpeedMult ?? 1.55;
+        p.hasteFireMult = P.hasteFireMult ?? 1.7;
+        audio.pickupWeapon();
+        this.spawnShockwave(p.x, p.y, 62, '#f43f5e', 0.26, 3);
+        this.spawnBurst(p.x, p.y, '#fb7185', 18, 140);
+        this.addFloatingText(p.x, p.y - 26, zh ? '极限超频！' : 'OVERDRIVE RUSH!', '#f43f5e', 1.0);
+        break;
+      }
+
+      case 'grand_aeon': {
+        // 唤灵召唤师·大祈唤裂空：更大清弹 + 更多穿透灵光
+        p.iFrames = Math.max(p.iFrames, P.iframes ?? 0.34);
+        p.shield = Math.min(p.maxShield, p.shield + (P.shieldGain ?? 3));
+        p.energy = Math.min(p.maxEnergy, p.energy + (P.energyGain ?? 40));
+        p.shieldRegenTimer = 0;
+        const clearR = P.clearRadius ?? 180;
+        this.projectiles = this.projectiles.filter((pr) => {
+          if (pr.fromPlayer) return true;
+          if (Math.hypot(pr.x - p.x, pr.y - p.y) <= clearR) {
+            this.spawnBurst(pr.x, pr.y, '#67e8f9', 3, 55);
+            return false;
+          }
+          return true;
+        });
+        const rayDmg = Math.round((P.rayDamage ?? 20) * stats.damageMult);
+        const rays = P.rays ?? 10;
+        for (let i = 0; i < rays; i++) {
+          const ang = p.aimAngle + ((i - (rays - 1) / 2) * Math.PI) / 3.2;
+          this.projectiles.push({
+            id: this.nextProjId++,
+            fromPlayer: true,
+            kind: 'homing',
+            x: p.x + Math.cos(ang) * 14,
+            y: p.y + Math.sin(ang) * 14,
+            vx: Math.cos(ang) * 330,
+            vy: Math.sin(ang) * 330,
+            radius: 5,
+            damage: rayDmg,
+            crit: false,
+            color: '#0ea5e9',
+            coreColor: '#e0f2fe',
+            life: 1.95,
+            maxLife: 1.95,
+            pierceLeft: P.rayPierce ?? 1,
+            blastRadius: 0,
+            homing: true,
+            hitIds: new Set(),
+          });
+        }
+        audio.roomClear();
+        this.spawnShockwave(p.x, p.y, clearR, '#22d3ee', 0.36, 4);
+        this.spawnShockwave(p.x, p.y, 78, '#fef08a', 0.28, 3);
+        this.spawnBurst(p.x, p.y, '#67e8f9', 24, 150);
+        this.addFloatingText(p.x, p.y - 26, zh ? '大祈唤·裂空！' : 'GRAND AEON REND!', '#67e8f9', 1.1);
+        break;
+      }
+
+      case 'crimson_execution': {
+        // 绯红浪人·绯红处刑：前冲突刺 + 落点重击
+        p.dashDx = dx;
+        p.dashDy = dy;
+        p.dashTimer = P.dashTime ?? 0.24;
+        p.iFrames = Math.max(p.iFrames, P.iframes ?? 0.35);
+        this.shakeMag = Math.max(this.shakeMag, 10);
+        const slamR = P.shockwaveRadius ?? 96;
+        const slamDmg = Math.round((P.shockwaveDamage ?? 26) * stats.damageMult);
+        for (const e of this.enemies) {
+          if (e.entityClass === 'npc') continue;
+          const dist = Math.hypot(e.x - p.x, e.y - p.y);
+          if (dist <= slamR + e.radius) {
+            const ang = Math.atan2(e.y - p.y, e.x - p.x);
+            this.damageEnemy(e, slamDmg, true, Math.cos(ang) * 260, Math.sin(ang) * 260);
+            e.slowTimer = Math.max(e.slowTimer, 1.2);
+          }
+        }
+        // 清除路径弹幕（处刑突进无视弹幕）
+        this.projectiles = this.projectiles.filter((pr) => {
+          if (pr.fromPlayer) return true;
+          if (Math.hypot(pr.x - p.x, pr.y - p.y) <= slamR) {
+            this.spawnBurst(pr.x, pr.y, '#f87171', 3, 60);
+            return false;
+          }
+          return true;
+        });
+        audio.explosion();
+        this.spawnShockwave(p.x, p.y, slamR, '#ef4444', 0.36, 5);
+        this.spawnShockwave(p.x, p.y, slamR * 0.6, '#fb923c', 0.26, 3);
+        this.spawnBurst(p.x, p.y + 6, '#f87171', 26, 175);
+        this.addFloatingText(p.x, p.y - 28, zh ? '绯红处刑！' : 'CRIMSON EXECUTION!', '#f87171', 1.1);
+        break;
+      }
+
+      case 'void_singularity': {
+        // 虚空奥术师·虚空奇点：穿透奥术弹环 + 原地缓速力场
+        p.iFrames = Math.max(p.iFrames, P.iframes ?? 0.24);
+        const orbDmg = Math.round((P.orbDamage ?? 16) * stats.damageMult);
+        const orbs = P.orbs ?? 12;
+        for (let i = 0; i < orbs; i++) {
+          const ang = p.aimAngle + (i * Math.PI * 2) / orbs;
+          this.projectiles.push({
+            id: this.nextProjId++,
+            fromPlayer: true,
+            kind: 'homing',
+            x: p.x + Math.cos(ang) * 14,
+            y: p.y + Math.sin(ang) * 14,
+            vx: Math.cos(ang) * 340,
+            vy: Math.sin(ang) * 340,
+            radius: 5,
+            damage: orbDmg,
+            crit: false,
+            color: '#7c3aed',
+            coreColor: '#ddd6fe',
+            life: 1.8,
+            maxLife: 1.8,
+            pierceLeft: P.orbPierce ?? 2,
+            blastRadius: 0,
+            homing: true,
+            hitIds: new Set(),
+          });
+        }
+        // 奇点缓速力场（瞬时施加 + 脉冲伤害；仅对敌人生效）
+        const fieldR = P.slowFieldRadius ?? 92;
+        const fieldSecs = P.slowFieldSeconds ?? 2.6;
+        const pulseDmg = Math.round((P.shockwaveDamage ?? 10) * stats.damageMult);
+        for (const e of this.enemies) {
+          if (e.entityClass === 'npc') continue;
+          if (Math.hypot(e.x - p.x, e.y - p.y) <= fieldR + e.radius) {
+            e.slowTimer = Math.max(e.slowTimer, fieldSecs);
+            this.damageEnemy(e, pulseDmg, false, 0, 0);
+            this.spawnBurst(e.x, e.y, '#a78bfa', 4, 70);
+          }
+        }
+        audio.shoot('homing');
+        this.spawnShockwave(p.x, p.y, fieldR, '#7c3aed', 0.4, 4);
+        this.spawnBurst(p.x, p.y, '#c4b5fd', 22, 140);
+        this.addFloatingText(p.x, p.y - 26, zh ? '虚空奇点！' : 'VOID SINGULARITY!', '#c4b5fd', 1.05);
+        break;
+      }
+
+      case 'machina_overload': {
+        // 机械调配师·机械过载：六向调合炸弹环 + 射速过载窗口
+        const bombDmg = Math.round((P.bombDamage ?? 12) * stats.damageMult);
+        const bombs = P.bombs ?? 6;
+        const specs: Array<{ kind: 'rocket' | 'cryo' | 'poison'; color: string; core: string }> = [
+          { kind: 'rocket', color: '#f97316', core: '#fef08a' },
+          { kind: 'cryo', color: '#38bdf8', core: '#e0f2fe' },
+          { kind: 'poison', color: '#4ade80', core: '#bbf7d0' },
+        ];
+        for (let i = 0; i < bombs; i++) {
+          const m = specs[i % specs.length];
+          const ang = (i * Math.PI * 2) / bombs;
+          this.projectiles.push({
+            id: this.nextProjId++,
+            fromPlayer: true,
+            kind: m.kind,
+            x: p.x + Math.cos(ang) * 12,
+            y: p.y + Math.sin(ang) * 12,
+            vx: Math.cos(ang) * 350,
+            vy: Math.sin(ang) * 350,
+            radius: 6,
+            damage: bombDmg,
+            crit: false,
+            color: m.color,
+            coreColor: m.core,
+            life: 1.1,
+            maxLife: 1.1,
+            pierceLeft: 0,
+            blastRadius: 62,
+            hitIds: new Set(),
+          });
+        }
+        // 射速过载窗口（移速不增益，走 hasteFireMult 通道）
+        p.hasteTimer = P.hasteSeconds ?? 1.8;
+        p.hasteSpeedMult = P.hasteSpeedMult ?? 1.0;
+        p.hasteFireMult = P.hasteFireMult ?? 1.35;
+        audio.shoot('rocket');
+        this.spawnShockwave(p.x, p.y, 58, '#4ade80', 0.28, 3);
+        this.spawnBurst(p.x, p.y, '#4ade80', 18, 135);
+        this.addFloatingText(p.x, p.y - 26, zh ? '机械过载！' : 'MACHINA OVERLOAD!', '#4ade80', 1.0);
+        break;
+      }
+
+      default:
+        // 未知 mechanic：安全回退为普通冲刺（不损失冷却帧）
+        p.dashDx = dx;
+        p.dashDy = dy;
+        p.dashTimer = 0.2;
+        p.iFrames = Math.max(p.iFrames, 0.26);
+        break;
+    }
+
+    // M2: skillPower amplifies the skill window (same as tryDash)
+    const sp = this.build.stats.skillPowerMult;
+    if (sp !== 1) {
+      p.dashTimer *= sp;
+      p.skillAnimTimer *= sp;
+    }
+    this.emitHud();
+  }
+
   private handleInteract() {
     // V1-B: 锈蚀开锁器 — [E] at a secret wall picks the lock (暗门/免费宝箱房).
     const wall = this.floor.props.find(
@@ -2117,6 +2597,28 @@ export class GameEngine {
           audio.roomClear();
           this.startNewRun(0, 0);
         }
+        return;
+      }
+      // V1-D: 圣所誓约碑 — 誓约 0–5 循环调档（通关第一卷解锁）
+      if (prop.interactAction === 'cycle_oath') {
+        this.cycleOathAtHub();
+        return;
+      }
+      // V1-D: 圣所 Boss Rush 门 — 第一卷 10 Boss 连战（通关 Act 10 解锁）
+      if (prop.interactAction === 'start_boss_rush') {
+        if (!isBossRushVol1Unlocked(this.meta)) {
+          audio.uiClick();
+          this.addFloatingText(
+            this.player.x,
+            this.player.y - 44,
+            getLanguage() === 'zh' ? '通关第一卷（Act 10）后开启' : 'CLEAR ACT 10 TO OPEN',
+            '#94a3b8',
+            1.5,
+          );
+          return;
+        }
+        audio.roomClear();
+        this.startBossRushVol1();
         return;
       }
       if (prop.interactAction === 'open_chest' && !prop.opened) {
@@ -3255,13 +3757,23 @@ export class GameEngine {
           audio.setMusicTrack('boss');
           const bType = this.floor.bossType || 'boss_warden';
           gameBus.emit('boss:intro', { bossKey: bType, floorId: this.floorIdOf(this.floorIndex) });
+          // V1-D: catalog boss (campaign act boss / rush sequence) shows its real
+          // name; legacy arena path keeps the tBoss table.
+          const catEntry = bossEntry(this.campaignBossKey);
           const bLoc = tBoss(bType);
-          this.bossIntro = {
-            bossType: bType,
-            name: bLoc.name,
-            subtitle: bLoc.subtitle,
-            accentColor: this.floor.biome.accent,
-          };
+          this.bossIntro = catEntry
+            ? {
+                bossType: bType,
+                name: catEntry.name,
+                subtitle: catEntry.subtitle,
+                accentColor: catEntry.accentColor,
+              }
+            : {
+                bossType: bType,
+                name: bLoc.name,
+                subtitle: bLoc.subtitle,
+                accentColor: this.floor.biome.accent,
+              };
           this.bossIntroTimer = 2.1;
           this.spawnBoss(currentRoom);
         } else {
@@ -3322,6 +3834,9 @@ export class GameEngine {
       campaign && room.maxWaves > 0 && room.wave === room.maxWaves && this.campaignEliteRooms.has(room.id);
     // V1-B daily 'mod:extraElites': extra elites join the elite wave.
     const extraElites = this.dailyFactors ? this.dailyParams.extraElites : 0;
+    // V1-D 誓约精英率：非精英房的每波末位按阶梯概率追加 1 只精英。
+    const oathEliteRoll =
+      !eliteWave && this.runOathLevel > 0 && Math.random() < oathLevelDef(this.runOathLevel).eliteChanceAdd;
 
     const biomePools: Record<string, EnemyType[]> = {
       catacombs: ['goblin_grunt', 'goblin_sniper', 'bone_knight', 'slime_bomber'],
@@ -3334,6 +3849,7 @@ export class GameEngine {
       const type = pool[Math.floor(Math.random() * pool.length)];
       const pos = this.findSafeSpawnInRoom(room);
       if (eliteWave && i >= count - 1 - extraElites) this.spawnElite(type, pos.x, pos.y, room.id);
+      else if (oathEliteRoll && i === count - 1) this.spawnElite(type, pos.x, pos.y, room.id);
       else this.createEnemy(type, pos.x, pos.y, room.id);
     }
 
@@ -3433,12 +3949,16 @@ export class GameEngine {
     };
 
     const cfg = configs[type];
-    const maxHp =
+    let maxHp =
       spawnOpts.hpOverride !== undefined
         ? Math.round(spawnOpts.hpOverride)
         : cfg.isBoss
           ? cfg.hp
           : Math.round(cfg.hp * scale * (spawnOpts.hpMul ?? 1));
+    // V1-D 誓约敌血阶梯（story npc 不吃誓约；Boss 的 hpOverride 也吃）。
+    if (spawnOpts.entityClass !== 'npc' && this.runOathLevel > 0) {
+      maxHp = Math.round(maxHp * oathLevelDef(this.runOathLevel).enemyHpMult);
+    }
     const speed = Math.round(spawnOpts.speedOverride ?? cfg.speed * (spawnOpts.speedMul ?? 1));
     const radius = spawnOpts.radiusOverride ?? cfg.radius * (spawnOpts.scaleMult ?? 1);
 
@@ -3549,7 +4069,10 @@ export class GameEngine {
     const cx = (room.tx + room.tw / 2) * TILE_SIZE;
     const cy = (room.ty + room.th / 2) * TILE_SIZE;
 
-    if (room.type === 'portal' || room.type === 'boss') {
+    // V1-D Boss Rush：连战房不清出出口门/宝箱（补给只在第 5 位 Boss 后）。
+    if (this.bossRush && room.type === 'boss') {
+      // no portal / boss chest — the rush keeps moving
+    } else if (room.type === 'portal' || room.type === 'boss') {
       this.floor.props.push({
         id: this.nextEntityId++ + 50000,
         type: 'portal_exit',
@@ -3697,11 +4220,13 @@ export class GameEngine {
                 color,
                 radius,
                 kind === 'needle' ? 'enemy_needle' : kind === 'fire' ? 'enemy_fire' : kind === 'ice' ? 'enemy_ice_scythe' : 'enemy_orb',
+                0,
+                'boss',
               ),
             summon: (type, sx, sy) => {
               if (this.enemies.length < 14) this.createEnemy(type as EnemyType, sx, sy, e.roomId);
             },
-            damagePlayer: (amount) => this.damagePlayer(amount),
+            damagePlayer: (amount) => this.damagePlayer(amount + oathDamageBonus(this.runOathLevel, 'boss')),
             onPhaseChange: (phaseIdx) => {
               this.spawnShockwave(e.x, e.y, 90, entry.accentColor, 0.45, 5);
               e.enraged = phaseIdx >= entry.phases.length - 1;
@@ -3727,7 +4252,7 @@ export class GameEngine {
         const extra = eliteExtraBullets(e.affixes ?? []);
         if (extra > 0 && e.attackCooldown <= 0 && dist < 460) {
           for (let i = 0; i < extra; i++) {
-            this.spawnEnemyBullet(e.x, e.y, angleToPlayer + (i - (extra - 1) / 2) * 0.22, 235, 1, '#fbbf24', 4, 'enemy_needle');
+            this.spawnEnemyBullet(e.x, e.y, angleToPlayer + (i - (extra - 1) / 2) * 0.22, 235, 1, '#fbbf24', 4, 'enemy_needle', 0, e.entityClass);
           }
           e.attackCooldown = 1.7;
         }
@@ -3833,7 +4358,7 @@ export class GameEngine {
             });
           }
           if (dist < e.radius + this.player.radius + 4) {
-            this.damagePlayer(1);
+            this.damagePlayer(1 + oathDamageBonus(this.runOathLevel, e.entityClass));
           }
           if (e.stateTimer <= 0) {
             e.state = 'chase';
@@ -3859,7 +4384,7 @@ export class GameEngine {
               this.killEnemy(e);
               continue;
             } else {
-              this.damagePlayer(1);
+              this.damagePlayer(1 + oathDamageBonus(this.runOathLevel, e.entityClass));
             }
           }
 
@@ -3914,7 +4439,7 @@ export class GameEngine {
   private executeEnemyAttack(e: EnemyEntity, angleToPlayer: number) {
     e.attackAnim = 1.0;
     if (e.type === 'goblin_grunt') {
-      this.spawnEnemyBullet(e.x, e.y, angleToPlayer, 210, 1, '#f97316', 4);
+      this.spawnEnemyBullet(e.x, e.y, angleToPlayer, 210, 1, '#f97316', 4, 'enemy_orb', 0, e.entityClass);
       this.spawnBurst(e.x + Math.cos(angleToPlayer) * 10, e.y + Math.sin(angleToPlayer) * 10, '#fb923c', 4, 65);
     } else if (e.type === 'goblin_sniper') {
       const mx = e.x + Math.cos(e.aimAngle) * 14;
@@ -3928,7 +4453,7 @@ export class GameEngine {
         maxLife: 0.08,
         size: 7,
       });
-      this.spawnEnemyBullet(mx, my, e.aimAngle, 390, 2, '#ef4444', 5, 'enemy_needle');
+      this.spawnEnemyBullet(mx, my, e.aimAngle, 390, 2, '#ef4444', 5, 'enemy_needle', 0, e.entityClass);
     } else if (e.type === 'bone_knight') {
       e.state = 'charge';
       e.stateTimer = 0.35;
@@ -3937,21 +4462,21 @@ export class GameEngine {
     } else if (e.type === 'flame_imp') {
       this.spawnImpactFlash(e.x + Math.cos(angleToPlayer) * 10, e.y, '#fb923c', 12);
       for (let i = -1; i <= 1; i++) {
-        this.spawnEnemyBullet(e.x, e.y, angleToPlayer + i * 0.24, 215, 1, '#f97316', 5, 'enemy_fire');
+        this.spawnEnemyBullet(e.x, e.y, angleToPlayer + i * 0.24, 215, 1, '#f97316', 5, 'enemy_fire', 0, e.entityClass);
       }
     } else if (e.type === 'frost_mage') {
       this.spawnShockwave(e.x, e.y, 34, '#38bdf8', 0.28, 2.5);
       const count = 8;
       const offset = Math.random() * Math.PI;
       for (let i = 0; i < count; i++) {
-        this.spawnEnemyBullet(e.x, e.y, offset + (i * Math.PI * 2) / count, 185, 1, '#38bdf8', 5, 'enemy_ice_scythe');
+        this.spawnEnemyBullet(e.x, e.y, offset + (i * Math.PI * 2) / count, 185, 1, '#38bdf8', 5, 'enemy_ice_scythe', 0, e.entityClass);
       }
     } else if (e.type === 'cursed_turret') {
       this.spawnShockwave(e.x, e.y - 4, 30, '#c084fc', 0.25, 2.5);
       e.patternIndex++;
       const offset = e.patternIndex * 0.38;
       for (let i = 0; i < 4; i++) {
-        this.spawnEnemyBullet(e.x, e.y, offset + (i * Math.PI) / 2, 180, 1, '#c084fc', 5);
+        this.spawnEnemyBullet(e.x, e.y, offset + (i * Math.PI) / 2, 180, 1, '#c084fc', 5, 'enemy_orb', 0, e.entityClass);
       }
     } else if (e.type === 'citadel_heavy') {
       const mx = e.x + Math.cos(angleToPlayer) * 18;
@@ -3966,7 +4491,7 @@ export class GameEngine {
         size: 10,
       });
       for (let i = -2; i <= 2; i++) {
-        this.spawnEnemyBullet(mx, my, angleToPlayer + i * 0.14, 240, 1, '#ef4444', 5, 'enemy_fire');
+        this.spawnEnemyBullet(mx, my, angleToPlayer + i * 0.14, 240, 1, '#ef4444', 5, 'enemy_fire', 0, e.entityClass);
       }
     }
   }
@@ -3992,13 +4517,13 @@ export class GameEngine {
         this.spawnBurst(boss.x, boss.y + 12, '#f59e0b', 2, 55);
       }
       if (dist < boss.radius + this.player.radius + 4) {
-        this.damagePlayer(2);
+        this.damagePlayer(2 + oathDamageBonus(this.runOathLevel, boss.entityClass));
       }
       if (boss.stateTimer <= 0) {
         boss.state = 'chase';
         this.shakeMag = Math.max(this.shakeMag, 5.5);
         for (let i = 0; i < 10; i++) {
-          this.spawnEnemyBullet(boss.x, boss.y, (i * Math.PI * 2) / 10, 195, 1, '#f59e0b', 5);
+          this.spawnEnemyBullet(boss.x, boss.y, (i * Math.PI * 2) / 10, 195, 1, '#f59e0b', 5, 'enemy_orb', 0, boss.entityClass);
         }
       }
       return;
@@ -4025,7 +4550,8 @@ export class GameEngine {
             i % 2 === 0 ? '#22d3ee' : '#7dd3fc',
             5.5,
             'enemy_ice_scythe',
-            dir
+            dir,
+            boss.entityClass
           );
         }
         this.spawnShockwave(boss.x, boss.y - 4, 48, '#67e8f9', 0.24, 2.2);
@@ -4073,7 +4599,7 @@ export class GameEngine {
         this.shakeMag = Math.max(this.shakeMag, 4.5);
         const n = boss.enraged ? 16 : 12;
         for (let i = 0; i < n; i++) {
-          this.spawnEnemyBullet(boss.x, boss.y, (i * Math.PI * 2) / n, 200, 1, '#f59e0b', 6);
+          this.spawnEnemyBullet(boss.x, boss.y, (i * Math.PI * 2) / n, 200, 1, '#f59e0b', 6, 'enemy_orb', 0, boss.entityClass);
         }
         boss.state = 'chase';
       } else if (boss.patternIndex === 1) {
@@ -4092,7 +4618,7 @@ export class GameEngine {
           size: 13,
         });
         for (let i = -2; i <= 2; i++) {
-          this.spawnEnemyBullet(boss.x, boss.y, angleToPlayer + i * 0.2, 265, 1, '#ef4444', 6, 'enemy_fire');
+          this.spawnEnemyBullet(boss.x, boss.y, angleToPlayer + i * 0.2, 265, 1, '#ef4444', 6, 'enemy_fire', 0, boss.entityClass);
         }
         if (boss.enraged && this.enemies.length < 4 && room) {
           const p = this.findSafeSpawnInRoom(room);
@@ -4120,7 +4646,8 @@ export class GameEngine {
             '#38bdf8',
             5.5,
             'enemy_ice_scythe',
-            0.78
+            0.78,
+            boss.entityClass
           );
         }
       } else if (boss.patternIndex === 1 && room) {
@@ -4134,7 +4661,7 @@ export class GameEngine {
         const burstCount = boss.enraged ? 10 : 8;
         for (let i = 0; i < burstCount; i++) {
           const ang = angleToPlayer + (i * Math.PI * 2) / burstCount;
-          this.spawnEnemyBullet(boss.x, boss.y, ang, 190, 1, '#7dd3fc', 5, 'enemy_ice_scythe', -0.52);
+          this.spawnEnemyBullet(boss.x, boss.y, ang, 190, 1, '#7dd3fc', 5, 'enemy_ice_scythe', -0.52, boss.entityClass);
         }
         this.hazards.push({
           id: this.nextHazardId++,
@@ -4164,7 +4691,8 @@ export class GameEngine {
             '#38bdf8',
             5.5,
             'enemy_ice_scythe',
-            i * 0.14
+            i * 0.14,
+            boss.entityClass
           );
         }
         boss.state = 'chase';
@@ -4193,15 +4721,15 @@ export class GameEngine {
         const rays = boss.enraged ? 18 : 14;
         for (let i = 0; i < rays; i++) {
           const ang = (i * Math.PI * 2) / rays + this.worldTime;
-          this.spawnEnemyBullet(boss.x, boss.y, ang, 215, 1, '#f43f5e', 6, 'enemy_fire');
+          this.spawnEnemyBullet(boss.x, boss.y, ang, 215, 1, '#f43f5e', 6, 'enemy_fire', 0, boss.entityClass);
           if (i % 2 === 0) {
-            this.spawnEnemyBullet(boss.x, boss.y, ang + 0.1, 155, 1, '#fb923c', 5);
+            this.spawnEnemyBullet(boss.x, boss.y, ang + 0.1, 155, 1, '#fb923c', 5, 'enemy_orb', 0, boss.entityClass);
           }
         }
         boss.state = 'chase';
       } else {
         for (let i = -3; i <= 3; i++) {
-          this.spawnEnemyBullet(boss.x, boss.y, angleToPlayer + i * 0.16, 260, 1, '#f97316', 5, 'enemy_fire');
+          this.spawnEnemyBullet(boss.x, boss.y, angleToPlayer + i * 0.16, 260, 1, '#f97316', 5, 'enemy_fire', 0, boss.entityClass);
         }
         boss.aimAngle = angleToPlayer;
         boss.state = 'charge';
@@ -4219,18 +4747,24 @@ export class GameEngine {
     color: string,
     radius: number,
     kind: Projectile['kind'] = 'enemy_orb',
-    curveRate = 0
+    curveRate = 0,
+    srcClass?: EntityClass,
   ) {
+    // V1-D 誓约阶梯：弹速 ×projSpeedMult；Boss/精英弹（L3+）与常规弹（L5）
+    // 对玩家伤害 +1（oathDamageBonus）。srcClass 缺省 = 常规敌人。
+    const oath = oathLevelDef(this.runOathLevel);
+    const spd = speed * oath.projSpeedMult;
+    const dmg = damage + oathDamageBonus(this.runOathLevel, srcClass);
     this.projectiles.push({
       id: this.nextProjId++,
       fromPlayer: false,
       kind,
       x,
       y,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed,
+      vx: Math.cos(angle) * spd,
+      vy: Math.sin(angle) * spd,
       radius,
-      damage,
+      damage: dmg,
       crit: false,
       color,
       coreColor: '#ffffff',
@@ -4242,6 +4776,7 @@ export class GameEngine {
       curveRate,
       curveDecay: curveRate !== 0 ? 0.65 : 0,
       trail: kind === 'enemy_ice_scythe' ? [{ x, y }] : undefined,
+      srcClass,
       hitIds: new Set<number>(),
     });
   }
@@ -4447,7 +4982,7 @@ export class GameEngine {
           }
         }
         if (Math.hypot(this.player.x - p.x, this.player.y - p.y) <= this.player.radius + p.radius - 2) {
-          this.damagePlayer(p.damage);
+          this.damagePlayer(p.damage + oathDamageBonus(this.runOathLevel, p.srcClass));
           this.spawnBurst(p.x, p.y, p.color, 5, 80);
           continue;
         }
@@ -4475,7 +5010,7 @@ export class GameEngine {
             }
           }
           if (Math.hypot(this.player.x - h.x, this.player.y - h.y) <= h.radius) {
-            this.damagePlayer(1);
+            this.damagePlayer(1 + oathDamageBonus(this.runOathLevel));
           }
         }
         if (h.timer > 0) alive.push(h);
@@ -4488,7 +5023,7 @@ export class GameEngine {
           audio.explosion();
           this.shakeMag = Math.max(this.shakeMag, 5.5);
           if (Math.hypot(this.player.x - h.x, this.player.y - h.y) <= h.radius) {
-            this.damagePlayer(h.damage);
+            this.damagePlayer(h.damage + oathDamageBonus(this.runOathLevel, h.fromPlayer ? undefined : 'boss'));
           }
         } else {
           alive.push(h);
@@ -4525,7 +5060,7 @@ export class GameEngine {
       }
     }
     if (!fromPlayer && Math.hypot(this.player.x - x, this.player.y - y) <= radius) {
-      this.damagePlayer(2);
+      this.damagePlayer(2 + oathDamageBonus(this.runOathLevel));
     }
   }
 
@@ -4726,6 +5261,8 @@ export class GameEngine {
     }
 
     const stats = this.runStats();
+    // V1-D 誓约奖励阶梯：掉落魂晶 ×gemRewardMult。
+    const oathGemMult = oathLevelDef(this.runOathLevel).gemRewardMult;
 
     if (e.isBoss) {
       this.runBossesSlain++;
@@ -4736,11 +5273,13 @@ export class GameEngine {
         this.spawnPickup('coin', e.x, e.y, Math.round(3 * stats.dropMult));
       }
       for (let i = 0; i < 10; i++) {
-        this.spawnPickup('gem', e.x, e.y, Math.round(6 * stats.dropMult));
+        this.spawnPickup('gem', e.x, e.y, Math.max(1, Math.round(6 * stats.dropMult * oathGemMult)));
       }
       this.spawnPickup('heart', e.x - 16, e.y, 2);
       this.spawnPickup('energy', e.x + 16, e.y, 60);
 
+      // V1-D Boss Rush：连战中不重复写永久解锁（vol-1 已通关才有 rush 入口）。
+      const inRush = this.bossRush !== null;
       const bossWeaponUnlockMap: Record<string, string> = {
         boss_warden: 'frost_lance',
         boss_archlich: 'arc_railgun',
@@ -4751,11 +5290,11 @@ export class GameEngine {
         boss_archlich: { id: 'citadel', label: 'Obsidian Citadel (3-1)' },
       };
 
-      const unlockedId = bossWeaponUnlockMap[e.type];
-      const unlockedBiome = bossBiomeUnlockMap[e.type];
+      const unlockedId = inRush ? undefined : bossWeaponUnlockMap[e.type];
+      const unlockedBiome = inRush ? undefined : bossBiomeUnlockMap[e.type];
 
       const bossesSet = new Set(this.meta.bossesDefeated);
-      bossesSet.add(e.name);
+      if (!inRush) bossesSet.add(e.name);
       gameBus.emit('boss:defeated', { bossKey: e.type });
       // E2 campaign: act boss node defeated (BuildManager arms the boss perk node;
       // App plays bossOutro / act outro on this)
@@ -4806,6 +5345,8 @@ export class GameEngine {
       };
       this.meta = updatedMeta;
       this.callbacks.onMetaUpdate(updatedMeta);
+      // V1-D Boss Rush：连战推进（下一个 Boss / 中场补给 / 终盘结算）。
+      if (this.bossRush) this.advanceBossRush();
     } else {
       const coinVal = Math.max(1, Math.round((1 + Math.floor(Math.random() * 3)) * stats.dropMult));
       this.spawnPickup('coin', e.x, e.y, coinVal);
@@ -4813,7 +5354,7 @@ export class GameEngine {
         this.spawnPickup('energy', e.x, e.y, Math.round(16 * stats.energyPickupBonus));
       }
       if (Math.random() < 0.28) {
-        this.spawnPickup('gem', e.x, e.y, Math.max(1, Math.round(3 * stats.dropMult)));
+        this.spawnPickup('gem', e.x, e.y, Math.max(1, Math.round(3 * stats.dropMult * oathGemMult)));
       }
       // V1-B: vol-1 elite pool roll (one entry per elite kill; weighted with
       // a no-drop slot; `requiresFlag` entries skipped while unmet).
@@ -4915,7 +5456,11 @@ export class GameEngine {
         return;
       }
       gameBus.emit('player:died', null);
-      if (this.campaignAct !== null) {
+      if (this.bossRush) {
+        // V1-D Boss Rush：死亡即结算失败（无同段重试）。
+        this.bossRush = null;
+        this.finishRun(false);
+      } else if (this.campaignAct !== null) {
         // E2 campaign: same-act death → segment-level retry (docs v2.2)
         this.retryCampaignSegment();
       } else {
@@ -5314,7 +5859,9 @@ export class GameEngine {
       floorId: this.floorIdOf(this.floorIndex),
       durationSeconds: Math.round(this.runTime),
     });
-    const bonusGems = victory ? 120 : 15 + this.floorIndex * 12 + this.runBossesSlain * 25;
+    const bonusGems = victory
+      ? (this.rushClearBonusGems ?? 120)
+      : 15 + this.floorIndex * 12 + this.runBossesSlain * 25;
     const totalAddedGems = this.runGems + bonusGems;
 
     const updatedMeta: MetaProgress = {
@@ -7712,6 +8259,9 @@ export class GameEngine {
     const stats = this.runStats();
     const hero = stats.hero;
     const heroLoc = tHero(hero);
+    // V1-D: HUD 技能槽随所选分支（圣所英雄台二选一）。
+    const branchSkill = resolveHeroSkill(hero.id, this.meta.heroSkillChoice?.[hero.id]);
+    const branchLang = getLanguage() === 'zh' ? 'zh' : 'en';
 
     // Compact active trait & upgrade micro-icons beneath the top-left bronze vitals panel (Screenshot 2!)
     const activeBuffs: HudSnapshot['activeBuffs'] = [
@@ -7768,8 +8318,8 @@ export class GameEngine {
       heroName: heroLoc.name,
       heroTitle: heroLoc.title,
       heroAccent: hero.accentColor,
-      skillName: heroLoc.skillName,
-      skillShort: heroLoc.skillShort,
+      skillName: branchSkill.name[branchLang],
+      skillShort: branchSkill.short[branchLang],
       skillActiveRatio: this.player.hasteTimer > 0 ? Math.min(1, this.player.hasteTimer / 3.2) : 0,
       hp: Math.ceil(this.player.hp),
       maxHp: this.player.maxHp,

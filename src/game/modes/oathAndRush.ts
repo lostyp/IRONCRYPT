@@ -1,0 +1,208 @@
+/**
+ * IRONCRYPT V1-D — 誓约 0–5 难度阶梯 + 第一卷 Boss Rush（纯数据层，零 DOM）。
+ *
+ * Design contract (V1-D handoff):
+ *   - 誓约 0–5（Oath 0–5）：平滑离散难度阶梯 — 敌人血量 / 弹速 / 精英率 /
+ *     奖励魂晶倍率随等级单调抬升；L3+ Boss/精英对玩家伤害 +1，L5 常规
+ *     敌人伤害也 +1。通关第一卷（clearedActs ⊇ 1..10）解锁，圣所「誓约碑」
+ *     循环可调，写 `meta.oathLevel`（meta v3 既有字段）；誓约只在开 run 时
+ *     生效（`effectiveOathLevel`），局中不热改。
+ *   - Boss Rush 第一卷档（vol1）：圣所入口开启，连战第一卷 Act 01–10 全部
+ *     10 位 Boss（序列从 BOSS_CATALOG 按 act 排序推导，不手抄防漂移），
+ *     击败第 5 位 Boss 后给 1 次中场补给（回满 + 三选一），通关秒数记录到
+ *     `meta.bossRushBestSeconds['vol1']`。
+ *
+ * 引擎接线（engine.ts）：runOathLevel / bossRush 状态均在 run 启动时落定。
+ */
+
+import type { LocalizedText } from '../story/types';
+import { BOSS_CATALOG } from '../boss/bossCatalog';
+
+/* ------------------------------------------------------------------ */
+/* 誓约 0–5 难度阶梯                                                   */
+/* ------------------------------------------------------------------ */
+
+export const OATH_MAX_LEVEL = 5;
+
+/** 单档誓约数值（平滑离散阶梯；level 0 = 关闭）。 */
+export interface OathLevelDef {
+  level: number;
+  name: LocalizedText;
+  /** 敌人（含 Boss）生命倍率。 */
+  enemyHpMult: number;
+  /** 敌方弹幕速度倍率。 */
+  projSpeedMult: number;
+  /** 非精英房末波追加精英的概率（精英率增量）。 */
+  eliteChanceAdd: number;
+  /** 掉落魂晶倍率（奖励）。 */
+  gemRewardMult: number;
+  /** Boss/精英对玩家伤害 +N（L3+ = 1）。 */
+  bossEliteDamageBonus: number;
+  /** 常规敌人对玩家伤害 +N（L5 = 1）。 */
+  normalDamageBonus: number;
+}
+
+export const OATH_LEVELS: readonly OathLevelDef[] = [
+  {
+    level: 0,
+    name: { zh: '誓约·无', en: 'Oathless' },
+    enemyHpMult: 1.0, projSpeedMult: 1.0, eliteChanceAdd: 0, gemRewardMult: 1.0,
+    bossEliteDamageBonus: 0, normalDamageBonus: 0,
+  },
+  {
+    level: 1,
+    name: { zh: '誓约 I·灰烬', en: 'Oath I — Ash' },
+    enemyHpMult: 1.12, projSpeedMult: 1.06, eliteChanceAdd: 0.04, gemRewardMult: 1.15,
+    bossEliteDamageBonus: 0, normalDamageBonus: 0,
+  },
+  {
+    level: 2,
+    name: { zh: '誓约 II·寒霜', en: 'Oath II — Frost' },
+    enemyHpMult: 1.25, projSpeedMult: 1.12, eliteChanceAdd: 0.08, gemRewardMult: 1.3,
+    bossEliteDamageBonus: 0, normalDamageBonus: 0,
+  },
+  {
+    level: 3,
+    name: { zh: '誓约 III·血誓', en: 'Oath III — Blood-Oath' },
+    enemyHpMult: 1.4, projSpeedMult: 1.2, eliteChanceAdd: 0.12, gemRewardMult: 1.5,
+    bossEliteDamageBonus: 1, normalDamageBonus: 0,
+  },
+  {
+    level: 4,
+    name: { zh: '誓约 IV·铁幕', en: 'Oath IV — Iron Curtain' },
+    enemyHpMult: 1.6, projSpeedMult: 1.28, eliteChanceAdd: 0.17, gemRewardMult: 1.75,
+    bossEliteDamageBonus: 1, normalDamageBonus: 0,
+  },
+  {
+    level: 5,
+    name: { zh: '誓约 V·灰狼', en: 'Oath V — Grey Wolf' },
+    enemyHpMult: 1.85, projSpeedMult: 1.38, eliteChanceAdd: 0.22, gemRewardMult: 2.0,
+    bossEliteDamageBonus: 1, normalDamageBonus: 1,
+  },
+];
+
+const OATH_BY_LEVEL: Record<number, OathLevelDef> = Object.fromEntries(
+  OATH_LEVELS.map((l) => [l.level, l]),
+);
+
+/** 取誓约档（越界钳制 0..5）。 */
+export function oathLevelDef(level: number): OathLevelDef {
+  const n = Number.isFinite(level) ? Math.round(level) : 0;
+  return OATH_BY_LEVEL[Math.min(OATH_MAX_LEVEL, Math.max(0, n))] ?? OATH_LEVELS[0];
+}
+
+export function normalizeOathLevel(raw: unknown): number {
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.min(OATH_MAX_LEVEL, Math.max(0, Math.round(n))) : 0;
+}
+
+/** 誓约解锁门禁用的最小 meta 视图（引擎/测试都可喂）。 */
+export interface OathGateMeta {
+  clearedActs?: number[];
+  oathLevel?: number;
+}
+
+/** 通关第一卷（Act 01–10 全通）后解锁誓约调节。 */
+export function isOathUnlocked(meta: OathGateMeta): boolean {
+  const cleared = Array.isArray(meta.clearedActs) ? meta.clearedActs : [];
+  for (let act = 1; act <= 10; act++) {
+    if (!cleared.includes(act)) return false;
+  }
+  return true;
+}
+
+/** 本局生效的誓约等级：未解锁一律 0；解锁则取钳制后的 meta.oathLevel。 */
+export function effectiveOathLevel(meta: OathGateMeta): number {
+  if (!isOathUnlocked(meta)) return 0;
+  return normalizeOathLevel(meta.oathLevel);
+}
+
+/**
+ * 敌人接触/弹幕对玩家的誓约伤害加成：
+ *   - Boss / 精英（entityClass 'boss' | 'elite'）：L3+ 为 +1；
+ *   - 常规敌人：L5 为 +1。
+ * srcClass 缺省按常规敌人处理（毒池等无主伤害也随 L5 +1）。
+ */
+export function oathDamageBonus(level: number, srcClass?: string): number {
+  const def = oathLevelDef(level);
+  return srcClass === 'boss' || srcClass === 'elite' ? def.bossEliteDamageBonus : def.normalDamageBonus;
+}
+
+/* ------------------------------------------------------------------ */
+/* 第一卷 Boss Rush                                                    */
+/* ------------------------------------------------------------------ */
+
+export const BOSS_RUSH_VOL1_ID = 'vol1';
+
+/** 第一卷档 Boss Rush 定义。 */
+export interface BossRushDef {
+  id: typeof BOSS_RUSH_VOL1_ID;
+  name: LocalizedText;
+  /** 连战序列：卷一 10 位 Boss（catalog 键，act 升序）。 */
+  bossKeys: string[];
+  /** 中场补给：击败第 N 位 Boss 后给 1 次补给/三选一。 */
+  supplyAfterBossCount: number;
+}
+
+/**
+ * 卷一 10 Boss 序列：从 BOSS_CATALOG 取 volume 'catacombs' 按 act 升序
+ * 推导（Act 09 = boss_warden 达里安；数据层单源，目录扩充不漂移）。
+ */
+function deriveVol1BossKeys(): string[] {
+  return Object.values(BOSS_CATALOG)
+    .filter((e) => e.volume === 'catacombs' && e.act >= 1 && e.act <= 10)
+    .sort((a, b) => a.act - b.act)
+    .map((e) => e.key);
+}
+
+export const BOSS_RUSH_VOL1: BossRushDef = {
+  id: BOSS_RUSH_VOL1_ID,
+  name: { zh: 'Boss Rush · 第一卷', en: 'Boss Rush — Volume I' },
+  bossKeys: deriveVol1BossKeys(),
+  supplyAfterBossCount: 5,
+};
+
+/** 中场补给落点（0 基：index === supplyAfterBossCount 时给补给，即击败第 5 位后、第 6 位前）。 */
+export function bossRushSupplyIndex(def: BossRushDef = BOSS_RUSH_VOL1): number {
+  return Math.min(def.bossKeys.length - 1, Math.max(0, def.supplyAfterBossCount));
+}
+
+/** Boss Rush 解锁门禁用的最小 meta 视图。 */
+export interface BossRushGateMeta {
+  clearedActs?: number[];
+}
+
+/** 通关 Act 10（卷一收官）后开放第一卷 Boss Rush 入口。 */
+export function isBossRushVol1Unlocked(meta: BossRushGateMeta): boolean {
+  const cleared = Array.isArray(meta.clearedActs) ? meta.clearedActs : [];
+  return cleared.includes(10);
+}
+
+/** 结算最佳纪录：更好（更小）成绩才落盘。 */
+export function settleBossRushRecord(prev: number | undefined, seconds: number): number {
+  const secs = Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds) : 1;
+  return prev === undefined || !Number.isFinite(prev) || prev <= 0 ? secs : Math.min(Math.round(prev), secs);
+}
+
+/** 归一化 meta.bossRushBestSeconds（正数才保留）。 */
+export function normalizeBossRushRecords(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof k !== 'string' || k.length === 0) continue;
+    const n = Number(v);
+    if (Number.isFinite(n) && n > 0) out[k] = Math.round(n);
+  }
+  return out;
+}
+
+/** 结算副档（引擎 finishRun 用）：跑完给固定魂晶奖金，另按最优纪录加成。 */
+export function bossRushClearBonusGems(seconds: number, best: number | undefined): number {
+  const isRecord = best !== undefined && Math.round(seconds) <= Math.round(best);
+  return isRecord ? 200 : 120;
+}
+
+/** 竞技场楼层标签（finishRun 的 RunSummary.floorLabel 数据源）。 */
+export function bossRushStageLabel(): string {
+  return 'BOSS RUSH · VOL.1';
+}

@@ -319,6 +319,15 @@ export default function App() {
       lastActiveScreenRef.current = 'HUB';
       setScreen('HUB');
     });
+    // V1-D: 圣所 Boss Rush 门直接开连战 run —— 同步切到 PLAYING 屏。
+    const unsubRush = gameBus.on('bossrush:started', () => {
+      setMapOpen(false);
+      setHubModal(null);
+      setPerkOffer(null);
+      setActiveEvent(null);
+      setRunSummary(null);
+      setScreen('PLAYING');
+    });
 
     // DEV-only M2/E2 screenshot/debug hooks (stripped from production builds).
     if (import.meta.env.DEV) {
@@ -465,6 +474,7 @@ export default function App() {
       unsubInvOpen();
       unsubInvClosed();
       unsubHub();
+      unsubRush();
       gameBus.clear();
       engine.destroy();
       engineRef.current = null;

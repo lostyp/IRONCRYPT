@@ -14,6 +14,8 @@ import type { ResolvedBuildStats } from './build/types';
 import { RELIC_BY_ID } from './build/relics';
 import { CAMPAIGN_ACTS, HERITAGE_SLOTS_MAX } from './campaign/actMachine';
 import { createInventoryState, normalizeInventoryState } from './inventory/equipmentManager';
+import { normalizeHeroSkillChoice, resolveHeroSkill } from './heroes/skillBranches';
+import { normalizeBossRushRecords } from './modes/oathAndRush';
 
 export const TILE_SIZE = 32;
 
@@ -991,6 +993,10 @@ export function loadMetaProgress(): MetaProgress {
       // V1-B: bag always normalized (old v4 saves without it → empty bag;
       // corrupt/hand-edited bags are clamped, never crash).
       inventory: normalizeInventoryState(parsed.inventory),
+      // V1-D: hero skill branches + boss rush records normalized (old v4
+      // saves without them → all-A branches / no record; garbage clamped).
+      heroSkillChoice: normalizeHeroSkillChoice(parsed.heroSkillChoice),
+      bossRushBestSeconds: normalizeBossRushRecords(parsed.bossRushBestSeconds),
     };
   } catch {
     return structuredClone(DEFAULT_META);
@@ -1012,8 +1018,13 @@ export function getUpgradeCost(def: UpgradeDef, currentRank: number): number {
 export function computePlayerStats(meta: MetaProgress) {
   const u = meta.upgrades;
   const hero = getHeroDef(meta.selectedHero);
+  // V1-D: active-skill cooldown follows the chosen skill branch (圣所英雄台
+  // 二选一；absent → branch A = legacy HeroDef.skillCooldown parity).
+  const branchSkill = resolveHeroSkill(hero.id, meta.heroSkillChoice?.[hero.id]);
   return {
     hero,
+    /** V1-D: resolved active skill branch def (HUD name/cooldown source). */
+    skillBranch: branchSkill,
     maxHp: hero.baseHp + u.vitality,
     maxShield: hero.baseShield + u.aegis,
     shieldRegenDelay: Math.max(1.5, 3.6 - u.aegis * 0.3 - hero.shieldRegenBonus),
@@ -1021,7 +1032,7 @@ export function computePlayerStats(meta: MetaProgress) {
     maxEnergy: hero.baseEnergy + u.arcane * 35,
     energyPickupBonus: hero.energyRegenMult + u.arcane * 0.15,
     moveSpeed: hero.baseSpeed * (1 + u.quickstep * 0.06),
-    dashCooldown: Math.max(0.75, hero.skillCooldown * (1 - u.quickstep * 0.1)),
+    dashCooldown: Math.max(0.75, branchSkill.cooldown * (1 - u.quickstep * 0.1)),
     damageMult: 1 + hero.damageBonus + u.sharpshooter * 0.1,
     critBonus: hero.critBonus + u.sharpshooter * 5,
     dropMult: 1 + hero.dropBonus + u.scavenger * 0.2,

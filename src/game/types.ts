@@ -124,6 +124,11 @@ export interface MetaProgress {
   /* ---- V1-B M3-C inventory (meta v4 extension; absent = empty bag) ---- */
   /** 背包 / 装备 / 消耗品 / 关键证物 — 读档一律走 normalizeInventoryState. */
   inventory: InventoryState;
+  /* ---- V1-D modes (meta v4 optional extension; absent = defaults) ---- */
+  /** 6 英雄技能二选一分支（heroes/skillBranches；absent = 全部默认 A 分支）。 */
+  heroSkillChoice?: Partial<Record<HeroId, 'a' | 'b'>>;
+  /** Boss Rush 最佳通关秒数（键 = 档位 id，当前仅 'vol1'；absent = 无纪录）。 */
+  bossRushBestSeconds?: Record<string, number>;
 }
 
 export interface BiomePalette {
@@ -210,7 +215,9 @@ export type PropInteractAction =
   | 'next_floor'
   | 'collect_fragment'
   | 'open_shrine'
-  | 'open_forge';
+  | 'open_forge'
+  | 'cycle_oath'
+  | 'start_boss_rush';
 
 export interface WorldProp {
   id: number;
@@ -325,6 +332,8 @@ export interface Projectile {
   trail?: Array<{ x: number; y: number }>;
   /** perk_bullet_bounce: this shot already bounced off a wall. */
   bounced?: boolean;
+  /** V1-D oath ladder: firing enemy class (boss/elite bullets gain the oath damage bonus). */
+  srcClass?: EntityClass;
   hitIds: Set<number>;
 }
 

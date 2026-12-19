@@ -13,6 +13,7 @@ import {
 import { addConsumable } from '../game/inventory/equipmentManager';
 import { CONSUMABLE_BY_ID } from '../game/inventory/vol1Items';
 import { VOL1_SANCTUARY_SHOP } from '../game/inventory/vol1LootTable';
+import { HERO_SKILL_BRANCHES, heroSkillBranchOf, type HeroSkillBranchId } from '../game/heroes/skillBranches';
 import {
   createWebLeaderboardStore,
   DAILY_UNLOCK_ACT,
@@ -110,6 +111,16 @@ export const HubModals: React.FC<HubModalsProps> = ({
       selectedHero: heroId,
     });
     onClose();
+  };
+
+  /* ---------------- V1-D: 英雄台技能二选一分支（heroes/skillBranches） ---------------- */
+
+  const handlePickHeroBranch = (heroId: HeroId, branch: HeroSkillBranchId) => {
+    audio.uiClick();
+    onUpdateMeta({
+      ...meta,
+      heroSkillChoice: { ...(meta.heroSkillChoice ?? {}), [heroId]: branch },
+    });
   };
 
   /* ---------------- V1-A: 圣所铁砧「猫之赐福」(catEvolution.ts) ---------------- */
@@ -560,6 +571,10 @@ export const HubModals: React.FC<HubModalsProps> = ({
               {HEROES.map((hero) => {
                 const selected = meta.selectedHero === hero.id;
                 const loc = tHero(hero);
+                // V1-D: 当前生效分支（absent → A）
+                const activeBranch = heroSkillBranchOf(meta.heroSkillChoice, hero.id);
+                const activeSkill = HERO_SKILL_BRANCHES[hero.id][activeBranch];
+                const zh = lang === 'zh';
                 return (
                   <div
                     key={hero.id}
@@ -604,9 +619,9 @@ export const HubModals: React.FC<HubModalsProps> = ({
                     <div className="text-[11px] text-[#cbd5e1] leading-snug space-y-1 border-t border-[#292d3d] pt-2">
                       <div>
                         <span className="text-[#fde047] font-semibold">
-                          {tf('title.skillPrefix', { name: loc.skillName })}
+                          {tf('title.skillPrefix', { name: zh ? activeSkill.name.zh : activeSkill.name.en })}
                         </span>{' '}
-                        {loc.skillDesc}
+                        {zh ? activeSkill.desc.zh : activeSkill.desc.en}
                       </div>
                       <div className="text-[#94a3b8]">
                         <span className="text-[#e2e8f0]">
@@ -614,6 +629,30 @@ export const HubModals: React.FC<HubModalsProps> = ({
                         </span>{' '}
                         {loc.traitDesc}
                       </div>
+                    </div>
+
+                    {/* V1-D: 技能二选一分支切换（写入 meta.heroSkillChoice） */}
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {(['a', 'b'] as const).map((br) => {
+                        const def = HERO_SKILL_BRANCHES[hero.id][br];
+                        const active = activeBranch === br;
+                        return (
+                          <button
+                            key={br}
+                            onClick={() => handlePickHeroBranch(hero.id, br)}
+                            title={zh ? def.desc.zh : def.desc.en}
+                            className={`pixel-btn py-1.5 px-1 font-pixel-display text-[9px] cursor-pointer text-left truncate ${
+                              active
+                                ? 'bg-[#2a3040] text-[#fde047] border-[#facc15]'
+                                : 'bg-[#12141c] text-[#94a3b8] border-[#2f3548] hover:text-[#e2e8f0]'
+                            }`}
+                          >
+                            {br === 'b' ? '★ ' : ''}{zh ? def.name.zh : def.name.en}
+                            {' '}
+                            <span className="tabular-nums opacity-75">{def.cooldown.toFixed(1)}s</span>
+                          </button>
+                        );
+                      })}
                     </div>
 
                     <button

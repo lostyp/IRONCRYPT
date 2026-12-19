@@ -294,6 +294,38 @@ export function buildHubWorld(): GeneratedFloor {
       destructible: false,
       hitFlash: 0,
     },
+    // V1-D: 誓约碑（下中偏左）——誓约 0–5 难度循环调节（通关第一卷解锁）
+    {
+      id: nextPropId++,
+      type: 'pillar',
+      x: 7.3 * TILE_SIZE,
+      y: 9.55 * TILE_SIZE,
+      w: 26,
+      h: 40,
+      hp: 999,
+      maxHp: 999,
+      solid: true,
+      destructible: false,
+      hitFlash: 0,
+      label: 'OATH STELE',
+      interactAction: 'cycle_oath',
+    },
+    // V1-D: Boss Rush 入口（下中偏右）——第一卷 10 Boss 连战（通关 Act 10 解锁）
+    {
+      id: nextPropId++,
+      type: 'portal_hub',
+      x: 12.15 * TILE_SIZE,
+      y: 9.6 * TILE_SIZE,
+      w: 96,
+      h: 44,
+      hp: 999,
+      maxHp: 999,
+      solid: false,
+      destructible: false,
+      hitFlash: 0,
+      label: 'BOSS RUSH',
+      interactAction: 'start_boss_rush',
+    },
   ];
 
   return {
@@ -310,6 +342,63 @@ export function buildHubWorld(): GeneratedFloor {
     stageLabel: 'SANCTUARY',
     isBossStage: false,
     isHub: true,
+  };
+}
+
+/**
+ * V1-D: Boss Rush vol-1 arena — 单一大 boss 房（火盆四角），玩家出生在房内
+ * 南侧（进门即开战）；boss 目录键由引擎在 rush 推进时写入 campaignBossKey。
+ * 无战利品宝箱/出口门：补给只在第 5 位 Boss 后（engine.advanceBossRush）。
+ */
+export function buildBossRushArena(bossName: string, bossSubtitle: string): GeneratedFloor {
+  const width = 26;
+  const height = 20;
+  const tiles = createEmptyGrid(width, height);
+  carveRect(tiles, 2, 3, 22, 13, 1); // stone floor hall (tx 2..23, ty 3..15)
+  surroundWithWalls(tiles);
+
+  const arenaRoom: RoomDef = {
+    id: 0,
+    gx: 0,
+    gy: 0,
+    tx: 3,
+    ty: 4,
+    tw: 20,
+    th: 11,
+    type: 'boss',
+    cleared: false,
+    discovered: true,
+    visited: false,
+    active: false,
+    wave: 0,
+    maxWaves: 0,
+    doors: [],
+    torches: [
+      { x: 4.2 * TILE_SIZE, y: 4.4 * TILE_SIZE },
+      { x: 21.8 * TILE_SIZE, y: 4.4 * TILE_SIZE },
+      { x: 4.2 * TILE_SIZE, y: 13.6 * TILE_SIZE },
+      { x: 21.8 * TILE_SIZE, y: 13.6 * TILE_SIZE },
+    ],
+    connections: [],
+  };
+
+  return {
+    width,
+    height,
+    tiles,
+    rooms: [arenaRoom],
+    fragmentPoints: [],
+    props: [],
+    pickups: [],
+    spawnX: 6.5 * TILE_SIZE,
+    spawnY: 13.5 * TILE_SIZE,
+    biome: BIOMES.catacombs,
+    stageLabel: 'BOSS RUSH · VOL.1',
+    isBossStage: true,
+    bossType: 'boss_warden',
+    bossName,
+    bossSubtitle,
+    isHub: false,
   };
 }
 
