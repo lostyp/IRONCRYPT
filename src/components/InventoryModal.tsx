@@ -24,6 +24,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { audio } from '../game/audio';
+import { tWeapon } from '../game/i18n';
 import type { BuildModifier, BuildStatKey } from '../game/build/types';
 import {
   activeSetBonuses,
@@ -519,7 +520,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
             w ? 'bg-[#14151f] weapon-slot-active' : 'bg-[#0f111a] border-2 border-dashed border-[#2c3140]'
           }`}
           style={w ? { borderColor: frame } : undefined}
-          title={w ? w.name : hand === 0 ? t({ zh: '主手武器', en: 'Main hand' }) : t({ zh: '副手武器', en: 'Off hand' })}
+          title={w ? tWeapon(w, lang).name : hand === 0 ? t({ zh: '主手武器', en: 'Main hand' }) : t({ zh: '副手武器', en: 'Off hand' })}
         >
           {w ? (
             <>
@@ -533,7 +534,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
           )}
         </div>
         <span className="text-[8px] font-pixel-display text-[#c99762] truncate max-w-[64px] text-center">
-          {w ? w.name : '—'}
+          {w ? tWeapon(w, lang).name : '—'}
         </span>
       </div>
     );
@@ -694,8 +695,10 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                 </div>
                 {renderHandSlot(1)}
               </div>
-              {/* 胸甲槽（立绘下方） */}
-              <div className="grid grid-cols-3 gap-2 w-full">{renderDollSlot('armor')}</div>
+              {/* 胸甲槽（立绘下方，3 列网格居中列） */}
+              <div className="grid grid-cols-3 gap-2 w-full">
+                <div className="col-start-2 flex justify-center">{renderDollSlot('armor')}</div>
+              </div>
               {/* 下排：戒指 I / 靴子 / 戒指 II */}
               <div className="grid grid-cols-3 gap-2">
                 {renderDollSlot('ring1')}
@@ -828,7 +831,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                       <div className="flex-1 min-w-0 flex flex-col gap-1.5">
                         <div className="flex items-baseline gap-2 flex-wrap">
                           <span className="font-pixel-display text-xs" style={{ color: frame }}>
-                            {w?.name ?? detail.weaponId}
+                            {w ? tWeapon(w, lang).name : detail.weaponId}
                           </span>
                           {w && (
                             <span className="text-[9px] font-pixel-display text-[#94a3b8]">
