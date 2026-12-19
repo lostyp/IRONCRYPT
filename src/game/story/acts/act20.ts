@@ -335,6 +335,5 @@ export const ACT20: ActBundle = {
       },
       { kind: 'fade', to: 'black', ms: 600 },
     ],
-    next: 'act21_intro',
   },
 };

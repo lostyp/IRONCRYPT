@@ -12,11 +12,14 @@
 | Batch 3 | Act 11–15（卷二 · 霜窟卷 前半） | ✅ 已入库（`747a437`） | 22（4×5 + `hub_after_act13` + `hidden_pale_mirror`） | 12（2/2/3/2/3） | 107 | 2026-12-19 |
 | Batch 4 | Act 16–20（卷二 · 霜窟卷 后半） | ✅ 已入库（`4353632`） | 21（4×5 + `hub_after_act19`） | 11（3/2/2/2/2） | 101 | 2026-12-19 |
 | Batch 5 | Act 21–25（卷三 · 黑曜堡卷 前半） | ✅ 已入库（`87f0c64`） | 23（4×5 + `hub_after_act24` + `hidden_gareth` + 1 幕尾 choice） | 12（2/3/2/3/2） | 105 | 2026-12-19 |
-| Batch 6 | Act 26–30（卷三 · 黑曜堡卷 后半）+ 结局 4 + 尾声 2 | ✅ 已交付（待 work1 入库） | 20（4/5/4/5/2）+ `endings.ts` 6 | 10（2×5） | 88（+ 结局/尾声 28） | 2026-12-19 |
+| Batch 6 | Act 26–30（卷三 · 黑曜堡卷 后半）+ 结局 4 + 尾声 2 | ✅ 已入库（`ebd6b5b`） | 20（4/5/4/5/2）+ `endings.ts` 6 | 10（2×5） | 88（+ 结局/尾声 28） | 2026-12-19 |
 | 汇总 | **Act 01–30 全部交齐（30/30）** | 127 幕脚本 + 6 结局/尾声 / 68 事件 / 609 + 28 行 zh+en | | | | |
 | 附加 | 6 条大幕间 `hub_after_actNN`（03/09/13/19/24/29） | ✅ 6/6 | — | — | — | — |
 | 附加 | 隐藏 Boss 脚本 3（`hidden_pale_mirror` / `hidden_gareth` / `hidden_abyssecho`） | ✅ 3/3 | — | — | — | — |
 | 附加 | 结局脚本 4（`ending_hero/tragic/redemption/abyss`）+ 尾声 2（`epilogue_act30_farewell/new_oath`） | ✅ 6/6（`acts/endings.ts`） | — | — | 28 | — |
+
+> **隐藏 Boss 脚本 ID 统一口径（bigger Batch 5/6 确认，已按「或保留 `hidden_gareth`/`hidden_abyssecho`」登记）**：脚本 `hidden_pale_mirror`（Act 14）/ `hidden_gareth`（Act 24）/ `hidden_abyssecho`（Act 27，无下划线）；对应 Boss `boss_pale_mirror` / `boss_oathbroken` / `boss_abyss_echo`；事件 set flag 与 `applyChoiceSet` 白名单同名（`hidden_pale_mirror` / `hidden_gareth` / `hidden_abyssecho`），work1 E3 按此消费。
+> **卷界衔接**：`act20_outro` 按 bigger 要求不设 `next`（通关 Act 20 先回圣所整备，进入 Act 21 时再由 `act_intro` 触发 `act21_intro`）；其余幕尾 `next` 链维持（含 `act29_outro` → `act30_intro`）。
 
 ## Batch 6 清单（Act 26–30，卷三 · 黑曜堡卷后半 + 结局）
 
@@ -56,15 +59,16 @@
 ## 已入库批次要点（01–20，`8ab02d9` / `e7ab7ce` / `747a437` / `4353632`）
 
 - **卷一 01–10**（42 脚本 / 23 事件 / 208 行）：F1=Act 03 通缉令、F2=Act 05 残页、F3=Act 07 达里安亲笔信（`act07_ev02` → `fragment_F3`）；`boss_warden` 卷末大 Boss 在 Act 09；`hub_after_act03`（编年史+每日挑战）、`hub_after_act09`（军械库+铁砧）。Act 10 = 霜下低语 / 寒潮执灯人（`boss_act10_lampwright`，`portrait_lampwright`）。
-- **卷二 11–20**（43 脚本 / 22 事件 / 208 行）：11 霜葬之门（`boss_act11_gatekeeper`；守夜人向导；Codex「献祭者」）；12 深坑回廊（`boss_act12_drowned`；档案「信使的遗言」）；13 冰封骑士（`boss_act13_frostblade`；**F4** 在 `act13_ev03` → `fragment_F4`；`hub_after_act13`）；14 镜中的另一人（普通 `boss_act14_mirror_sentinel`；隐藏 `hidden_pale_mirror` + `boss_pale_mirror`，复用 `cg_boss_pale_mirror`）；15 信仰的裂口（`boss_act15_ignis`；**F5** 在 `act15_ev03` → `fragment_F5`；3 事件）；16 初代锚定者（`boss_act16_faceless`；`portrait_faceless`）；17 王陵铸坊（`boss_act17_core`；真本 + 熔炉·重铸权能）；18 黎明之火（`boss_act18_crownwarden`）；19 冰霜大巫妖（**`boss_archlich` 卷末大 Boss**，`cg_act19_close`，`hub_after_act19`）；20 导火之线（`boss_act20_fusebearer`；`cg_act20_close` → `act21_intro`）。
+- **卷二 11–20**（43 脚本 / 22 事件 / 208 行）：11 霜葬之门（`boss_act11_gatekeeper`；守夜人向导；Codex「献祭者」）；12 深坑回廊（`boss_act12_drowned`；档案「信使的遗言」）；13 冰封骑士（`boss_act13_frostblade`；**F4** 在 `act13_ev03` → `fragment_F4`；`hub_after_act13`）；14 镜中的另一人（普通 `boss_act14_mirror_sentinel`；隐藏 `hidden_pale_mirror` + `boss_pale_mirror`，复用 `cg_boss_pale_mirror`）；15 信仰的裂口（`boss_act15_ignis`；**F5** 在 `act15_ev03` → `fragment_F5`；3 事件）；16 初代锚定者（`boss_act16_faceless`；`portrait_faceless`）；17 王陵铸坊（`boss_act17_core`；真本 + 熔炉·重铸权能）；18 黎明之火（`boss_act18_crownwarden`）；19 冰霜大巫妖（**`boss_archlich` 卷末大 Boss**，`cg_act19_close`，`hub_after_act19`）；20 导火之线（`boss_act20_fusebearer`；`cg_act20_close`；幕尾不设 `next`，回圣所整备，进入 Act 21 时触发 `act21_intro`）。
 - **碎片进度**：F1(03)、F2(05)、F3(07)、F4(13)、F5(15)、F6(24) 已全部落点；6/6 解锁「米兰达私人日志」+ 英雄结局条件。
 
 ## 下一步
 
-1. **work1**：入库 Batch 6（`act26.ts`–`act30.ts`、`endings.ts`、`index.ts` 注册与导出），并接线：
-   - Act 26 `outro.choice`（`take`/`leave` → `hasBeacon`/`hasDarianBlessing`，已在现有白名单）；
-   - Act 27 `act27_ev02` 的 `enter` → `hidden_abyssecho:true`（新 flag；引擎需按设计条件 `crimsonPact && fragments>=4` 门禁该选项或隐藏层入口）；隐藏脚本 id `hidden_abyssecho`，Boss id `boss_abyss_echo`（`actMachine.ts` 已对齐），击败掉 `solar_thurible`、记 `boss_abyss_echo` 入 `bossesDefeated`；
-   - Act 29 `hubAfter` `hub_after_act29`（`hub_interlude`）；最终 Boss `boss_overlord`（`kind:'large'`）；战胜后 `resolveEnding` → `endings.ts` 四结局之一并记 `seenEndings`；
-   - Act 30 无 `boss` 字段（`ActBundle.boss` 可缺省）；`outro` 收尾；`endings.ts` 的 `ENDING_SCRIPTS` / `EPILOGUE_SCRIPTS` 与现有 `mainScripts.ts` 旧 `ending-*` 脚本统一（`trigger:'ending'` / 新增 `'epilogue'` 或映射），`validateEndingScripts()` 已可入测试。
-2. **jackey / 待 bigger P1 放行**：卷一 CG 批次 1（13 张新 CG + `portrait_rin`、`portrait_lampwright`，共 15 张）等 work1 E2 接近完工信号后启动；底模 `v1-5-pruned-emaonly`、SD `http://192.168.1.101:7860`、输出 `public/assets/story/`、更新 `scripts/sd/manifest.json`。
-3. **P2（E4/E5 前）**：16 张每日因子图标 + 4 张煤球立绘用 PIL（`scripts/sd/draw_m3_icons.py`）补齐。
+1. **work1（进行中）**：Batch 6 已入库（`ebd6b5b`）；E1-b/E2/E3 全量接线进行中，work1 已确认以下消费口径无需补元数据：
+   - `ENDING_SCRIPTS` / `EPILOGUE_SCRIPTS` 由 StoryManager 与 CutsceneDirector 直接消费（`epilogue` 触发类型已加枚举）；
+   - Act 26/29 `outro.choice`、`act27_ev02` 隐藏入口门禁（`crimsonPact && fragments>=4`）、`boss_abyss_echo` 击败写 `bossesDefeated` + 掉 `solar_thurible`；
+   - `applyChoiceSet` 白名单已覆盖 `hidden_abyssecho` / `fragment_F6` / `ariaSaved` / `throneOffer`；
+   - `act20_outro` 已按 bigger 要求移除 `next:'act21_intro'`（本次改动，待随下一 commit 入库）。
+2. **v2.2 战斗扩容 + 实体四类（待 work1 落地评估 / bigger 评审）**：v2.2 文档已入库 `6ec4841`（owner 2026-12-19 两条指示）——30 幕统一 3 幕段 × 7–9 房 = 21–27 房/幕（战斗房 16–21、2–3 波 × 5–10 敌、1–2 次精英遭遇、环境词条）；实体四类 `category:'enemy'|'elite'|'boss'|'npc'`。等 work1 评估 `ActFloorConfig`/`floors=3`/实体分类与 bigger 评审回信。
+3. **jackey / 待 bigger P1 放行**：卷一 CG 批次 1（13 张新 CG + `portrait_rin`、`portrait_lampwright`，共 15 张）等 work1 E2 接近完工信号后启动；底模 `v1-5-pruned-emaonly`、SD `http://192.168.1.101:7860`、输出 `public/assets/story/`、更新 `scripts/sd/manifest.json`。
+4. **P2（E4/E5 前）**：16 张每日因子图标 + 4 张煤球立绘用 PIL（`scripts/sd/draw_m3_icons.py`）补齐。
