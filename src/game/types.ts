@@ -105,6 +105,16 @@ export interface MetaProgress {
   codexUnlocked: string[];
   heroQuestStage: Record<HeroId, number>; // 0..3 per hero
   oathLevel: number; // 0..5
+  /* ---- campaign (meta v4, docs ACT30_ENGINEERING_PLAN §3) ---- */
+  currentAct: number;
+  maxUnlockedAct: number;
+  clearedActs: number[];
+  heritageRelics: string[];
+  actBossesDefeated: string[];
+  ariaSaved: boolean;
+  throneOffer: 'accepted' | 'refused' | 'stalled' | 'none';
+  actBestSeconds: Record<number, number>;
+  eliteKills: number;
 }
 
 export interface BiomePalette {

@@ -760,9 +760,10 @@ export const STAGES: StageConfig[] = [
   },
 ];
 
-const STORAGE_KEY = 'ironcrypt_meta_v3';
+const STORAGE_KEY = 'ironcrypt_meta_v4';
+const PRE_V4_KEYS = ['ironcrypt_meta_v3', 'ironcrypt_meta_v2', 'ironcrypt_meta_v1'] as const;
 /** Cascade: unreadable/missing v3 falls back to v2, then v1 (older saves migrate up). */
-const LEGACY_STORAGE_KEYS = ['ironcrypt_meta_v2', 'ironcrypt_meta_v1'] as const;
+
 const SCHEMA_VERSION = 3;
 
 export const DEFAULT_META: MetaProgress = {
@@ -800,6 +801,15 @@ export const DEFAULT_META: MetaProgress = {
     al_bhed_tinker: 0,
   },
   oathLevel: 0,
+  currentAct: 1,
+  maxUnlockedAct: 1,
+  clearedActs: [],
+  heritageRelics: [],
+  actBossesDefeated: [],
+  ariaSaved: false,
+  throneOffer: 'none' as const,
+  actBestSeconds: {},
+  eliteKills: 0,
 };
 
 const HERO_IDS: HeroId[] = [
