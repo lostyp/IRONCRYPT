@@ -116,13 +116,26 @@ export const ACT10: ActBundle = {
           zh: '箭头不是朝下的，是朝上的——有人从霜窟里往外射过箭。下面的人，曾经想出去。',
           en: 'The arrowhead points not down but up — someone shot from below the frost. Those beneath once tried to get out.',
         },
+        {
+          zh: '箭杆上缠着一条褪色布条，写着：「霜下有人。勿封门。」',
+          en: 'A faded strip of cloth winds the shaft: "There are people below the frost. Do not seal the gate."',
+        },
+        {
+          zh: '（煤球把爪子按在冰面上，然后回头看你——等你点头，它才肯用体温去焐那块冰。）',
+          en: '(Soot sets a paw on the ice, then looks back at you — it waits for your nod before it will warm the ice with its body.)',
+        },
+        {
+          zh: '冰下不是空的。有一小截手指，隔着冰朝你比了个手势——两根指头并拢，抵在唇上：别出声。',
+          en: 'The ice is not empty. A finger behind it makes a sign — two fingers together, pressed to the lips: be quiet.',
+        },
       ],
       choices: [
         {
           id: 'ice',
           text: { zh: '掰开薄冰取出箭杆', en: 'Break the ice and take the arrow' },
           outcome: {
-            zh: '箭杆上缠着一条褪色的布条，写着：「霜下有人。勿封门。」', en: 'A faded strip of cloth winds the shaft: \"There are people below the frost. Do not seal the gate.\"',
+            zh: '箭杆上缠着一条褪色的布条，写着：「霜下有人。勿封门。」你把它收进怀里，贴着那张画。',
+            en: 'A faded strip of cloth winds the shaft: "There are people below the frost. Do not seal the gate." You keep it inside your coat, next to the drawing.',
           },
           effect: 'clue',
           set: { clue_act10_arrow: true },
@@ -131,7 +144,8 @@ export const ACT10: ActBundle = {
           id: 'warm',
           text: { zh: '在灯旁暖一暖手', en: 'Warm your hands by the lantern' },
           outcome: {
-            zh: '光不大，却把冻僵的指节一点点烘开。', en: 'The light is small, yet it loosens your frozen knuckles bit by bit.',
+            zh: '光不大，却把冻僵的指节一点点烘开。煤球把下巴搁在你手背上，也借了一点暖。',
+            en: 'The light is small, yet it loosens your frozen knuckles bit by bit. Soot rests its chin on the back of your hand and borrows some of the warmth.',
           },
           effect: 'heal-small',
         },
@@ -139,9 +153,21 @@ export const ACT10: ActBundle = {
           id: 'search',
           text: { zh: '搜检裂缝边散落的旧行囊', en: 'Check the old packs strewn by the crack' },
           outcome: {
-            zh: '干粮、几枚银币、一小瓶没冻住的油——提灯的人大概用得上。', en: 'Rations, a few silvers, a vial of oil that never froze — the lamp-bearer could use it.',
+            zh: '干粮、几枚银币、一小瓶没冻住的油——提灯的人大概用得上。行囊底还有一本被冻硬的名册，编号停在四百九十九。',
+            en: 'Rations, a few silvers, a vial of oil that never froze — the lamp-bearer could use it. At the bottom lies a frozen ledger, its numbering stopped at four hundred and ninety-nine.',
           },
           effect: 'energy-small',
+        },
+        {
+          id: 'silence',
+          text: { zh: '按它的手势，不出声', en: 'Obey the sign and stay silent' },
+          requiresFlag: 'clue_chain_mercy_echo',
+          outcome: {
+            zh: '你屏住呼吸，煤球也安静下来。过了很久，冰层下面传来一下极轻的敲击——三长两短。守墓骑士的老节奏。霜下那群人，听见了你「没有说话」。',
+            en: 'You hold your breath, and Soot goes quiet too. A long time later, a very light tapping comes from under the ice — three slow, two quick. The old Warden rhythm. The ones under the frost heard that you did not speak.',
+          },
+          effect: 'heal-small',
+          set: { clue_chain_coldtide: true },
         },
       ],
     },
@@ -155,7 +181,20 @@ export const ACT10: ActBundle = {
           en: 'The Lampwright rests against a broken seal pillar. The lantern\'s glass is webbed with cracks, yet the flame does not waver.',
         },
         {
-          zh: '灯座上刻着一个很小的「守」字，边缘被摩挲得发亮。', en: 'A tiny word is carved into the lantern\'s base — \"Guard\" — its edge worn bright by years of touching.',
+          zh: '灯座上刻着一个很小的「守」字，边缘被摩挲得发亮。',
+          en: 'A tiny word is carved into the lantern\'s base — "Guard" — its edge worn bright by years of touching.',
+        },
+        {
+          zh: '他抬起头看了你很久。「你身上有股味。」「什么味。」「点过引魂灯的人身上都有。」他往火盆里添了一勺油，火光把他的影子推得很远。',
+          en: 'He looks up at you for a long while. "You carry a smell." "What smell." "Everyone who has lit a guiding lamp carries it." He adds a ladle of oil to the brazier, and the fire throws his shadow far.',
+        },
+        {
+          zh: '（煤球闻到他袍角的味道，耳朵立了起来，喉咙里发出那种像在打招呼的咕噜。）',
+          en: '(Soot catches the scent at the hem of his robe, pricks its ears, and makes that almost-greeting rumble in its throat.)',
+        },
+        {
+          zh: '执灯人把灯往你这边推了推：「灯不能在我手里灭。也不能在你手里灭。」',
+          en: 'The Lampwright pushes the lantern toward you. "The flame must not die in my hand. Nor in yours."',
         },
       ],
       choices: [
@@ -163,7 +202,8 @@ export const ACT10: ActBundle = {
           id: 'ask',
           text: { zh: '问他为什么守在这里', en: 'Ask why he keeps watch here' },
           outcome: {
-            zh: '「我答应过一个人，灯不能在我手里灭。就这么简单。」', en: '\"I promised someone the flame would not die in my hand. As simple as that.\"',
+            zh: '「我答应过一个人，灯不能在我手里灭。就这么简单。」他说完，又低头去拨灯芯。',
+            en: '"I promised someone the flame would not die in my hand. As simple as that." He says it, then goes back to trimming the wick.',
           },
           effect: 'clue',
           set: { clue_act10_promise: true },
@@ -172,7 +212,8 @@ export const ACT10: ActBundle = {
           id: 'oil',
           text: { zh: '把找到的灯油递给他', en: 'Offer him the oil you found' },
           outcome: {
-            zh: '他看了你一会儿，接过去，添了半盏。', en: 'He studies you a while, takes the vial, and fills the lamp halfway.',
+            zh: '他看了你一会儿，接过去，添了半盏。火苗立刻稳了一圈，像终于睡够了。',
+            en: 'He studies you a while, takes the vial, and fills the lamp halfway. The flame steadies at once, as if it had finally slept enough.',
           },
           effect: 'buff-shield',
         },
@@ -180,9 +221,21 @@ export const ACT10: ActBundle = {
           id: 'gold',
           text: { zh: '默默收好地上的银币', en: 'Quietly gather the scattered silver' },
           outcome: {
-            zh: '金属冰凉，落在袋里响了一声。执灯人没回头。', en: 'The metal is cold and clicks once in your pouch. The Lampwright does not look back.',
+            zh: '金属冰凉，落在袋里响了一声。执灯人没回头，只是把灯往你那边又推近了一寸。',
+            en: 'The metal is cold and clicks once in your pouch. The Lampwright does not look back — he only pushes the lantern an inch closer to you.',
           },
           effect: 'gold-small',
+        },
+        {
+          id: 'lamp',
+          text: { zh: '「你点过的灯，我都记得。」', en: '"I remember every lamp you have lit."' },
+          requiresFlag: 'clue_chain_mercy_echo',
+          outcome: {
+            zh: '执灯人的手停在灯座上，很久没动。「……索恩也这么说。」他低声说，「他说，谁替我们点过灯，我们就替谁守着。」他把灯座上那个「守」字转过来给你看——背面还刻着另一个名字。',
+            en: 'The Lampwright\'s hand stops on the lantern and stays there. "...Thorne said the same," he says at last. "He said whoever lights a lamp for us, we will keep watch for them." He turns the lamp base so the word "Guard" faces you — there is another name on the back.',
+          },
+          effect: 'energy-small',
+          set: { clue_chain_lampwright: true },
         },
       ],
     },

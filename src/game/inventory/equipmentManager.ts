@@ -1,0 +1,473 @@
+/**
+ * IRONCRYPT — 背包 / 装备逻辑层 (M3-C). 零 DOM、零引擎依赖的纯函数层。
+ *
+ * 设计契约 (bigger 派单 · 并行批 4):
+ *   - 所有函数**纯函数**：输入 `InventoryState`，输出新的 `InventoryState`
+ *     （不改动入参），便于引擎侧随时重放 / 回滚。
+ *   - 读档一律走 `normalizeInventoryState(raw)`：钳制非法槽位、丢弃未知
+ *     装备 id、去重、按 `maxStack` 截断消耗品数量——旧档 / 手改档都不会
+ *     把背包搞坏。
+ *   - 数值侧：`activeEquipmentModifiers(state)` 把「护甲 + 2 饰品 + 已激活
+ *     的 2/3 件套装」合并成一份 `BuildModifier[]`，引擎只需
+ *     `buildManager.rebuild(activeEquipmentModifiers(state))`，钳制规则
+ *     全部沿用既有 BUILD_CAPS。
+ *   - UI 侧：`compareEquipment(candidateId, equippedId)` 返回逐项数值差值
+ *     数组（绿 `+` / 红 `-` 对比用）。
+ *
+ * Not part of this file: 装备掉落、商店定价、分解音效、引擎存档写入。
+ */
+
+import type { BuildModifier, BuildStatKey } from '../build/types';
+import type { LocalizedText } from '../story/types';
+import {
+  CONSUMABLE_BY_ID,
+  EQUIPMENT_BY_ID,
+  EQUIPMENT_SET_BY_ID,
+  KEY_ITEM_BY_ID,
+  VOL1_EQUIPMENT,
+} from './vol1Items';
+import {
+  EQUIP_SLOTS,
+  EQUIP_SLOT_KIND,
+  type EquipSlot,
+  type EquipmentDef,
+  type EquipmentSetDef,
+  type InventoryState,
+} from './types';
+
+/** 已知关键证物 id 集合（读档校验 / addKeyItem 用）。 */
+const KEY_ITEM_IDS = new Set<string>(Object.keys(KEY_ITEM_BY_ID));
+
+/* ------------------------------------------------------------------ */
+/* State helpers                                                       */
+/* ------------------------------------------------------------------ */
+
+/** 空背包（全新存档 / 首次进入）。 */
+export const DEFAULT_INVENTORY_STATE: InventoryState = {
+  equipped: {},
+  bagEquipment: [],
+  consumables: {},
+  keyItems: [],
+};
+
+/** 返回一份全新的空背包（避免共享引用）。 */
+export function createInventoryState(): InventoryState {
+  return {
+    equipped: {},
+    bagEquipment: [],
+    consumables: {},
+    keyItems: [],
+  };
+}
+
+/** 深拷贝背包状态（浅层够用：只有一层对象 / 数组）。 */
+function cloneState(state: InventoryState): InventoryState {
+  return {
+    equipped: { ...state.equipped },
+    bagEquipment: [...state.bagEquipment],
+    consumables: { ...state.consumables },
+    keyItems: [...state.keyItems],
+  };
+}
+
+/** 背包里是否拥有这件装备（已穿戴或未穿戴都算拥有）。 */
+export function ownsEquipment(state: InventoryState, itemId: string): boolean {
+  return (
+    state.bagEquipment.includes(itemId) ||
+    EQUIP_SLOTS.some((slot) => state.equipped[slot] === itemId)
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Safe read (normalize)                                               */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 安全读档：把任意（可能损坏 / 旧版 / 手改过的）数据钳制成合法背包。
+ *
+ * 处理规则：
+ *   - 槽位只保留 3 个合法槽，且装备 id 必须存在、槽位种类必须匹配；
+ *   - 背包列表丢弃未知 id、去重、剔除已穿戴的 id；
+ *   - 消耗品只保留已知 id，数量取整且上限 `maxStack`；
+ *   - 关键证物只保留已知 id 并去重。
+ */
+export function normalizeInventoryState(raw: unknown): InventoryState {
+  const out = createInventoryState();
+  if (!raw || typeof raw !== 'object') return out;
+  const src = raw as Partial<InventoryState> & Record<string, unknown>;
+
+  /* ------------------------------ equipped ----------------------------- */
+  const equippedRaw =
+    src.equipped && typeof src.equipped === 'object'
+      ? (src.equipped as Record<string, unknown>)
+      : {};
+  for (const slot of EQUIP_SLOTS) {
+    const id = equippedRaw[slot];
+    if (typeof id !== 'string' || !id) continue;
+    const def = EQUIPMENT_BY_ID[id];
+    if (!def) continue;
+    if (def.slot !== EQUIP_SLOT_KIND[slot]) continue;
+    out.equipped[slot] = id;
+  }
+
+  /* ----------------------------- bag gear ----------------------------- */
+  const wornIds = new Set<string>(Object.values(out.equipped).filter(Boolean) as string[]);
+  const bagRaw = Array.isArray(src.bagEquipment) ? src.bagEquipment : [];
+  for (const id of bagRaw) {
+    if (typeof id !== 'string' || !id) continue;
+    if (!EQUIPMENT_BY_ID[id]) continue;
+    if (wornIds.has(id)) continue;
+    if (out.bagEquipment.includes(id)) continue;
+    out.bagEquipment.push(id);
+  }
+
+  /* ---------------------------- consumables ---------------------------- */
+  const consRaw =
+    src.consumables && typeof src.consumables === 'object'
+      ? (src.consumables as Record<string, unknown>)
+      : {};
+  for (const [id, countRaw] of Object.entries(consRaw)) {
+    const def = CONSUMABLE_BY_ID[id];
+    if (!def) continue;
+    const n = Math.floor(Number(countRaw));
+    if (!Number.isFinite(n) || n <= 0) continue;
+    out.consumables[id] = Math.min(n, def.maxStack);
+  }
+
+  /* ----------------------------- key items ---------------------------- */
+  const keyRaw = Array.isArray(src.keyItems) ? src.keyItems : [];
+  for (const id of keyRaw) {
+    if (typeof id !== 'string' || !id) continue;
+    if (!KEY_ITEM_IDS.has(id)) continue;
+    if (out.keyItems.includes(id)) continue;
+    out.keyItems.push(id);
+  }
+
+  return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* Equip / unequip / salvage                                           */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 解析目标槽位：
+ *   - 护甲 → 固定 `armor`；
+ *   - 饰品 → 指定槽位优先，否则填空槽（accessory1 → accessory2），
+ *     都满了则替换 accessory1（换装语义）。
+ */
+function resolveEquipSlot(
+  def: EquipmentDef,
+  state: InventoryState,
+  targetSlot?: EquipSlot,
+): EquipSlot | null {
+  if (def.slot === 'armor') return 'armor';
+  if (targetSlot === 'accessory1' || targetSlot === 'accessory2') return targetSlot;
+  if (!state.equipped.accessory1) return 'accessory1';
+  if (!state.equipped.accessory2) return 'accessory2';
+  return 'accessory1';
+}
+
+/**
+ * 装备一件背包里的装备。
+ *
+ * - 目标槽已有装备时，旧装备退回背包（换装）。
+ * - 目标槽由 `targetSlot` 指定时按指定；否则按 `resolveEquipSlot` 自动。
+ * - 物品不存在 / 槽位非法时原样返回入参（不抛错，引擎侧省心）。
+ */
+export function equipItem(
+  state: InventoryState,
+  itemId: string,
+  targetSlot?: EquipSlot,
+): InventoryState {
+  const def = EQUIPMENT_BY_ID[itemId];
+  if (!def) return state;
+
+  const next = cloneState(state);
+
+  // 先把该装备从任何槽位上摘下来（换槽穿戴）。
+  for (const slot of EQUIP_SLOTS) {
+    if (next.equipped[slot] === itemId) delete next.equipped[slot];
+  }
+
+  const slot = resolveEquipSlot(def, next, targetSlot);
+  if (!slot) return state;
+
+  const displaced = next.equipped[slot];
+  next.equipped[slot] = itemId;
+
+  if (displaced && displaced !== itemId && !next.bagEquipment.includes(displaced)) {
+    next.bagEquipment.push(displaced);
+  }
+
+  next.bagEquipment = next.bagEquipment.filter((id) => id !== itemId);
+  return next;
+}
+
+/** 卸下某个槽位的装备（退回背包）。 */
+export function unequipSlot(state: InventoryState, slot: EquipSlot): InventoryState {
+  const id = state.equipped[slot];
+  if (!id) return state;
+  const next = cloneState(state);
+  delete next.equipped[slot];
+  if (!next.bagEquipment.includes(id)) next.bagEquipment.push(id);
+  return next;
+}
+
+/** 分解结果。`soulGems` = 0 表示没分解成（未装备 / 未知 id）。 */
+export interface SalvageResult {
+  state: InventoryState;
+  soulGems: number;
+}
+
+/**
+ * 分解一件装备，换取魂晶碎片。
+ * 已装备的装备不可分解（先卸下）。
+ */
+export function salvageEquipment(state: InventoryState, itemId: string): SalvageResult {
+  const def = EQUIPMENT_BY_ID[itemId];
+  if (!def) return { state, soulGems: 0 };
+  const worn = EQUIP_SLOTS.some((slot) => state.equipped[slot] === itemId);
+  if (worn) return { state, soulGems: 0 };
+  const idx = state.bagEquipment.indexOf(itemId);
+  if (idx < 0) return { state, soulGems: 0 };
+
+  const next = cloneState(state);
+  next.bagEquipment.splice(idx, 1);
+  return { state: next, soulGems: def.salvageSoulGems };
+}
+
+/* ------------------------------------------------------------------ */
+/* Add / use consumables & key items                                    */
+/* ------------------------------------------------------------------ */
+
+/** 把一件装备放进背包（已拥有则不重复添加）。 */
+export function addEquipment(state: InventoryState, itemId: string): InventoryState {
+  if (!EQUIPMENT_BY_ID[itemId]) return state;
+  if (ownsEquipment(state, itemId)) return state;
+  const next = cloneState(state);
+  next.bagEquipment.push(itemId);
+  return next;
+}
+
+/**
+ * 获得消耗品（叠加上限 = `maxStack`）。
+ * 未知 id 或数量非法时原样返回。
+ */
+export function addConsumable(
+  state: InventoryState,
+  itemId: string,
+  count = 1,
+): InventoryState {
+  const def = CONSUMABLE_BY_ID[itemId];
+  if (!def) return state;
+  const n = Math.floor(count);
+  if (!Number.isFinite(n) || n <= 0) return state;
+
+  const next = cloneState(state);
+  const current = next.consumables[itemId] ?? 0;
+  next.consumables[itemId] = Math.min(current + n, def.maxStack);
+  return next;
+}
+
+/** 消耗品使用结果。`used` = false 表示没有库存或 id 非法。 */
+export interface UseConsumableResult {
+  state: InventoryState;
+  used: boolean;
+}
+
+/**
+ * 使用一件消耗品（扣 1 个）。扣到 0 时从 `consumables` 里移除该键。
+ * 注意：**效果执行在引擎侧**，本函数只改库存。
+ */
+export function useConsumable(state: InventoryState, itemId: string): UseConsumableResult {
+  const def = CONSUMABLE_BY_ID[itemId];
+  if (!def) return { state, used: false };
+  const count = state.consumables[itemId] ?? 0;
+  if (count <= 0) return { state, used: false };
+
+  const next = cloneState(state);
+  const left = count - 1;
+  if (left <= 0) delete next.consumables[itemId];
+  else next.consumables[itemId] = left;
+  return { state: next, used: true };
+}
+
+/** 获得一件关键证物（去重）。 */
+export function addKeyItem(state: InventoryState, itemId: string): InventoryState {
+  if (!KEY_ITEM_IDS.has(itemId)) return state;
+  if (state.keyItems.includes(itemId)) return state;
+  const next = cloneState(state);
+  next.keyItems.push(itemId);
+  return next;
+}
+
+/** 是否已获得某件关键证物。 */
+export function hasKeyItem(state: InventoryState, itemId: string): boolean {
+  return state.keyItems.includes(itemId);
+}
+
+/* ------------------------------------------------------------------ */
+/* Active modifiers / set bonuses                                      */
+/* ------------------------------------------------------------------ */
+
+/** 套装增益的激活结果。 */
+export interface ActiveSetBonus {
+  set: EquipmentSetDef;
+  /** 当前已穿戴的套装件数。 */
+  pieces: number;
+  /** 激活档位（2 或 3）；未激活为 null。 */
+  tier: 2 | 3 | null;
+  /** 档位名（双语）。 */
+  tierName: LocalizedText;
+  /** 档位效果说明（双语）。 */
+  tierDesc: LocalizedText;
+  /** 档位数值效果。 */
+  modifiers: BuildModifier[];
+  /** 参与计数的装备 id。 */
+  pieceIds: string[];
+}
+
+/**
+ * 计算当前已激活的套装增益（2 件套 / 3 件套）。
+ * 只有**已穿戴**的套装件计数（背包里的不算）。
+ */
+export function activeSetBonuses(state: InventoryState): ActiveSetBonus[] {
+  const counts = new Map<string, string[]>();
+  for (const slot of EQUIP_SLOTS) {
+    const id = state.equipped[slot];
+    if (!id) continue;
+    const def = EQUIPMENT_BY_ID[id];
+    if (!def?.setId) continue;
+    const list = counts.get(def.setId) ?? [];
+    list.push(id);
+    counts.set(def.setId, list);
+  }
+
+  const out: ActiveSetBonus[] = [];
+  for (const [setId, pieceIds] of counts) {
+    const set = EQUIPMENT_SET_BY_ID[setId];
+    if (!set) continue;
+    const pieces = pieceIds.length;
+    const tier: 2 | 3 | null = pieces >= 3 ? 3 : pieces >= 2 ? 2 : null;
+    const tierData = tier === 3 ? set.threePiece : tier === 2 ? set.twoPiece : null;
+    out.push({
+      set,
+      pieces,
+      tier,
+      tierName: tierData?.name ?? set.name,
+      tierDesc: tierData?.desc ?? set.desc,
+      modifiers: tierData ? tierData.modifiers : [],
+      pieceIds,
+    });
+  }
+  // 件数多的排前面（UI 纸娃娃高亮顺序稳定）。
+  out.sort((a, b) => b.pieces - a.pieces || a.set.id.localeCompare(b.set.id));
+  return out;
+}
+
+/**
+ * 当前生效的全部装备数值效果：
+ * 护甲 + 饰品 1 + 饰品 2 + 已激活的套装增益。
+ *
+ * 引擎接线：`buildManager.rebuild(activeEquipmentModifiers(state))`。
+ */
+export function activeEquipmentModifiers(state: InventoryState): BuildModifier[] {
+  const mods: BuildModifier[] = [];
+  for (const slot of EQUIP_SLOTS) {
+    const id = state.equipped[slot];
+    if (!id) continue;
+    const def = EQUIPMENT_BY_ID[id];
+    if (!def) continue;
+    mods.push(...def.modifiers);
+  }
+  for (const bonus of activeSetBonuses(state)) {
+    mods.push(...bonus.modifiers);
+  }
+  return mods;
+}
+
+/* ------------------------------------------------------------------ */
+/* Compare (UI 绿 + / 红 - 对比)                                        */
+/* ------------------------------------------------------------------ */
+
+/** 一条属性差值。 */
+export interface EquipmentStatDelta {
+  stat: BuildStatKey;
+  op: 'add' | 'mul';
+  /** 候选装备的聚合值。 */
+  candidate: number;
+  /** 当前已装备的聚合值。 */
+  equipped: number;
+  /** candidate - equipped（UI 直接显示带符号）。 */
+  delta: number;
+}
+
+/** 把一批 modifier 聚合成「按 stat + op」的数值表。 */
+function aggregateMods(
+  mods: BuildModifier[],
+): Map<string, { stat: BuildStatKey; op: 'add' | 'mul'; value: number }> {
+  const map = new Map<string, { stat: BuildStatKey; op: 'add' | 'mul'; value: number }>();
+  for (const m of mods) {
+    const key = `${m.stat}|${m.op}`;
+    const cur = map.get(key);
+    if (cur) cur.value += m.value;
+    else map.set(key, { stat: m.stat, op: m.op, value: m.value });
+  }
+  return map;
+}
+
+/**
+ * 比较「候选装备」与「当前已装备的同槽装备」。
+ *
+ * 返回逐项数值差值数组（按 stat 字典序稳定排序）：
+ *   - `delta > 0` → 绿色 `+`
+ *   - `delta < 0` → 红色 `-`
+ *   - `delta = 0` → 中性（不显示）
+ *
+ * 任一侧为 undefined（该槽为空 / 候选不存在）时，仍返回另一侧的数值，
+ * 便于 UI 显示"空槽 → 装备 +X"。
+ */
+export function compareEquipment(
+  candidateId: string | undefined | null,
+  equippedId: string | undefined | null,
+): EquipmentStatDelta[] {
+  const candidate = candidateId ? EQUIPMENT_BY_ID[candidateId] : undefined;
+  const equipped = equippedId ? EQUIPMENT_BY_ID[equippedId] : undefined;
+
+  const a = aggregateMods(candidate?.modifiers ?? []);
+  const b = aggregateMods(equipped?.modifiers ?? []);
+
+  const keys = new Set<string>([...a.keys(), ...b.keys()]);
+  const out: EquipmentStatDelta[] = [];
+  for (const key of keys) {
+    const av = a.get(key);
+    const bv = b.get(key);
+    const stat = (av ?? bv)!.stat;
+    const op = (av ?? bv)!.op;
+    const candidateValue = av?.value ?? 0;
+    const equippedValue = bv?.value ?? 0;
+    const delta = candidateValue - equippedValue;
+    if (delta === 0) continue; // 无差异不显示
+    out.push({ stat, op, candidate: candidateValue, equipped: equippedValue, delta });
+  }
+
+  out.sort((x, y) =>
+    x.stat === y.stat ? x.op.localeCompare(y.op) : x.stat.localeCompare(y.stat),
+  );
+  return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* Catalog helpers                                                     */
+/* ------------------------------------------------------------------ */
+
+/** 全部可装备物品（当前 = 卷一 14 件）。 */
+export function allEquipment(): EquipmentDef[] {
+  return VOL1_EQUIPMENT;
+}
+
+/** 按槽位种类筛装备（UI 列表分组用）。 */
+export function equipmentBySlotKind(kind: 'armor' | 'accessory'): EquipmentDef[] {
+  return VOL1_EQUIPMENT.filter((e) => e.slot === kind);
+}

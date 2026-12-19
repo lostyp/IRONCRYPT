@@ -93,6 +93,26 @@ export interface ActEventChoice {
   effect: ActEventEffect;
   /** Optional flag/clue hints for work1 wiring (e.g. { clue_act01_otto: true }). */
   set?: Record<string, boolean | number | string>;
+  /**
+   * 隐藏选项门禁（跨幕回响链用）。
+   *
+   * 语义与 `ActScript.choice.choices[].requiresFlag` **完全一致**：不满足时
+   * 该选项**不渲染**（不是灰掉，是不出现）。
+   *
+   * 旗标解析顺序（引擎侧沿用 `cutscene/director.ts` 的 `choiceRequiresMet`）：
+   *   1. `ariaSaved` / `throneOffer`  → campaign meta v4 字段
+   *   2. `hasBeacon` / `hasDarianBlessing` / `crimsonPact` → `StoryFlags` 布尔
+   *   3. `fragment_F*` → `StoryFlags.fragments[]`
+   *   4. `clue_*` → `StoryFlags.clues[]`
+   *   5. 其它（例：`key_darian_signet`）→ `fragments[]` 或 `clues[]` 兜底命中
+   *
+   * 写作约定（jackey · 卷一批 5）：
+   *   - 剧情线索旗标一律用 `clue_` 前缀（例如 `clue_chain_murder_warrant`），
+   *     这样引擎可以直接复用 `applyCutsceneChoiceSet` 的 `clue_*` 分支落盘。
+   *   - 关键证物旗标用 `key_*` 前缀（例如 `key_darian_signet`），由**背包层**
+   *     在获得证物时写入 `StoryFlags.clues[]`（通用旗标袋），同样能被兜底命中。
+   */
+  requiresFlag?: string;
 }
 
 export interface ActEvent {

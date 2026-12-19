@@ -63,6 +63,11 @@ export interface GameEventMap {
   'shrine:offer': { shrineId: string; used: boolean };
   /** [E] at the 重铸熔炉: App opens ForgeModal (engine holds the 'forge' pause). */
   'forge:offer': null;
+  /* ---- V1-B M3-C wiring: 背包 (engine → App overlay) ---- */
+  /** [I] / HUD bag button: App opens InventoryModal (engine holds 'inventory' pause). */
+  'inventory:open': { inSanctuary: boolean };
+  /** InventoryModal closed from the engine side ([I] toggle) — App syncs state. */
+  'inventory:closed': null;
 }
 
 type Handler<K extends keyof GameEventMap> = (payload: GameEventMap[K]) => void;

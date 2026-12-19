@@ -13,6 +13,7 @@ import { storage } from './storage/saveStore';
 import type { ResolvedBuildStats } from './build/types';
 import { RELIC_BY_ID } from './build/relics';
 import { CAMPAIGN_ACTS, HERITAGE_SLOTS_MAX } from './campaign/actMachine';
+import { createInventoryState, normalizeInventoryState } from './inventory/equipmentManager';
 
 export const TILE_SIZE = 32;
 
@@ -813,6 +814,7 @@ export const DEFAULT_META: MetaProgress = {
   throneOffer: 'none' as const,
   actBestSeconds: {},
   eliteKills: 0,
+  inventory: createInventoryState(),
 };
 
 const HERO_IDS: HeroId[] = [
@@ -986,6 +988,9 @@ export function loadMetaProgress(): MetaProgress {
       totalPlaySeconds: Math.max(0, Number(parsed.totalPlaySeconds) || 0),
       ...normalizeStoryFields(parsed),
       ...normalizeCampaignFields(parsed),
+      // V1-B: bag always normalized (old v4 saves without it → empty bag;
+      // corrupt/hand-edited bags are clamped, never crash).
+      inventory: normalizeInventoryState(parsed.inventory),
     };
   } catch {
     return structuredClone(DEFAULT_META);

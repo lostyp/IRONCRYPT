@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { audio } from '../game/audio';
 import { BIOME_SHORTCUTS, getUpgradeCost, HEROES, RARITY_COLORS, UPGRADES, WEAPONS } from '../game/data';
 import { BossKey, useI18n } from '../game/i18n';
@@ -10,9 +10,30 @@ import {
   unlockedCatForms,
   unlockedCatSkins,
 } from '../game/pet/catEvolution';
+import { addConsumable } from '../game/inventory/equipmentManager';
+import { CONSUMABLE_BY_ID } from '../game/inventory/vol1Items';
+import { VOL1_SANCTUARY_SHOP } from '../game/inventory/vol1LootTable';
+import {
+  createWebLeaderboardStore,
+  DAILY_UNLOCK_ACT,
+  isDailyUnlocked,
+  todayDateKey,
+} from '../game/daily/dailyRun';
+
+/** Act 09 幕间解锁军需官货架（vol-1LootTable 契约）。 */
+const VOL1_SHOP_UNLOCK_ACT = 9;
+import {
+  LocalLeaderboardProvider,
+  pickDailyFactorSet,
+  type DailyFactorDef,
+  type DailyLeaderboardEntry,
+} from '../game/daily/factors';
 import { getEntityIconDataUrl, getHeroPortraitDataUrl, getWeaponIconDataUrl } from '../game/sprites';
 import { HeroId, HubModalType, MetaProgress, UpgradeId } from '../game/types';
 import { CodexModal } from './CodexModal';
+
+/** Module-level local daily board (localStorage store; provider is stateless). */
+const dailyBoard = new LocalLeaderboardProvider(createWebLeaderboardStore());
 
 interface HubModalsProps {
   activeModal: HubModalType;
@@ -20,6 +41,8 @@ interface HubModalsProps {
   onClose: () => void;
   onUpdateMeta: (next: MetaProgress) => void;
   onStartBiomeRun: (startFloorIndex: number, startingCoins: number) => void;
+  /** V1-B: start today's daily challenge run (engine folds factor modifiers). */
+  onStartDailyRun: () => void;
 }
 
 const BOSS_BESTIARY: { key: BossKey; canonicalName: string; accent: string }[] = [
@@ -34,6 +57,7 @@ export const HubModals: React.FC<HubModalsProps> = ({
   onClose,
   onUpdateMeta,
   onStartBiomeRun,
+  onStartDailyRun,
 }) => {
   const { t, tf, tHero, tWeapon, tUpgrade, tBiome, tBoss, tBossByName, tRarity, tWeaponKind, lang } = useI18n();
   if (!activeModal) return null;
@@ -134,6 +158,13 @@ export const HubModals: React.FC<HubModalsProps> = ({
     heroes: {
       title: t('modal.heroes.title'),
       subtitle: t('modal.heroes.subtitle'),
+    },
+    daily: {
+      title: lang === 'zh' ? '每日挑战' : 'Daily Challenge',
+      subtitle:
+        lang === 'zh'
+          ? `今日因子 ${todayDateKey()} · 全体玩家相同 · 通关 Act 0${DAILY_UNLOCK_ACT} 解锁`
+          : `Today's factors ${todayDateKey()} · same for everyone · unlocked by clearing Act 0${DAILY_UNLOCK_ACT}`,
     },
   };
 
@@ -310,6 +341,7 @@ export const HubModals: React.FC<HubModalsProps> = ({
           )}
 
           {activeModal === 'armory' && (
+            <>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
               {WEAPONS.map((w) => {
                 const unlocked = meta.unlockedWeapons.includes(w.id);
@@ -396,6 +428,70 @@ export const HubModals: React.FC<HubModalsProps> = ({
                 );
               })}
             </div>
+
+            {/* V1-B: 圣所军需官货架 — Act 09 幕间解锁，只卖消耗品（vol-1 表）。
+                圣所无金币经济：按 ConsumableDef.goldCost 以魂晶结算（1:1）。 */}
+            {(meta.clearedActs ?? []).includes(VOL1_SHOP_UNLOCK_ACT) && (
+              <div className="mt-5">
+                <div className="flex items-center justify-between mb-2.5">
+                  <h3 className="font-pixel-display text-xs text-[#c99762]">
+                    {lang === 'zh' ? '军需官货架 · 消耗品' : 'Quartermaster Shelf · Consumables'}
+                  </h3>
+                  <span className="text-[10px] font-pixel-display text-[#94a3b8]">
+                    {lang === 'zh' ? 'Act 09 幕间解锁' : 'unlocked after Act 09'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {VOL1_SANCTUARY_SHOP.map((drop) => {
+                    const def = CONSUMABLE_BY_ID[drop.item.id];
+                    if (!def) return null;
+                    const owned = meta.inventory?.consumables?.[def.id] ?? 0;
+                    const full = owned >= def.maxStack;
+                    const canAfford = meta.soulGems >= def.goldCost;
+                    return (
+                      <div key={drop.item.id} className="bg-[#1b1c24] border-2 border-[#101116] p-3.5 flex flex-col justify-between gap-2">
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <h4 className="font-pixel-display text-xs text-[#f8fafc]">
+                              {lang === 'zh' ? def.name.zh : def.name.en}
+                            </h4>
+                            <span className="text-[10px] font-pixel-display text-[#38bdf8] tabular-nums">
+                              {lang === 'zh' ? '持有' : 'held'} {owned}/{def.maxStack}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[#94a3b8] mt-1 leading-relaxed">
+                            {lang === 'zh' ? def.desc.zh : def.desc.en}
+                          </p>
+                        </div>
+                        <div className="flex items-center justify-end pt-2 border-t border-[#2d303e]">
+                          <button
+                            disabled={!canAfford || full}
+                            onClick={() => {
+                              audio.upgradeBuy();
+                              onUpdateMeta({
+                                ...meta,
+                                soulGems: meta.soulGems - def.goldCost,
+                                inventory: addConsumable(meta.inventory, def.id, 1),
+                              });
+                            }}
+                            className={`pixel-btn px-3.5 py-1.5 font-pixel-display text-[10px] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed tabular-nums ${
+                              canAfford && !full
+                                ? 'bg-[#0284c7] hover:bg-[#0ea5e9] text-white'
+                                : 'bg-[#2b2e3b] text-[#94a3b8]'
+                            }`}
+                          >
+                            {full
+                              ? (lang === 'zh' ? '已满仓' : 'STACK FULL')
+                              : `${lang === 'zh' ? '购买' : 'BUY'} ◆${def.goldCost}`}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            </>
           )}
 
           {activeModal === 'chronicle' && (
@@ -535,8 +631,127 @@ export const HubModals: React.FC<HubModalsProps> = ({
               })}
             </div>
           )}
+
+          {/* V1-B: 每日挑战 — 当日 3 因子 + 倍率 + 本地榜（Act 03 通关解锁） */}
+          {activeModal === 'daily' && (
+            <DailyChallengePanel meta={meta} onStartDailyRun={onStartDailyRun} onClose={onClose} />
+          )}
         </div>
       </div>
+    </div>
+  );
+};
+
+/* ------------------------------------------------------------------ */
+/* V1-B: 每日挑战面板（当日 3 因子 + 本地榜 + 开始按钮）                 */
+/* ------------------------------------------------------------------ */
+
+const DailyFactorCard: React.FC<{ factor: DailyFactorDef; lang: string }> = ({ factor, lang }) => {
+  const polarityColor = factor.polarity === 'buff' ? '#4ade80' : factor.polarity === 'debuff' ? '#f87171' : '#c4b5fd';
+  const polarityLabel = lang === 'zh'
+    ? (factor.polarity === 'buff' ? '增益' : factor.polarity === 'debuff' ? '减益' : '特殊')
+    : (factor.polarity === 'buff' ? 'BUFF' : factor.polarity === 'debuff' ? 'HEX' : 'TWIST');
+  return (
+    <div className="bg-[#1b1c24] border-2 border-[#101116] p-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-pixel-display text-xs" style={{ color: polarityColor }}>
+          {lang === 'zh' ? factor.name.zh : factor.name.en}
+        </span>
+        <span
+          className="text-[9px] font-pixel-display px-1.5 py-0.5 border"
+          style={{ color: polarityColor, borderColor: polarityColor }}
+        >
+          {polarityLabel}
+        </span>
+      </div>
+      <p className="text-[11px] text-[#94a3b8] mt-1.5 leading-relaxed">
+        {lang === 'zh' ? factor.desc.zh : factor.desc.en}
+      </p>
+      <div className="text-[10px] font-pixel-display text-[#fde047] mt-2 tabular-nums">
+        {lang === 'zh' ? '积分倍率' : 'Score'} ×{factor.scoreMult.toFixed(2)}
+      </div>
+    </div>
+  );
+};
+
+const DailyChallengePanel: React.FC<{
+  meta: MetaProgress;
+  onStartDailyRun: () => void;
+  onClose: () => void;
+}> = ({ meta, onStartDailyRun, onClose }) => {
+  const { lang } = useI18n();
+  const dateKey = todayDateKey();
+  const unlocked = isDailyUnlocked(meta);
+  const set = pickDailyFactorSet(dateKey);
+  const [board, setBoard] = useState<DailyLeaderboardEntry[]>([]);
+
+  useEffect(() => {
+    let alive = true;
+    void dailyBoard.listDaily(dateKey).then((entries) => {
+      if (alive) setBoard(entries.slice(0, 5));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [dateKey]);
+
+  if (!unlocked) {
+    return (
+      <div className="text-center py-10">
+        <div className="font-pixel-display text-sm text-[#fde047]">
+          {lang === 'zh' ? '🔒 每日挑战尚未解锁' : '🔒 Daily Challenge Locked'}
+        </div>
+        <p className="text-xs text-[#94a8b8] mt-3 leading-relaxed">
+          {lang === 'zh'
+            ? `通关战役 Act 0${DAILY_UNLOCK_ACT} 后解锁。`
+            : `Clear campaign Act 0${DAILY_UNLOCK_ACT} to unlock.`}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <div className="font-pixel-display text-[10px] text-[#38bdf8] tabular-nums">{dateKey} (UTC)</div>
+        <div className="font-pixel-display text-[11px] text-[#fde047] tabular-nums">
+          {lang === 'zh' ? '总倍率' : 'Total'} ×{set.scoreMult.toFixed(2)}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        {set.factors.map((f) => (
+          <DailyFactorCard key={f.id} factor={f} lang={lang} />
+        ))}
+      </div>
+
+      {board.length > 0 && (
+        <div className="border border-[#2d303e]">
+          <div className="px-3 py-1.5 bg-[#14151d] font-pixel-display text-[9px] text-[#94a3b8]">
+            {lang === 'zh' ? '今日本地榜 · 前 5' : 'Today — Local Top 5'}
+          </div>
+          {board.map((e, i) => (
+            <div key={e.achievedAt} className="flex items-center justify-between px-3 py-1 text-[10px] font-pixel-display border-t border-[#1d1f2b] tabular-nums">
+              <span className="text-[#94a3b8]">#{i + 1}</span>
+              <span className="text-[#fde047]">{e.score.toLocaleString()}</span>
+              <span className="text-[#64748b]">
+                {lang === 'zh' ? `击杀 ${e.kills}` : `${e.kills} kills`}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <button
+        onClick={() => {
+          audio.roomClear();
+          onStartDailyRun();
+          onClose();
+        }}
+        className="pixel-btn bg-[#d97706] hover:bg-[#f59e0b] text-[#14110f] font-pixel-display text-xs px-6 py-2.5 cursor-pointer self-center"
+      >
+        {lang === 'zh' ? '▶ 开始今日挑战' : '▶ Start Today\'s Run'}
+      </button>
     </div>
   );
 };

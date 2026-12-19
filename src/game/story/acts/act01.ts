@@ -156,12 +156,24 @@ export const ACT01: ActBundle = {
       title: { zh: '雨棚下的旧告示', en: 'The Old Notice Under the Awning' },
       lines: [
         {
-          zh: '山道口的木板上钉着一张被雨泡软的通缉令，画的正是你的侧脸。',
-          en: 'Pinned to the board at the trailhead is a rain-sogged wanted poster — your profile, unmistakable.',
+          zh: '雨棚下立着一块被泡软的木板，上面钉着一张通缉令。画的是你的侧脸——画得极准，连下颌上那道旧疤都在。',
+          en: 'Under the awning stands a rain-sogged board with a wanted notice nailed to it. It is your profile, drawn exactly — even the old scar on your jaw is there.',
         },
         {
-          zh: '悬赏三千金币，落款是道廷的朱红大印。纸角却被人用炭笔添了一行小字：「往铁墓去」。',
-          en: 'Three thousand gold, sealed in crimson by the Synod. In the corner someone has added in charcoal: "Go to the Iron Crypt."',
+          zh: '悬赏三千金币，落款是道廷的朱红大印。纸角却被人用炭笔添了一行小字：「往铁墓去」。炭粉新得发亮。',
+          en: 'Three thousand gold, sealed in crimson by the Synod. But someone has added a line in charcoal at the corner: "Go to the Iron Crypt." The charcoal is still bright.',
+        },
+        {
+          zh: '（煤球凑过去嗅了嗅，喉咙里滚出一声很轻的呜。它对这张纸比对雨更警惕。）',
+          en: '(Soot sniffs it and rolls a small growl deep in its throat. It is more wary of the paper than of the rain.)',
+        },
+        {
+          zh: '你翻过纸背。粘着一小角暗红火漆，边缘被刀刮过——不是道廷的纹样，是某种更旧的印记，被人从这上面撕走了一半。',
+          en: 'You turn it over. A corner of dark red wax is glued to the back, its edge shaved by a blade — not a Synod device, but something older, torn half away.',
+        },
+        {
+          zh: '你不记得自己什么时候到过这条山道。可画上的人披风沾着灰，兜帽下那双眼睛，正望向铁墓的方向。',
+          en: 'You do not remember ever walking this road. Yet the man in the drawing wears ash on his cloak, and his eyes look toward the Iron Crypt.',
         },
       ],
       choices: [
@@ -169,20 +181,21 @@ export const ACT01: ActBundle = {
           id: 'tear',
           text: { zh: '撕下通缉令，收进怀里', en: 'Tear it down and pocket it' },
           outcome: {
-            zh: '墨迹还没干透——告示贴上去不久。道廷的人就在附近。',
-            en: 'The ink is still damp — it was posted recently. The Synod is close.',
+            zh: '墨迹还没干透——告示贴上去不久。道廷的人就在附近。你把背面的火漆残片也抠了下来。',
+            en: 'The ink is still damp — it was posted recently. The Synod is close. You work the wax fragment off the back and keep it too.',
           },
           effect: 'clue',
-          set: { clue_act01_wanted: true },
+          set: { clue_act01_wanted: true, clue_chain_murder_warrant: true },
         },
         {
           id: 'burn',
           text: { zh: '就着守夜人的火盆烧掉它', en: 'Burn it in the wraith\'s brazier' },
           outcome: {
-            zh: '火苗卷起纸角，那行「往铁墓去」的小字烧得格外慢。',
-            en: 'Flame curls the corner; the charcoal words "Go to the Iron Crypt" burn last of all.',
+            zh: '火苗卷起纸角，那行「往铁墓去」的小字烧得格外慢。纸没了，可你记住了画上那张脸。',
+            en: 'Flame curls the corner; the charcoal words "Go to the Iron Crypt" burn last of all. The paper is gone, but you keep the face.',
           },
           effect: 'energy-small',
+          set: { clue_act01_wanted: true },
         },
         {
           id: 'leave',
@@ -201,12 +214,24 @@ export const ACT01: ActBundle = {
       title: { zh: '半塌的哨亭', en: 'The Half-Collapsed Watchpost' },
       lines: [
         {
-          zh: '山道旁的旧哨亭塌了一半。瓦砾下压着一具守墓骑士的骸骨，手还攥着断掉的口令牌。',
-          en: 'An old watchpost lies half-collapsed beside the road. Under the rubble rests a Warden\'s skeleton, still clutching a broken countersign plate.',
+          zh: '山道旁的旧哨亭塌了一半。瓦砾下压着一具守墓骑士的骸骨——不是倒下的姿势，是坐着的：他到死都靠着柱子，面朝山道。',
+          en: 'An old watchpost lies half-collapsed beside the road. Under the rubble rests a Warden\'s skeleton — not fallen, but seated: even in death he leaned on the pillar, facing the road.',
         },
         {
-          zh: '骸骨的胸甲上刻着半句话：「……别开门。哪怕听见我们在里面喊。」',
-          en: 'Scratched into the breastplate is half a sentence: "...Do not open the gate. Even if you hear us calling from inside."',
+          zh: '他胸甲内侧刻着半句话：「……别开门。哪怕听见我们在里面喊。」刻痕很深，是用刀尖一笔一笔划的。',
+          en: 'Inside his breastplate is half a sentence: "...Do not open the gate. Even if you hear us calling from inside." The strokes are deep, cut point by point.',
+        },
+        {
+          zh: '（煤球在骸骨脚边刨了两下，爪尖刮进石缝，叼出一枚锈死的旧口令牌，尾巴绷得笔直。）',
+          en: '(Soot paws twice at the skeleton\'s feet, claws catching in the stone, and comes back with a rusted countersign plate, tail stiff as a rod.)',
+        },
+        {
+          zh: '哨亭的木箱里还有半壶没受潮的酒，酒封上写着「敬还没回来的」。那大概是他留给自己的。',
+          en: 'In the wooden chest sits half a flask of unflooded wine, the seal marked "for the one who has not come back." It was probably meant for himself.',
+        },
+        {
+          zh: '你忽然明白：他不是战死的。他是守着这条山道，等一支永远不会到的援军，一直等到死。',
+          en: 'You understand then: he did not die in battle. He held this road against a relief that would never come, until he died holding it.',
         },
       ],
       choices: [
@@ -214,27 +239,28 @@ export const ACT01: ActBundle = {
           id: 'light',
           text: { zh: '为他点一盏引魂灯', en: 'Light a guiding lamp for him' },
           outcome: {
-            zh: '灯芯亮起的一瞬，你胸口那股寒意散了些。',
-            en: 'As the wick catches, the chill in your chest eases a little.',
+            zh: '灯芯亮起的一瞬，你胸口那股寒意散了些。风从亭子穿过去，灯焰朝你偏了偏，像在点头。',
+            en: 'As the wick catches, the chill in your chest eases. The wind crosses the shed and the flame leans toward you, as if nodding.',
           },
           effect: 'heal-small',
+          set: { clue_chain_mercy_echo: true },
         },
         {
           id: 'listen',
           text: { zh: '取下口令牌，听完它背面的话', en: 'Take the countersign plate and read its back' },
           outcome: {
-            zh: '背面刻着门枢守卫的旧口令：「灰狼未归，铁门不开」。',
-            en: 'On the back is the Gatewarden\'s old countersign: "The Grey Wolf is away; the Iron Gate stays shut."',
+            zh: '背面刻着门枢守卫的旧口令：「灰狼未归，铁门不开」。煤球凑过来嗅了嗅，喉咙里发出一声像答话的低吼。',
+            en: 'On the back is the Gatewarden\'s old countersign: "The Grey Wolf is away; the Iron Gate stays shut." Soot leans in, sniffs, and answers with a low sound.',
           },
           effect: 'clue',
-          set: { clue_act01_countersign: true },
+          set: { clue_act01_countersign: true, clue_chain_soot_bond: true },
         },
         {
           id: 'salvage',
           text: { zh: '翻找哨亭里的补给箱', en: 'Search the post\'s supply chest' },
           outcome: {
-            zh: '箱底还有几支没受潮的能量药剂和一小袋金币。',
-            en: 'At the bottom are a few dry energy vials and a small pouch of coins.',
+            zh: '箱底还有几支没受潮的能量药剂，和一件被雨水泡硬的旧斗篷——上一个走这条山道的旅人留下的。',
+            en: 'At the bottom are a few dry energy vials and an old cloak stiff with rain — left by the last traveler to walk this road.',
           },
           effect: 'gold-small',
         },

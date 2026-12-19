@@ -114,12 +114,24 @@ export const ACT05: ActBundle = {
       title: { zh: '符文囚笼', en: 'The Rune Cages' },
       lines: [
         {
-          zh: '一只破裂的囚笼歪在道旁，笼里的亡魂已经散了，只剩铁条上还在跳动的符文。',
-          en: 'A cracked cage leans beside the path. Its wraith has already fled; runes still flicker on the bars.',
+          zh: '一只破裂的囚笼歪在道旁，笼里的亡魂已经散了，只剩铁条上还在跳动的符文，一明一灭，像没烧完的引线。',
+          en: 'A cracked cage leans beside the path. Its wraith has already fled; runes still flicker on the bars, bright and dark, like a fuse that never finished.',
         },
         {
-          zh: '笼底压着半截道廷制式腰牌，主人名字被磨掉了，只留着「押运第三队」。',
-          en: 'Under the cage lies half a Synod issue-tag, its owner\'s name ground off, only "Escort Team Three" left.',
+          zh: '笼底压着半截道廷制式腰牌，主人名字被磨掉了，只留着「押运第三队」——和村口那枚腰牌的番号，一模一样。',
+          en: 'Under the cage lies half a Synod issue-tag, its owner\'s name ground off, only "Escort Team Three" left — the same unit number as the tab at the village gate.',
+        },
+        {
+          zh: '符文的走向很怪：它们不是用来困住里面的东西，而是用来把外面的东西挡在外面。',
+          en: 'The runes run the wrong way: not to trap what was inside, but to keep whatever was outside from getting in.',
+        },
+        {
+          zh: '（煤球绕着笼子嗅了一圈，忽然停住，冲着笼底轻轻叫了一声——像在打招呼。）',
+          en: '(Soot circles the cage once, stops, and gives a small cry at the base of it — almost a greeting.)',
+        },
+        {
+          zh: '笼座上刻着一行小字，被人用凿子凿去了一半：「凡此锁，皆锁人，非锁兽。」——守墓骑士团的字迹。',
+          en: 'A line is carved into the cage base, half chiselled away: "Every lock like this holds men, not beasts." The Wardens\' hand.',
         },
       ],
       choices: [
@@ -127,8 +139,8 @@ export const ACT05: ActBundle = {
           id: 'study',
           text: { zh: '描下符文纹路', en: 'Trace the rune pattern' },
           outcome: {
-            zh: '你认出这是用来锁魂的旧符文——道廷在量产对付守墓骑士的办法。',
-            en: 'You recognize old soul-binding runes — the Synod is mass-producing ways to counter the Wardens.',
+            zh: '你认出这是用来锁魂的旧符文——道廷在量产对付守墓骑士的办法。纹路末端有个空槽，形状像一把断齿的钥匙。',
+            en: 'You recognize old soul-binding runes — the Synod is mass-producing ways to counter the Wardens. At the end of the pattern is an empty socket, the shape of a broken-tooth key.',
           },
           effect: 'clue',
           set: { clue_act05_runes: true },
@@ -137,17 +149,18 @@ export const ACT05: ActBundle = {
           id: 'free',
           text: { zh: '把囚笼里的残余魂火放出来', en: 'Release the leftover soulfire from the cage' },
           outcome: {
-            zh: '一缕暖意钻入掌心，你紧绷的肩颈松了下来。',
-            en: 'A thread of warmth sinks into your palm; your tight shoulders ease.',
+            zh: '一缕暖意钻入掌心，你紧绷的肩颈松了下来。笼身在你眼前轻轻一震，像是说了一声「多谢」。',
+            en: 'A thread of warmth sinks into your palm; your tight shoulders ease. The cage shivers once in front of you, as if it had said thank you.',
           },
           effect: 'heal-small',
+          set: { clue_chain_mercy_echo: true },
         },
         {
           id: 'loot',
           text: { zh: '搜走囚笼旁散落的补给', en: 'Gather the supplies scattered by the cage' },
           outcome: {
-            zh: '押运队留下的金币和能量药剂，够撑过一阵。',
-            en: 'Coins and energy vials left by the escort will last a while.',
+            zh: '押运队留下的金币和能量药剂，够撑过一阵。笼底那个空槽里，还躺着一枚同样断齿的铜钥碎片。',
+            en: 'Coins and energy vials left by the escort will last a while. In the empty socket at the cage base lies another fragment of a broken-tooth key.',
           },
           effect: 'energy-small',
         },
@@ -159,12 +172,24 @@ export const ACT05: ActBundle = {
       title: { zh: '前哨的火堆', en: 'The Outpost Fire' },
       lines: [
         {
-          zh: '营地边缘的火堆旁散着几张被撕碎的净袍布条，上面还滴着没干的血。',
-          en: 'By a fire at the camp\'s edge lie torn strips of Purifier cloth, still beaded with wet blood.',
+          zh: '营地边缘的火堆旁散着几张被撕碎的净袍布条，上面还滴着没干的血。血是新的——这堆火烧起来不到一天。',
+          en: 'By a fire at the camp\'s edge lie torn strips of Purifier cloth, still beaded with wet blood. The blood is fresh — this fire has not burned a full day.',
         },
         {
           zh: '其中一条里裹着一枚烧黑的狗牌，背面刻着：「净化令第九号·执行记录」。',
-          en: 'One strip wraps a scorched dog tag; on its back: "Purge Order No. 9 — Execution Log".',
+          en: 'One strip wraps a scorched dog tag; on its back: "Purge Order No. 9 — Execution Log."',
+        },
+        {
+          zh: '（煤球忽然从你脚边窜出去，钻进雪里刨了两下，又叼着东西跑回来，尾巴绷成一条直线。）',
+          en: '(Soot darts from your side into the snow, paws twice, and comes back with something in its mouth, tail straight as a wire.)',
+        },
+        {
+          zh: '它叼来的是第二枚狗牌，牌面干净得多，编号却是「第一号」。两枚牌，一新一旧，中间隔着整整三年。',
+          en: 'It is a second dog tag, far cleaner, and its number is "Number One." Two tags, one new and one old, with three whole years between them.',
+        },
+        {
+          zh: '火堆余烬里还剩半张烧焦的纸，纸角上压着一枚被撕掉一半的旧印章——和通缉令背面那片火漆上的印，是同一个。',
+          en: 'Half a scorched page survives in the embers, and on its corner is half of an old seal — the same device as the wax on the back of your warrant.',
         },
       ],
       choices: [
@@ -172,18 +197,18 @@ export const ACT05: ActBundle = {
           id: 'read',
           text: { zh: '展开烧黑的执行记录', en: 'Unfold the scorched execution log' },
           outcome: {
-            zh: '记录写着：「目标：北境村庄。执行：净袍百夫长·凛。善后：嫁祸通缉犯灰烬。」',
-            en: 'It reads: "Target: northern village. Execution: Warden-Captain Rin. Cleanup: pin on the wanted criminal Ash."',
+            zh: '记录写着：「目标：北境村庄。执行：净袍百夫长·凛。善后：嫁祸通缉犯灰烬。」末尾另有一行小字：「执行者已轮换，代号凛仍在其位。」',
+            en: 'It reads: "Target: northern village. Execution: Warden-Captain Rin. Cleanup: pin on the wanted criminal Ash." A smaller line follows: "The executor has been rotated. The code-name Rin still holds the post."',
           },
           effect: 'clue',
-          set: { clue_act05_execution_log: true },
+          set: { clue_act05_execution_log: true, clue_chain_soot_bond: true },
         },
         {
           id: 'fire',
           text: { zh: '把净袍布条扔进火里', en: 'Throw the Purifier strips into the fire' },
           outcome: {
-            zh: '火苗窜高，映在甲片上的光让你心底的怒气沉成了力气。',
-            en: 'The flames leap, and the anger in your chest settles into strength.',
+            zh: '火苗窜高，映在甲片上的光让你心底的怒气沉成了力气。煤球被吓得跳开半步，又立刻凑了回来。',
+            en: 'The flames leap, and the anger in your chest settles into strength. Soot startles back a step, then comes straight to your side again.',
           },
           effect: 'buff-damage',
         },
@@ -191,8 +216,8 @@ export const ACT05: ActBundle = {
           id: 'watch',
           text: { zh: '在火堆旁守住路口，歇一口气', en: 'Hold the crossroad by the fire and catch your breath' },
           outcome: {
-            zh: '片刻安宁。煤球蜷在你脚边，尾巴尖有一下没一下地敲着地面。',
-            en: 'A moment\'s peace. Soot curls at your feet, tail tapping the ground now and then.',
+            zh: '片刻安宁。煤球蜷在你脚边，尾巴尖有一下没一下地敲着地面。夜风从林子里过来，带着一点硫的味道。',
+            en: 'A moment\'s peace. Soot curls at your feet, tail tapping the ground now and then. Night wind comes through the trees, carrying a little sulphur.',
           },
           effect: 'buff-shield',
         },

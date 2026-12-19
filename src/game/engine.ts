@@ -29,6 +29,32 @@ import { bossEntry, bossPhaseTicks, type BossCatalogEntry } from './boss/bossCat
 import { initBossPatternRuntime, runBossPatterns, type BossPatternRuntime } from './boss/patternRunner';
 import { ACT_BUNDLES_BY_ACT } from './story/acts';
 import { actBossKey, actConfig, actFloorConfigs, advanceAct, normalizeHeritageRelics } from './campaign/actMachine';
+import { applyCutsceneChoiceSet } from './cutscene/director';
+import { filterChoicesByFlag } from './inventory/lootGrant';
+import {
+  activeEquipmentModifiers,
+  createInventoryState,
+  equipItem,
+  normalizeInventoryState,
+  salvageEquipment,
+  unequipSlot,
+  useConsumable,
+} from './inventory/equipmentManager';
+import type { EquipSlot, InventoryState } from './inventory/types';
+import { CONSUMABLE_BY_ID, EQUIPMENT_BY_ID, KEY_ITEM_BY_ID } from './inventory/vol1Items';
+import { bossDropsForAct, eventRewardForChoice, type LootDrop } from './inventory/vol1LootTable';
+import { dropRequiresMet, grantLootItem, rollEliteDrop } from './inventory/lootGrant';
+import {
+  dailyBuildModifiers,
+  dailyEngineParams,
+  dailyScore,
+  isDailyUnlocked,
+  NEUTRAL_DAILY_PARAMS,
+  todayDateKey,
+  type DailyEngineParams,
+} from './daily/dailyRun';
+import { LocalLeaderboardProvider, pickDailyFactorSet, type DailyFactorSet } from './daily/factors';
+import { createWebLeaderboardStore } from './daily/dailyRun';
 import { t, getLanguage, tBiome, tBoss, tBossByName, tf, tHero, tPropLabel, tWeapon } from './i18n';
 import {
   renderArticulatedCat,
@@ -308,6 +334,18 @@ export class GameEngine {
   /** affix_leech `energy_on_crit`: per-target cooldowns. */
   private affixCritEnergyCd = new Map<number, number>();
 
+  /* -------- V1-B M3-C wiring: inventory / loot / daily challenge -------- */
+  /** 寒霜附魔油剩余秒数（命中挂 chill）；0 = 未生效。 */
+  private frostOilTimer = 0;
+  /** 灰烬附魔油剩余秒数（命中挂 DoT）；0 = 未生效。 */
+  private ashOilTimer = 0;
+  /** 当前每日挑战（null = 普通局；仅竞技场 daily run 存在）。 */
+  private dailyFactors: DailyFactorSet | null = null;
+  /** 当前每日挑战的引擎规则参数（enemyCount / enemySpeed / …）。 */
+  private dailyParams: DailyEngineParams = { ...NEUTRAL_DAILY_PARAMS };
+  /** 本地每日挑战榜（localStorage store，30 天保留）。 */
+  private dailyBoard = new LocalLeaderboardProvider(createWebLeaderboardStore());
+
   // Run stats
   private runCoins = 0;
   private runGems = 0;
@@ -526,6 +564,9 @@ export class GameEngine {
     this.mode = 'PLAYING';
     this.floorIndex = startFloorIndex;
     this.resetRunWiringState();
+    // V1-B: fold the equipped armor/accessories into the run bag
+    // (BUILD_CAPS clamping + segment snapshots apply automatically).
+    this.build.setRunModifiers('equipment', activeEquipmentModifiers(this.inventoryState()));
     this.runCoins = startingCoins;
     this.runGems = 0;
     this.runKills = 0;
@@ -649,6 +690,8 @@ export class GameEngine {
     this.build.newRun();
     this.build.enterCampaignAct(act);
     for (const id of relics) this.build.addRelic(id);
+    // V1-B: equipped armor/accessories + set bonuses ride the 'equipment' bag.
+    this.build.setRunModifiers('equipment', activeEquipmentModifiers(this.inventoryState()));
     this.applyBuildStats();
 
     const updatedMeta: MetaProgress = { ...this.meta, currentAct: act, heritageRelics: relics };
@@ -817,7 +860,7 @@ export class GameEngine {
 
   /* --------------- V1-A M3 wiring: 圣像 / 熔炉 / 煤球 --------------- */
 
-  /** Fresh-run reset for shrine / forge / affix / cat wiring state. */
+  /** Fresh-run reset for shrine / forge / affix / cat / inventory / daily wiring state. */
   private resetRunWiringState(): void {
     this.shrineAnswered.clear();
     this.shrinePrayStacks.clear();
@@ -829,24 +872,46 @@ export class GameEngine {
     this.affixCritEnergyCd.clear();
     this.build.setRunModifiers('shrine', []);
     this.build.setRunModifiers('affix', []);
+    // V1-B: stale equipment/daily bags must never leak into the next run
+    // (the fresh bags are re-folded right after by the run starters).
+    this.build.setRunModifiers('equipment', []);
+    this.build.setRunModifiers('daily', []);
+    this.frostOilTimer = 0;
+    this.ashOilTimer = 0;
+    this.dailyFactors = null;
+    this.dailyParams = { ...NEUTRAL_DAILY_PARAMS };
     this.resetCatRun();
   }
 
-  /** Campaign event-room content: the act-bundle event due in `roomId`. */
+  /** Campaign event-room content: the act-bundle event due in `roomId`.
+   *
+   * V1-B: choices carry their `requiresFlag` gate + `set` rewards through to
+   * the App, and hidden options whose gate is unmet are NOT rendered (same
+   * semantics as cutscene choices). A single source of truth for the gate
+   * lives in `story/flagQuery.ts` (shared with CutsceneDirector + loot table).
+   */
   public campaignEventForRoom(roomId: number): StoryEventDef | null {
     if (this.campaignAct === null) return null;
     const room = this.floor.rooms.find((r) => r.id === roomId);
     if (!room?.eventId) return null;
     const ev = ACT_BUNDLES_BY_ACT[this.campaignAct]?.events.find((e) => e.id === room.eventId);
     if (!ev) return null;
-    // ActEvent ≅ StoryEventDef (same text/outcome/effect shape; extra `set`
-    // is applied by the App layer for clue flags).
+    const visible = filterChoicesByFlag(ev.choices, this.meta);
+    if (visible.length === 0) return null;
+    // ActEvent ≅ StoryEventDef (+ optional requiresFlag/set carried through).
     return {
       id: ev.id,
       act: 1,
       title: ev.title,
       lines: ev.lines,
-      choices: ev.choices.map((c) => ({ id: c.id, text: c.text, outcome: c.outcome, effect: c.effect })),
+      choices: visible.map((c) => ({
+        id: c.id,
+        text: c.text,
+        outcome: c.outcome,
+        effect: c.effect,
+        ...(c.requiresFlag ? { requiresFlag: c.requiresFlag } : {}),
+        ...(c.set ? { set: c.set } : {}),
+      })),
     };
   }
 
@@ -1052,6 +1117,340 @@ export class GameEngine {
       if (def) out.push(...(def.effects ?? []));
     }
     return out;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* V1-B M3-C: 背包 / 装备 / 消耗品 / 关键证物 (meta.inventory)         */
+  /* ------------------------------------------------------------------ */
+
+  /** Normalized live bag (engine + InventoryModal read through this). */
+  public inventoryState(): InventoryState {
+    return normalizeInventoryState(this.meta.inventory);
+  }
+
+  /** Paper-doll weapon summary for InventoryModal (same shape as forgeState). */
+  public inventoryWeapons(): Array<{ weapon: WeaponDef; affixes: string[] }> {
+    return this.player.weapons.map((w) => ({ weapon: w, affixes: this.weaponAffixes.get(w.id) ?? [] }));
+  }
+
+  /** Persist one bag mutation (+ optional extra meta fields) through onMetaUpdate. */
+  private commitInventory(next: InventoryState, extraMeta?: Partial<MetaProgress>): void {
+    const updated: MetaProgress = { ...this.meta, ...extraMeta, inventory: next };
+    this.meta = updated;
+    this.callbacks.onMetaUpdate(updated);
+  }
+
+  /** Re-fold the 'equipment' run bag from meta.inventory; live-effective. */
+  private refreshEquipmentModifiers(): void {
+    this.build.setRunModifiers('equipment', activeEquipmentModifiers(this.inventoryState()));
+    if (this.mode === 'PLAYING') {
+      this.applyBuildStats();
+      this.emitHud();
+    }
+  }
+
+  /** [I] / HUD bag button: pause + open InventoryModal (App listens on the bus). */
+  public openInventory(): void {
+    if (this.mode === 'TITLE_MENU' || this.pauseReasons.has('inventory')) return;
+    this.pushPause('inventory');
+    gameBus.emit('inventory:open', { inSanctuary: this.mode === 'HUB' });
+  }
+
+  /** InventoryModal close (App also emits on [I]-toggle; both are idempotent). */
+  public closeInventory(): void {
+    if (!this.pauseReasons.has('inventory')) return;
+    this.popPause('inventory');
+    gameBus.emit('inventory:closed', null);
+  }
+
+  /** Equip a bag item (slot omitted = auto-resolve). Live-effective in runs. */
+  public equipInventoryItem(itemId: string, slot?: EquipSlot): boolean {
+    const cur = this.inventoryState();
+    if (!EQUIPMENT_BY_ID[itemId] || !cur.bagEquipment.includes(itemId)) return false;
+    const next = equipItem(cur, itemId, slot);
+    if (next === cur) return false;
+    this.commitInventory(next);
+    this.refreshEquipmentModifiers();
+    audio.pickupWeapon();
+    const def = EQUIPMENT_BY_ID[itemId];
+    this.addFloatingText(
+      this.player.x,
+      this.player.y - 26,
+      getLanguage() === 'zh' ? `装备 ${def.name.zh}` : `EQUIPPED ${def.name.en}`,
+      '#c99762',
+      1.0,
+    );
+    return true;
+  }
+
+  /** Unequip one slot (back to bag). Live-effective in runs. */
+  public unequipInventorySlot(slot: EquipSlot): boolean {
+    const cur = this.inventoryState();
+    const next = unequipSlot(cur, slot);
+    if (next === cur) return false;
+    this.commitInventory(next);
+    this.refreshEquipmentModifiers();
+    audio.uiClick();
+    return true;
+  }
+
+  /**
+   * 分解一件装备：圣所（HUB）返 `meta.soulGems`；局内返本局魂晶（runGems）。
+   * 返回 `{ ok, gems }`（gems = 0 即未分解：已装备 / 背包里没有）。
+   */
+  public salvageInventoryItem(itemId: string): { ok: boolean; gems: number } {
+    const res = salvageEquipment(this.inventoryState(), itemId);
+    if (res.soulGems <= 0) return { ok: false, gems: 0 };
+    if (this.mode === 'PLAYING') {
+      this.commitInventory(res.state);
+      this.runGems += res.soulGems;
+    } else {
+      this.commitInventory(res.state, { soulGems: this.meta.soulGems + res.soulGems });
+    }
+    audio.pickupGem();
+    this.addFloatingText(this.player.x, this.player.y - 22, `+${res.soulGems} SOUL SHARDS`, '#7dd3fc', 1.0);
+    this.emitHud();
+    return { ok: true, gems: res.soulGems };
+  }
+
+  /**
+   * 使用消耗品：库存扣减（纯函数）+ 引擎侧效果执行。
+   * 开锁器是被动道具（对暗门按 [E] 消耗），直接使用会被拒绝并提示。
+   */
+  public useInventoryConsumable(itemId: string): boolean {
+    const def = CONSUMABLE_BY_ID[itemId];
+    if (!def) return false;
+    if (def.effect.kind === 'lockpick') {
+      this.addFloatingText(
+        this.player.x,
+        this.player.y - 22,
+        getLanguage() === 'zh' ? '对暗门按 [E] 使用' : 'Use [E] at a secret door',
+        '#fbbf24',
+        1.0,
+      );
+      return false;
+    }
+    const res = useConsumable(this.inventoryState(), itemId);
+    if (!res.used) return false;
+    this.commitInventory(res.state);
+    this.executeConsumableEffect(def.effect);
+    return true;
+  }
+
+  /** 消耗品效果执行（引擎挂载点；数值定义见 vol1Items.ts）。 */
+  private executeConsumableEffect(effect: { kind: string; amount?: number; duration?: number }): void {
+    switch (effect.kind) {
+      case 'heal': {
+        const amount = Math.max(1, Math.round(effect.amount ?? 0));
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + amount);
+        this.addFloatingText(this.player.x, this.player.y - 24, `+${amount} HP`, '#4ade80', 1.05);
+        this.spawnBurst(this.player.x, this.player.y, '#4ade80', 10, 90);
+        break;
+      }
+      case 'shield': {
+        const amount = Math.max(1, Math.round(effect.amount ?? 0));
+        this.player.shield = Math.min(this.player.maxShield, this.player.shield + amount);
+        this.addFloatingText(this.player.x, this.player.y - 24, `+${amount} SHIELD`, '#38bdf8', 1.05);
+        this.spawnBurst(this.player.x, this.player.y, '#38bdf8', 10, 90);
+        break;
+      }
+      case 'enchant_frost': {
+        this.frostOilTimer = Math.max(this.frostOilTimer, effect.duration ?? 30);
+        this.showBanner(
+          getLanguage() === 'zh' ? '寒霜附魔' : 'FROST COAT',
+          getLanguage() === 'zh' ? `${Math.round(this.frostOilTimer)} 秒内命中附带霜冻` : `hits chill for ${Math.round(this.frostOilTimer)}s`,
+          1.6,
+        );
+        break;
+      }
+      case 'enchant_ash': {
+        this.ashOilTimer = Math.max(this.ashOilTimer, effect.duration ?? 30);
+        this.showBanner(
+          getLanguage() === 'zh' ? '灰烬附魔' : 'ASH COAT',
+          getLanguage() === 'zh' ? `${Math.round(this.ashOilTimer)} 秒内命中附带灼烧` : `hits burn for ${Math.round(this.ashOilTimer)}s`,
+          1.6,
+        );
+        break;
+      }
+      default:
+        break; // lockpick is passive (handled at the secret-wall mount)
+    }
+    this.emitHud();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* V1-B: vol-1 loot table grants (boss / elite / event rewards)        */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * 发放一条掉落规则：背包写入 + 关键证物旗标镜像 + 提交 meta。
+   * `requiresFlag` 不满足时静默跳过（跨幕回响链的门禁）。
+   */
+  private grantLoot(drop: LootDrop): boolean {
+    if (!dropRequiresMet(drop, this.meta)) return false;
+    const cur = this.inventoryState();
+    const res = grantLootItem(cur, drop.item);
+    if (!res.granted) return false;
+    const flag = drop.grantFlag ?? res.flagToWrite;
+    if (flag && !this.meta.storyFlags.clues.includes(flag)) {
+      this.commitInventory(res.state, {
+        storyFlags: { ...this.meta.storyFlags, clues: [...this.meta.storyFlags.clues, flag].sort() },
+      });
+    } else {
+      this.commitInventory(res.state);
+    }
+    this.announceLoot(drop);
+    return true;
+  }
+
+  /** Loot toast: banner (rarity/name) + floating line; key items also hint where they bind. */
+  private announceLoot(drop: LootDrop): void {
+    const zh = getLanguage() === 'zh';
+    let name = drop.item.id;
+    let color = '#fbbf24';
+    if (drop.item.kind === 'equipment') {
+      const def = EQUIPMENT_BY_ID[drop.item.id];
+      if (def) {
+        name = zh ? def.name.zh : def.name.en;
+        color = def.rarity === 'legendary' ? '#f43f5e' : def.rarity === 'epic' ? '#f59e0b' : def.rarity === 'rare' ? '#38bdf8' : '#cbd5e1';
+      }
+    } else if (drop.item.kind === 'consumable') {
+      const def = CONSUMABLE_BY_ID[drop.item.id];
+      if (def) name = zh ? def.name.zh : def.name.en;
+    } else {
+      const def = KEY_ITEM_BY_ID[drop.item.id];
+      if (def) {
+        name = zh ? def.name.zh : def.name.en;
+        color = '#fde047';
+      }
+    }
+    const label =
+      drop.item.kind === 'key_item' ? (zh ? '获得证物' : 'EVIDENCE ACQUIRED')
+      : drop.item.kind === 'equipment' ? (zh ? '获得装备' : 'GEAR ACQUIRED')
+      : (zh ? '获得补给' : 'SUPPLIES ACQUIRED');
+    this.showBanner(label, name, 2.4);
+    this.addFloatingText(this.player.x, this.player.y - 34, name, color, 1.15);
+    this.spawnBurst(this.player.x, this.player.y - 10, color, 14, 110);
+    audio.pickupGem();
+    this.emitHud();
+  }
+
+  /** 幕 Boss 必掉（vol-1: acts 1..10；重复获取自动去重）。 */
+  private grantBossLoot(act: number): void {
+    for (const drop of bossDropsForAct(act)) this.grantLoot(drop);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* V1-B: campaign event settle (requiresFlag 过滤 + set + 事件房奖励)   */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * 事件房选项结算：effect → set 旗标/证物 → vol-1 事件房奖励。
+   * （选项渲染前的 requiresFlag 过滤在 campaignEventForRoom 里完成。）
+   */
+  public applyCampaignEventChoice(
+    eventId: string,
+    choice: { id: string; effect: string; set?: Record<string, boolean | number | string> },
+  ): void {
+    this.applyEventEffect(choice.effect);
+    if (choice.set) {
+      const next = applyCutsceneChoiceSet(this.meta, choice.set);
+      if (next !== this.meta) {
+        this.meta = next;
+        this.callbacks.onMetaUpdate(next);
+      }
+    }
+    const reward = eventRewardForChoice(eventId, choice.id);
+    if (reward) this.grantLoot(reward);
+    this.emitHud();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* V1-B: 每日挑战（Act 03 通关解锁；因子挂 BuildManager 'daily' bag）   */
+  /* ------------------------------------------------------------------ */
+
+  /** UI gate: Act 03 cleared → daily entry visible / startable. */
+  public get dailyUnlocked(): boolean {
+    return isDailyUnlocked(this.meta);
+  }
+
+  /** Today's picked daily set (null while not on a daily run). */
+  public get dailyFactorSet(): DailyFactorSet | null {
+    return this.dailyFactors;
+  }
+
+  /**
+   * 开始今日挑战：竞技场 run + 因子 modifiers（'daily' bag，受 BUILD_CAPS 钳制）
+   * + 引擎规则参数（敌人数量/移速/额外精英/毒池）+ 开局遗物赠礼。
+   */
+  public startDailyRun(): boolean {
+    if (!isDailyUnlocked(this.meta)) return false;
+    const set = pickDailyFactorSet(todayDateKey());
+    this.startNewRun(0, 0); // resets run wiring (incl. stale daily state)
+    this.dailyFactors = set;
+    this.dailyParams = dailyEngineParams(set.factors);
+    this.build.setRunModifiers('daily', dailyBuildModifiers(set.factors));
+    for (const f of set.factors) {
+      if (!f.startRelic) continue;
+      for (let i = 0; i < f.startRelic.count; i++) {
+        const relic = this.build.grantRandomRelicOfRarity(f.startRelic.rarity);
+        if (relic) {
+          const loc = getLanguage() === 'zh' ? relic.name.zh : relic.name.en;
+          gameBus.emit('relic:acquired', { id: relic.id, name: loc, rarity: relic.rarity });
+        }
+      }
+    }
+    this.applyBuildStats();
+    this.showBanner(
+      getLanguage() === 'zh' ? `每日挑战 ${set.dateKey}` : `DAILY ${set.dateKey}`,
+      set.factors.map((f) => (getLanguage() === 'zh' ? f.name.zh : f.name.en)).join(' · ')
+        + ` ×${set.scoreMult.toFixed(2)}`,
+      3.2,
+    );
+    this.emitHud();
+    return true;
+  }
+
+  /** DEV/QA: live daily snapshot. */
+  public devDailyInfo(): Record<string, unknown> {
+    return {
+      unlocked: this.dailyUnlocked,
+      active: this.dailyFactors?.dateKey ?? null,
+      factors: this.dailyFactors?.factors.map((f) => f.id) ?? [],
+      scoreMult: this.dailyFactors?.scoreMult ?? null,
+      params: this.dailyParams,
+    };
+  }
+
+  /** DEV staging: grant a bag equipment id (screenshot/QA hooks). */
+  public devGrantEquipment(itemId: string): string {
+    const res = grantLootItem(this.inventoryState(), { kind: 'equipment', id: itemId });
+    if (!res.granted) return 'failed (unknown id or owned)';
+    this.commitInventory(res.state);
+    return `gear ${itemId} → bag`;
+  }
+
+  /** DEV staging: grant consumables (screenshot/QA hooks). */
+  public devGrantConsumable(itemId: string, count = 1): string {
+    const res = grantLootItem(this.inventoryState(), { kind: 'consumable', id: itemId, count });
+    if (!res.granted) return 'failed (unknown id)';
+    this.commitInventory(res.state);
+    return `consumable ${itemId} ×${count} → bag`;
+  }
+
+  /** DEV staging: grant a key item + mirror its story flag (screenshot/QA hooks). */
+  public devGrantKeyItem(itemId: string): string {
+    const res = grantLootItem(this.inventoryState(), { kind: 'key_item', id: itemId });
+    if (!res.granted) return 'failed (unknown id or owned)';
+    const flag = res.flagToWrite;
+    if (flag && !this.meta.storyFlags.clues.includes(flag)) {
+      this.commitInventory(res.state, {
+        storyFlags: { ...this.meta.storyFlags, clues: [...this.meta.storyFlags.clues, flag].sort() },
+      });
+    } else {
+      this.commitInventory(res.state);
+    }
+    return `key item ${itemId} granted`;
   }
 
   /** Run-scoped coalball profile (recomputed when anvil level / form change). */
@@ -1307,6 +1706,26 @@ export class GameEngine {
     if (code === 'KeyM' && this.mode === 'PLAYING' && !this.isPaused) {
       e.preventDefault();
       this.callbacks.onToggleMap();
+      return;
+    }
+
+    // V1-B: [I] toggles the bag/equipment modal (named 'inventory' pause;
+    // close also goes through InventoryModal's onClose → closeInventory()).
+    if (code === 'KeyI' && (this.mode === 'PLAYING' || this.mode === 'HUB')) {
+      e.preventDefault();
+      if (this.pauseReasons.has('inventory')) {
+        this.closeInventory();
+      } else if (!this.isPaused) {
+        this.openInventory();
+      }
+      return;
+    }
+
+    // V1-B: [B] opens the daily challenge board (sanctuary only, Act 03 gate).
+    if (code === 'KeyB' && this.mode === 'HUB' && !this.isPaused && this.dailyUnlocked) {
+      e.preventDefault();
+      audio.uiClick();
+      this.callbacks.onOpenModal('daily');
       return;
     }
 
@@ -1619,6 +2038,30 @@ export class GameEngine {
   }
 
   private handleInteract() {
+    // V1-B: 锈蚀开锁器 — [E] at a secret wall picks the lock (暗门/免费宝箱房).
+    const wall = this.floor.props.find(
+      (p) => p.type === 'secret_wall' && Math.hypot(p.x - this.player.x, p.y - this.player.y) < 76,
+    );
+    if (wall) {
+      const cur = this.inventoryState();
+      if ((cur.consumables['cons_rust_lockpick'] ?? 0) > 0) {
+        const res = useConsumable(cur, 'cons_rust_lockpick');
+        this.commitInventory(res.state);
+        this.floor.props = this.floor.props.filter((p) => p.type !== 'secret_wall');
+        audio.pickupGem();
+        this.spawnBurst(wall.x, wall.y, '#fbbf24', 16, 120);
+        this.showBanner('SECRET ROOM', this.lang2('锁已撬开 — 锈蚀开锁器断裂'), 2);
+      } else {
+        this.addFloatingText(
+          this.player.x,
+          this.player.y - 22,
+          getLanguage() === 'zh' ? '需要锈蚀开锁器' : 'NEED LOCKPICK',
+          '#f87171',
+          1,
+        );
+      }
+      return;
+    }
     const prop = this.findNearestInteractProp();
     if (prop && prop.interactAction) {
       if (prop.interactAction === 'upgrades') {
@@ -1956,6 +2399,9 @@ export class GameEngine {
 
     if (this.mode === 'PLAYING') {
       this.runTime += dt;
+      // V1-B consumable enchant oils: real-time 30s windows (decay unpaused).
+      if (this.frostOilTimer > 0) this.frostOilTimer = Math.max(0, this.frostOilTimer - dt);
+      if (this.ashOilTimer > 0) this.ashOilTimer = Math.max(0, this.ashOilTimer - dt);
     }
 
     this.updatePlayer(dt);
@@ -2846,10 +3292,14 @@ export class GameEngine {
     const baseCount = campaign
       ? this.campaignWaveRange[0] + Math.floor(Math.random() * (this.campaignWaveRange[1] - this.campaignWaveRange[0] + 1))
       : 3 + Math.floor(this.floorIndex * 0.65) + (room.wave - 1);
-    const count = campaign ? baseCount : Math.min(7, baseCount);
+    // V1-B daily 'mod:enemyCount': wave size multiplier (rounded, hard-capped).
+    const dailyCountMult = this.dailyFactors ? this.dailyParams.enemyCountMult : 1;
+    const count = Math.min(11, Math.round((campaign ? baseCount : Math.min(7, baseCount)) * dailyCountMult));
     // Elite rooms roll their elite in the final wave (eliteCount per segment)
     const eliteWave =
       campaign && room.maxWaves > 0 && room.wave === room.maxWaves && this.campaignEliteRooms.has(room.id);
+    // V1-B daily 'mod:extraElites': extra elites join the elite wave.
+    const extraElites = this.dailyFactors ? this.dailyParams.extraElites : 0;
 
     const biomePools: Record<string, EnemyType[]> = {
       catacombs: ['goblin_grunt', 'goblin_sniper', 'bone_knight', 'slime_bomber'],
@@ -2861,8 +3311,27 @@ export class GameEngine {
     for (let i = 0; i < count; i++) {
       const type = pool[Math.floor(Math.random() * pool.length)];
       const pos = this.findSafeSpawnInRoom(room);
-      if (eliteWave && i === count - 1) this.spawnElite(type, pos.x, pos.y, room.id);
+      if (eliteWave && i >= count - 1 - extraElites) this.spawnElite(type, pos.x, pos.y, room.id);
       else this.createEnemy(type, pos.x, pos.y, room.id);
+    }
+
+    // V1-B daily 'mod:poisonPools' (瘴气): toxic pools seep in at wave start.
+    if (this.dailyFactors && this.dailyParams.poisonPools > 0) {
+      for (let i = 0; i < this.dailyParams.poisonPools; i++) {
+        const pos = this.findSafeSpawnInRoom(room);
+        this.hazards.push({
+          id: this.nextHazardId++,
+          kind: 'poison',
+          x: pos.x,
+          y: pos.y,
+          radius: 40,
+          timer: 7 + Math.random() * 4,
+          maxTimer: 11,
+          damage: 1,
+          tickTimer: 0.45,
+          fromPlayer: false,
+        });
+      }
     }
   }
 
@@ -2991,6 +3460,8 @@ export class GameEngine {
       ...(spawnOpts.npcId ? { npcId: spawnOpts.npcId } : {}),
     };
 
+    // V1-B daily 'mod:enemySpeed': factor-tinted move speed (whole spawn set).
+    if (this.dailyFactors) enemy.speed = Math.round(enemy.speed * this.dailyParams.enemySpeedMult);
     this.enemies.push(enemy);
     this.spawnBurst(x, y, cfg.isBoss ? this.floor.biome.accent : '#c084fc', cfg.isBoss ? 22 : 8, 85);
     return enemy;
@@ -4105,6 +4576,16 @@ export class GameEngine {
   ) {
     // E2 story npc: absolute damage immunity (auto-aim/pet/projectiles skip npc)
     if (e.entityClass === 'npc') return;
+    // V1-B consumable enchant oils (寒霜附魔油 → chill / 灰烬附魔油 → burn DoT).
+    // Direct hits only (silent = DoT ticks / aoe / pet excluded) — chill rides
+    // the standard slowTimer channel, burn rides the generic DoT tick channel.
+    if (source === 'direct' && !silent) {
+      if (this.frostOilTimer > 0) e.slowTimer = Math.max(e.slowTimer, 1.2);
+      if (this.ashOilTimer > 0) {
+        e.poisonTimer = Math.max(e.poisonTimer, 1.0);
+        if (e.poisonTick <= 0 || e.poisonTick > 0.45) e.poisonTick = 0.45;
+      }
+    }
     // E2 elite 'affix_bulwark': flat incoming-damage reduction
     if (e.entityClass === 'elite') damage *= eliteDamageTakenMult(e.affixes ?? []);
     /* M2: conditional damage (frostbite_lamp / prism_round / hazard_ward …)
@@ -4258,6 +4739,8 @@ export class GameEngine {
       // App plays bossOutro / act outro on this)
       if (this.campaignAct !== null && this.campaignBossKey) {
         gameBus.emit('campaign:boss_defeated', { act: this.campaignAct, bossKey: this.campaignBossKey });
+        // V1-B: vol-1 boss guaranteed drops → bag (equipment/consumables/证物).
+        this.grantBossLoot(this.campaignAct);
       }
       const weaponSet = new Set(this.meta.unlockedWeapons);
       const biomeSet = new Set<BiomeId>(this.meta.unlockedBiomes);
@@ -4309,6 +4792,12 @@ export class GameEngine {
       }
       if (Math.random() < 0.28) {
         this.spawnPickup('gem', e.x, e.y, Math.max(1, Math.round(3 * stats.dropMult)));
+      }
+      // V1-B: vol-1 elite pool roll (one entry per elite kill; weighted with
+      // a no-drop slot; `requiresFlag` entries skipped while unmet).
+      if (e.entityClass === 'elite' && this.campaignAct !== null) {
+        const drop = rollEliteDrop(this.campaignAct, this.meta);
+        if (drop) this.grantLoot(drop);
       }
     }
   }
@@ -4439,6 +4928,13 @@ export class GameEngine {
     if (!room) return false;
     this.player.x = (room.tx + room.tw / 2) * TILE_SIZE;
     this.player.y = (room.ty + room.th / 2) * TILE_SIZE;
+    return true;
+  }
+
+  /** DEV staging: jump straight to a campaign act segment (QA screenshots). */
+  public devJumpSegment(segment: 1 | 2 | 3): boolean {
+    if (this.campaignAct === null) return false;
+    this.loadCampaignSegment(segment);
     return true;
   }
 
@@ -4807,6 +5303,27 @@ export class GameEngine {
     };
     this.meta = updatedMeta;
     this.callbacks.onMetaUpdate(updatedMeta);
+
+    // V1-B: daily challenge local-board submit (fire-and-forget; store keeps
+    // the last 30 days). Only daily runs carry factor ids.
+    if (this.dailyFactors) {
+      void this.dailyBoard.submit({
+        dateKey: this.dailyFactors.dateKey,
+        score: dailyScore({
+          gemsEarned: totalAddedGems,
+          kills: this.runKills,
+          bossKills: this.runBossesSlain,
+          scoreMult: this.dailyFactors.scoreMult,
+        }),
+        kills: this.runKills,
+        floorsCleared: this.floorIndex + 1,
+        bossKills: this.runBossesSlain,
+        soulGems: totalAddedGems,
+        heroId: this.meta.selectedHero,
+        factorIds: this.dailyFactors.factors.map((f) => f.id),
+        achievedAt: new Date().toISOString(),
+      });
+    }
 
     this.callbacks.onRunEnd({
       victory,

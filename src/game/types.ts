@@ -1,6 +1,7 @@
 export type GameScreen = 'TITLE_MENU' | 'HUB' | 'PLAYING' | 'PAUSED' | 'VICTORY' | 'GAME_OVER';
 
 import type { EndingId, StoryFlags } from './story/types';
+import type { InventoryState } from './inventory/types';
 
 // Re-export for downstream modules (data.ts, engine, UI) so story types stay
 // single-sourced in story/types.ts (bigger's M1 contract).
@@ -120,6 +121,9 @@ export interface MetaProgress {
   catLevel?: number;
   /** 煤球外观色 id (CAT_SKINS; default 0). */
   catSkin?: number;
+  /* ---- V1-B M3-C inventory (meta v4 extension; absent = empty bag) ---- */
+  /** 背包 / 装备 / 消耗品 / 关键证物 — 读档一律走 normalizeInventoryState. */
+  inventory: InventoryState;
 }
 
 export interface BiomePalette {
@@ -456,7 +460,7 @@ export interface RunSummary {
   newlyUnlockedBiomes: string[];
 }
 
-export type HubModalType = 'upgrades' | 'armory' | 'chronicle' | 'crypt_gate' | 'heroes' | null;
+export type HubModalType = 'upgrades' | 'armory' | 'chronicle' | 'crypt_gate' | 'heroes' | 'daily' | null;
 
 export interface HudSnapshot {
   mode: 'TITLE_MENU' | 'HUB' | 'PLAYING';

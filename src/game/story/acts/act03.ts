@@ -115,12 +115,24 @@ export const ACT03: ActBundle = {
       title: { zh: '被凿去的碑文', en: 'The Chiseled Epitaph' },
       lines: [
         {
-          zh: '一块墓碑的凿痕还很新。你把碎屑拨开，发现凿面下压着一枚没被凿掉的旧徽记——守墓骑士团的狼首。',
-          en: 'One stone\'s chisel marks are still fresh. Brushing away the dust, you find an old sigil spared by the chisel — the Wardens\' wolf head.',
+          zh: '一整面墓碑林，碑面被人用凿子一寸一寸磨平。碎屑被扫得很干净，像有人不想留下任何刻字的痕迹。',
+          en: 'A whole field of stones, every face planed smooth by a chisel. The chips have been swept away carefully, as if no one wanted a single letter of it to survive.',
         },
         {
-          zh: '碑座侧面还有一行小字，像是用指甲划的：「第五百个」。',
-          en: 'On the side of the base, a tiny line scratched as if by fingernail: "The five hundredth."',
+          zh: '你拨开碎屑，在凿面下压着一枚没被凿掉的旧徽记——守墓骑士团的狼首。它比凿痕新得多，是后来才被人重新按回去的。',
+          en: 'Brushing away the dust, you find an old sigil spared by the chisel — the Wardens\' wolf head. It is far newer than the gouges around it; someone pressed it back into place later.',
+        },
+        {
+          zh: '碑座侧面有一行小字，像是用指甲划的：「第五百个」。划痕很急，最后一笔划穿了石头。',
+          en: 'On the side of the base, a tiny line scratched as if by fingernail: "The five hundredth." The strokes are frantic; the last one cut through the stone.',
+        },
+        {
+          zh: '（煤球蹲下来，把爪子搭在「第五百个」三个字上，回头看你，眼里像在问：然后呢？）',
+          en: '(Soot crouches and lays a paw across the three characters, then looks back at you, as if asking: and then?)',
+        },
+        {
+          zh: '五百块碑，五百次凿除。有人不是要杀人，是要让人查无此人。而「第五百个」，是唯一一个被漏掉的。',
+          en: 'Five hundred stones, five hundred erasures. Someone did not want them killed — they wanted them to have never existed. And "the five hundredth" is the one name the chisel missed.',
         },
       ],
       choices: [
@@ -128,18 +140,18 @@ export const ACT03: ActBundle = {
           id: 'read',
           text: { zh: '把徽记和字迹抄进随身笔记', en: 'Copy the sigil and words into your notes' },
           outcome: {
-            zh: '你记下了「第五百个」——守墓骑士团名册的最后一页，或许就缺这个名字。',
-            en: 'You note "the five hundredth" — the last page of the Warden roster may be missing exactly this name.',
+            zh: '你记下了「第五百个」——守墓骑士团名册的最后一页，或许就缺这个名字。徽记背面还有个编号，被磨掉了一半。',
+            en: 'You note "the five hundredth" — the last page of the Warden roster may be missing exactly this name. On the back of the sigil, half an unit number has been worn away.',
           },
           effect: 'clue',
-          set: { clue_act03_five_hundredth: true },
+          set: { clue_act03_five_hundredth: true, clue_chain_roster_500: true },
         },
         {
           id: 'pry',
           text: { zh: '撬下狼首徽记，握在手里', en: 'Pry off the wolf sigil and grip it' },
           outcome: {
-            zh: '徽记棱角硌进掌心，一阵刺痛后，手竟稳了一些。',
-            en: 'The sigil\'s edge bites your palm; after the sting, your hand steadies.',
+            zh: '徽记棱角硌进掌心，一阵刺痛后，手竟稳了一些。石头深处传来一声闷响，像有什么翻了个身。',
+            en: 'The sigil\'s edge bites your palm; after the sting, your hand steadies. Deep in the stone a dull sound turns over, as if something shifted.',
           },
           effect: 'buff-damage',
         },
@@ -147,10 +159,11 @@ export const ACT03: ActBundle = {
           id: 'cover',
           text: { zh: '把碎屑重新掩回去，让它安息', en: 'Sweep the dust back over it and let it rest' },
           outcome: {
-            zh: '石面重新归于平整。你听见极轻的一声叹息。',
-            en: 'The stone is flat again. You hear the faintest sigh.',
+            zh: '石面重新归于平整。你听见极轻的一声叹息——不像风，倒像有人终于把一口气吐完。',
+            en: 'The stone is flat again. You hear the faintest sigh — not wind, more like someone finally finishing a held breath.',
           },
           effect: 'heal-small',
+          set: { clue_chain_mercy_echo: true },
         },
       ],
     },
@@ -160,12 +173,24 @@ export const ACT03: ActBundle = {
       title: { zh: '油灯与守墓人', en: 'The Lamp and the Gravekeeper' },
       lines: [
         {
-          zh: '油灯旁坐着一具早已风干的守墓人遗骸，双手仍护着灯罩，指骨被熏得焦黑。',
-          en: 'Beside the lamp sits a long-dried gravekeeper, both hands still cupped around the chimney, finger bones scorched black.',
+          zh: '油灯旁坐着一具早已风干的守墓人遗骸，双手仍护着灯罩，指骨被熏得焦黑——他是抱着这盏灯死的。',
+          en: 'Beside the lamp sits a long-dried gravekeeper, both hands still cupped around the chimney, finger bones scorched black. He died holding this lamp.',
         },
         {
-          zh: '灯油快尽了，可灯芯还在倔强地亮着。',
-          en: 'The oil is nearly gone, yet the wick stubbornly burns on.',
+          zh: '灯油快尽了，可灯芯还在倔强地亮着，火苗小得像一粒豆子，却怎么也不肯灭。',
+          en: 'The oil is nearly gone, yet the wick stubbornly burns on, a flame no bigger than a bean that refuses to die.',
+        },
+        {
+          zh: '（煤球对着这盏灯坐下，把尾巴严严实实地盖住前爪，像在替它挡风。）',
+          en: '(Soot sits down facing the lamp and lays its tail flat over its paws, as if to keep the draught off it.)',
+        },
+        {
+          zh: '他腰间的旧皮带上挂着一枚军需官的铜牌，牌面被摩挲得发亮，刻的却是四个字：「灰狼未归」。',
+          en: 'A quartermaster\'s brass tally hangs from his belt, worn bright by handling, bearing four words: "The Grey Wolf is away."',
+        },
+        {
+          zh: '你忽然想起山道哨亭里那具骸骨的手里，也攥着这样一块牌。同一支队伍，同一句没等到的口令。',
+          en: 'You remember the skeleton in the watchpost by the road, clutching a plate just like this. The same company. The same countersign nobody ever answered.',
         },
       ],
       choices: [
@@ -173,27 +198,28 @@ export const ACT03: ActBundle = {
           id: 'oil',
           text: { zh: '替他添满灯油', en: 'Refill the lamp for him' },
           outcome: {
-            zh: '灯焰“噗”地窜高，照出墓穴深处一条没有被凿平的小径。',
-            en: 'The flame leaps, revealing a path deeper in that the chisel never touched.',
+            zh: '灯焰“噗”地窜高，照出墓穴深处一条没有被凿平的小径。煤球在火光里眯起眼睛，尾巴在地上扫得很慢。',
+            en: 'The flame leaps, revealing a path deeper in that the chisel never touched. Soot narrows its eyes in the light and sweeps its tail slowly along the ground.',
           },
           effect: 'energy-small',
+          set: { clue_chain_soot_bond: true },
         },
         {
           id: 'search',
           text: { zh: '检查他腰间的钥匙串', en: 'Check the ring of keys at his belt' },
           outcome: {
-            zh: '钥匙串上挂着半张卷边的悬赏令，背面用血写着：「道廷——净化令第九号」。',
-            en: 'On the key ring hangs half a curled writ, written in blood on the back: "Synod — Purge Order No. 9".',
+            zh: '钥匙串上挂着半张卷边的悬赏令，背面用血写着：「道廷——净化令第九号」；铜牌也被你从皮带上解了下来——牌背是一行小字：军需官，值守名册第三栏。',
+            en: 'On the key ring hangs half a curled writ, written in blood on the back: "Synod — Purge Order No. 9." You also work the brass tally free of its belt — on its back, small: Quartermaster, roster column three.',
           },
           effect: 'clue',
-          set: { clue_act03_purge_order: true },
+          set: { clue_act03_purge_order: true, clue_chain_soot_bond: true },
         },
         {
           id: 'gold',
           text: { zh: '收走他脚边的香火钱', en: 'Take the offerings by his feet' },
           outcome: {
-            zh: '几枚金币滚进掌心。煤球看了你一眼，没吭声。',
-            en: 'A few coins roll into your palm. Soot watches you, saying nothing.',
+            zh: '几枚金币滚进掌心。煤球看了你一眼，没吭声。它没阻止你，只是把头别了过去。',
+            en: 'A few coins roll into your palm. Soot looks at you once and says nothing. It does not stop you — it only turns its head away.',
           },
           effect: 'gold-small',
         },
@@ -205,12 +231,24 @@ export const ACT03: ActBundle = {
       title: { zh: '无字棺', en: 'The Unmarked Coffin' },
       lines: [
         {
-          zh: '墓穴尽头摆着一口没有合盖的石棺，里面空空荡荡，连一根头发都没留下。',
-          en: 'At the far end of the crypt sits an open stone coffin, utterly empty — not a hair remains.',
+          zh: '墓穴尽头摆着一口没有合盖的石棺，里面空空荡荡，连一根头发都没留下——不是被取走的，是从来没有装过人。',
+          en: 'At the far end of the crypt sits an open stone coffin, utterly empty — not stripped, but never occupied.',
         },
         {
-          zh: '棺盖内侧密密麻麻刻满了同一句话：「我们不是叛徒。」',
-          en: 'The inside of the lid is covered with one sentence, carved over and over: "We are not traitors."',
+          zh: '棺盖内侧密密麻麻刻满了同一句话：「我们不是叛徒。」字迹深浅不一，最早的那层已经被后人重新描过一遍。',
+          en: 'The inside of the lid is covered with one sentence, carved over and over: "We are not traitors." The strokes vary in depth; the earliest layer has been re-cut by later hands.',
+        },
+        {
+          zh: '下面另有一行更小的字：「他们没有叛变，他们只是没有开门。所以请别替我们开门。」',
+          en: 'Below it, smaller: "They did not betray the oath. They simply did not open the gate. So do not open it for them."',
+        },
+        {
+          zh: '（煤球把下巴搁在棺沿上，尾巴慢慢扫过刻痕，一下，又一下，像在替谁擦掉什么。）',
+          en: '(Soot rests its chin on the coffin rim, tail sweeping slowly across the carvings, over and over, as if wiping something away for someone.)',
+        },
+        {
+          zh: '你伸手去数那些「我们」，数到后来停下了：刻痕深浅分成五批，最后一批只刻了三行。',
+          en: 'You count the "we"s, and stop: the carvings fall into five depths. The last batch has only three lines.',
         },
       ],
       choices: [
@@ -218,10 +256,11 @@ export const ACT03: ActBundle = {
           id: 'light',
           text: { zh: '把油灯放在棺沿，读完那些字', en: 'Set the lamp on the rim and read them all' },
           outcome: {
-            zh: '煤球安静地伏在棺旁。你胸口像压了一块凉透的石板。',
-            en: 'Soot lies quietly beside the coffin. A cold slab seems to press on your chest.',
+            zh: '煤球安静地伏在棺旁。你胸口像压了一块凉透的石板——直到你把那三行读完，才发现自己一直没敢呼吸。',
+            en: 'Soot lies quietly beside the coffin. A cold slab seems to press on your chest — until you finish those last three lines and realise you have not been breathing.',
           },
           effect: 'buff-shield',
+          set: { clue_chain_mercy_echo: true },
         },
         {
           id: 'ambush',
@@ -236,8 +275,8 @@ export const ACT03: ActBundle = {
           id: 'leave',
           text: { zh: '合上棺盖，转身离开', en: 'Close the lid and turn away' },
           outcome: {
-            zh: '石盖落位的声音很轻，像是有人终于得以合眼。',
-            en: 'The lid settles with a soft sound, as if someone can finally close their eyes.',
+            zh: '石盖落位的声音很轻，像是有人终于得以合眼。你走出去十几步，才听见身后传来一声极轻的「谢谢」。',
+            en: 'The lid settles with a soft sound, as if someone can finally close their eyes. Ten steps on, you hear a very quiet "thank you" behind you.',
           },
           effect: 'none',
         },

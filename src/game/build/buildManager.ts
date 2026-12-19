@@ -286,6 +286,14 @@ export class BuildManager {
     return this.addRelic(def.id) ? def : null;
   }
 
+  /** Grant a random not-yet-owned relic of `rarity` (daily gift factors, V1-B). */
+  grantRandomRelicOfRarity(rarity: RelicRarity, rng: () => number = Math.random): RelicDef | null {
+    const pool = RELICS.filter((r) => !this.hasRelic(r.id) && r.rarity === rarity);
+    if (pool.length === 0) return null;
+    const def = pool[Math.floor(rng() * pool.length)];
+    return this.addRelic(def.id) ? def : null;
+  }
+
   /* --------------------------- derived stats ----------------------------- */
 
   /** Collect owned modifiers (relics + perks), repeated per stack. */

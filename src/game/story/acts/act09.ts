@@ -103,8 +103,20 @@ export const ACT09: ActBundle = {
           en: 'A Warden banner hangs from a pillar, torn in two — half the wolf head, half the Synod\'s holy eye.',
         },
         {
+          zh: '撕口的边缘还没发黄。这不是几十年前的旧旗——有人在最近，把同一面旗撕给两个人看。',
+          en: 'The torn edge has not yellowed. This is no decades-old banner — someone, recently, tore one flag for two people to see.',
+        },
+        {
           zh: '旗杆下压着一卷没写完的阵亡名册，最后一页停在「第五百人」。',
           en: 'Beneath the pole lies an unfinished roll of the fallen; the last page stops at "the five hundredth".',
+        },
+        {
+          zh: '（煤球跳上旗杆底座，爪子按住一行被血盖住的字。你把血抹开，那行字露出来：「凛」。）',
+          en: '(Soot leaps onto the flag base and pins a line of writing under one paw. You wipe the blood away: "Rin.")',
+        },
+        {
+          zh: '撕旗的人没有带走另一半。他把它留在这里，像在等一个能读懂的人——等一个人来问：为什么是「凛」。',
+          en: 'The man who tore it took only half. He left the rest here, as if waiting for someone able to read it — waiting for someone to ask: why "Rin".',
         },
       ],
       choices: [
@@ -136,6 +148,17 @@ export const ACT09: ActBundle = {
           },
           effect: 'heal-small',
         },
+        {
+          id: 'accuse',
+          text: { zh: '把三年来的证据一件件摆出来：通缉令、药铺账单、净化令第九号', en: 'Lay out the evidence of three years: the warrant, the clinic bill, Purge Order No. 9' },
+          requiresFlag: 'clue_chain_murder_warrant',
+          outcome: {
+            zh: '内殿的回声替你把每一件念了出来，一遍，两遍，第三遍时，墙里的五百个声音一起重复了那个代号。封印的裂口里透出一点白光——有人听见了。',
+            en: 'The vault echoes each piece for you, once, twice, and on the third pass the five hundred voices in the wall repeat the code-name together. A little white light leaks from the crack in the seal — someone heard.',
+          },
+          effect: 'buff-damage',
+          set: { clue_chain_murder_truth: true },
+        },
       ],
     },
     {
@@ -151,16 +174,29 @@ export const ACT09: ActBundle = {
           zh: '木马底下压着一张纸，画着一个高大的骑士牵着小女孩的手，旁边歪歪扭扭写着：「爸爸守门，艾莉娅守爸爸」。',
           en: 'Under the horse lies a drawing: a tall knight holding a little girl\'s hand. Beside it, in clumsy letters: "Papa guards the gate, Aria guards Papa."',
         },
+        {
+          zh: '供台的木腿下压着半枚铜牌——断口很旧。你在油灯旁、在账册里见过它的另一半。',
+          en: 'Under the table leg lies half a brass tally, its break long healed. You have seen the other half — by the oil lamp, and inside the tally-book.',
+        },
+        {
+          zh: '（煤球蹲在供台前，喉咙里发出一声很轻的、像是问候的咕噜。）',
+          en: '(Soot sits before the offering table and makes a small, almost greeting, rumble in its throat.)',
+        },
+        {
+          zh: '你终于明白：那枚铜牌不是徽章，是一句承诺——军需官说过，会把五百个人的名字，一个不漏地记下来。',
+          en: 'You understand then: the tally was not a badge but a promise — the quartermaster had sworn to write down all five hundred names, and miss not one.',
+        },
       ],
       choices: [
         {
           id: 'kneel',
           text: { zh: '在供台前单膝跪下', en: 'Kneel on one knee before the table' },
           outcome: {
-            zh: '你听见身后传来极轻的甲片摩擦声，随即又归于安静。',
-            en: 'Behind you comes the faintest rasp of armor, then silence again.',
+            zh: '你听见身后传来极轻的甲片摩擦声，随即又归于安静。煤球也坐了下来，像在替谁站岗。',
+            en: 'Behind you comes the faintest rasp of armor, then silence again. Soot sits down too, as if standing guard for someone.',
           },
           effect: 'buff-shield',
+          set: { clue_chain_soot_bond: true },
         },
         {
           id: 'keep',
@@ -180,6 +216,17 @@ export const ACT09: ActBundle = {
             en: 'The flame is small, yet it stretches the wooden horse\'s shadow long, like a knight.',
           },
           effect: 'energy-small',
+        },
+        {
+          id: 'quartermaster',
+          text: { zh: '把铜牌的两半合上', en: 'Fit the two halves of the tally together' },
+          requiresFlag: 'clue_chain_soot_bond',
+          outcome: {
+            zh: '两半严丝合缝，牌面浮出一行被磨掉又重刻的字：「军需官·索恩，誓记五百名，一个不漏。」——那个记下五百个名字的人，原来是被关在门里的第一个。',
+            en: 'The halves fit exactly, and a line ground away and recut surfaces on the brass: "Quartermaster Thorne — to write down all five hundred, not one missing." The man who recorded the five hundred was the first one locked inside.',
+          },
+          effect: 'buff-shield',
+          set: { clue_chain_quartermaster_name: true },
         },
       ],
     },
@@ -230,6 +277,50 @@ export const ACT09: ActBundle = {
         },
       ),
     ],
+    /**
+     * 战前抉择（Act 09 · 达里安战前隐藏清明对白分支）。
+     *
+     * - 默认项 `duel`：与原分支完全一致（灰烬提剑迎战，封印之战照常开始）。
+     * - 隐藏项 `signet`：**只有持有 `key_darian_signet`（Act 07 血誓回廊祭台取得）
+     *   才显现**；引擎侧旗标解析走 `cutscene/director.ts` 的 `choiceRequiresMet`
+     *   兜底分支（`StoryFlags.clues[]` / `fragments[]` 命中即算满足）。
+     * - 隐藏项奖励：写入 `hasDarianBlessing`（`StoryFlags` 已有布尔位，
+     *   `applyCutsceneChoiceSet` 原生支持），引擎可据此给达里安的祝福增益。
+     *
+     * 注意（给 work1）：当前 `CutsceneOverlay` 只渲染 `choice.prompt` 与
+     * `choice.choices[].text`，**不渲染 `outcome`**。隐藏分支的完整对白放在
+     * `outcome` 里，需要 UI 层把 outcome 播出来（或在 V1-B 接线时补一段
+     * 条件分支脚本）。本文件不越界改 UI。
+     */
+    choice: {
+      prompt: {
+        zh: '封印前的最后一刻，你还能做一件事。',
+        en: 'At the last moment before the seal, you can still do one thing.',
+      },
+      choices: [
+        {
+          id: 'duel',
+          text: { zh: '提剑迎上去：「先打完，再说。」', en: 'Raise your blade: "We fight first. Then we talk."' },
+          outcome: {
+            zh: '达里安没有回答，只是把巨斧举得更高。门上的黑根须一根根绷紧，整座内殿随之低鸣。',
+            en: 'Darian does not answer. He only raises the great axe higher. The black roots on the gate pull taut, and the whole vault groans.',
+          },
+        },
+        {
+          id: 'signet',
+          text: {
+            zh: '取出灰狼团长印戒：「团长。这枚戒指，你三年前留在祭台上的。艾莉娅还活着。」',
+            en: 'Take out the Gray Wolf\'s signet: "Captain. This ring — you left it on the altar three years ago. Aria is still alive."',
+          },
+          requiresFlag: 'key_darian_signet',
+          outcome: {
+            zh: '巨斧停在半空。达里安盯着那枚戒指，眼里第一次有了杀意以外的东西。「……你从哪里找到它的。」「从你的锁柜里。」「不。」他慢慢把斧放下三寸，「我把它留在祭台，是因为我不配带着它走进那扇门。」「你女儿会理解的。」「……她还活着？」灰烬点头。达里安闭了一下眼，再睁开时，封印的裂口里透出一点白光。「守门的人换了，誓约就得有人接。」他说，「从今天起，你替我数人头——别数尸首。」',
+            en: 'The great axe stops mid-swing. Darian stares at the ring, and for the first time there is something in his eyes other than killing. "...Where did you find it." "In your own locker." "No." He lowers the axe by three inches. "I left it on the altar because I did not deserve to carry it through that door." "Your daughter will understand." "...Is she alive?" Ash nods. Darian closes his eyes, then opens them, and a little white light leaks from the crack in the seal. "When the gatekeeper changes, the oath needs a new holder," he says. "From today you count heads for me. Not corpses."',
+          },
+          set: { hasDarianBlessing: true },
+        },
+      ],
+    },
   },
 
   bossOutro: {

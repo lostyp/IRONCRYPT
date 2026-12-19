@@ -22,6 +22,9 @@
 import type { TypedEventBus, GameEventMap } from '../events/gameBus';
 import type { MetaProgress } from '../types';
 import type { LanguageCode, LocalizedText } from '../story/types';
+import { storyFlagMet } from '../story/flagQuery';
+import { addKeyItem } from '../inventory/equipmentManager';
+import { KEY_ITEM_BY_ID } from '../inventory/vol1Items';
 import type { ActCutsceneScript, CutsceneBeat, ActTrigger } from './types';
 import { ACT_SCRIPTS, ACT_BUNDLES_BY_ACT } from '../story/acts';
 
@@ -109,6 +112,25 @@ export function applyCutsceneChoiceSet(meta: MetaProgress, set: Record<string, b
       }
       continue;
     }
+    if (key.startsWith('key_')) {
+      // V1-B: `key_<itemId>` grants the key item INTO THE BAG and mirrors its
+      // storyFlagKey into clues[] (the generic flag bag) — same write path as
+      // loot-table key-item grants, so event `set` maps can hand out证物 too.
+      if (!truthy) continue;
+      const itemId = KEY_ITEM_BY_ID[key] ? key : key.slice('key_'.length);
+      const def = KEY_ITEM_BY_ID[itemId];
+      if (!def) continue; // unknown id → ignored (data contract)
+      const bag = next.inventory ?? { equipped: {}, bagEquipment: [], consumables: {}, keyItems: [] };
+      const added = addKeyItem(bag, itemId);
+      if (added.keyItems.includes(itemId) && !bag.keyItems.includes(itemId)) {
+        next.inventory = added;
+        if (!next.storyFlags.clues.includes(def.storyFlagKey)) {
+          next.storyFlags.clues = [...next.storyFlags.clues, def.storyFlagKey].sort();
+        }
+        flagsChanged = true;
+      }
+      continue;
+    }
     if ((STORY_BOOL_KEYS as readonly string[]).includes(key)) {
       const boolKey = key as (typeof STORY_BOOL_KEYS)[number];
       if (next.storyFlags[boolKey] !== truthy) {
@@ -140,22 +162,15 @@ export function applyCutsceneChoiceSet(meta: MetaProgress, set: Record<string, b
 /**
  * Evaluate a choice's `requiresFlag` against meta. Lookup order:
  * campaign meta key (ariaSaved) → storyFlags boolean → storyFlags.fragments
- * ('fragment_F6' form or bare 'F6') → storyFlags.clues ('clue_*' form).
+ * ('fragment_F6' form or bare 'F6') → storyFlags.clues ('clue_*' form) →
+ * bag key items ('key_*' form, V1-B).
+ *
+ * V1-B: the full resolution lives in `story/flagQuery.ts` (shared with the
+ * engine's event-room filtering and the loot table's `requiresFlag` gates);
+ * this wrapper keeps the historical export signature.
  */
 export function choiceRequiresMet(meta: MetaProgress, requiresFlag: string): boolean {
-  if (CAMPAIGN_FLAG_KEYS.has(requiresFlag)) {
-    return requiresFlag === 'ariaSaved' ? meta.ariaSaved === true : meta.throneOffer !== 'none';
-  }
-  if ((STORY_BOOL_KEYS as readonly string[]).includes(requiresFlag)) {
-    return meta.storyFlags[requiresFlag as (typeof STORY_BOOL_KEYS)[number]] === true;
-  }
-  if (requiresFlag.startsWith('fragment_')) {
-    return meta.storyFlags.fragments.includes(requiresFlag.slice('fragment_'.length));
-  }
-  if (requiresFlag.startsWith('clue_')) {
-    return meta.storyFlags.clues.includes(requiresFlag);
-  }
-  return meta.storyFlags.fragments.includes(requiresFlag) || meta.storyFlags.clues.includes(requiresFlag);
+  return storyFlagMet(meta, requiresFlag);
 }
 
 /* ------------------------------ the director ----------------------------- */

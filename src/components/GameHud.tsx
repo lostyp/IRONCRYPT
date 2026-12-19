@@ -24,6 +24,10 @@ interface GameHudProps {
   onPause: () => void;
   onSwapWeapon: (idx?: number) => void;
   onOpenModal: (modal: Exclude<HubModalType, null>) => void;
+  /** V1-B: open the bag/equipment modal ([I] / HUD button). */
+  onOpenInventory: () => void;
+  /** V1-B: daily challenge unlocked (Act 03 clear) — shows the HUB entry. */
+  dailyUnlocked: boolean;
   onEnterDungeon: () => void;
   onInteract: () => void;
   onTriggerSkill: () => void;
@@ -81,6 +85,8 @@ export const GameHud: React.FC<GameHudProps> = ({
   onPause,
   onSwapWeapon,
   onOpenModal,
+  onOpenInventory,
+  dailyUnlocked,
   onEnterDungeon,
   onInteract,
   onTriggerSkill,
@@ -388,6 +394,22 @@ export const GameHud: React.FC<GameHudProps> = ({
                   {currentLangShort}
                 </button>
 
+                {/* V1-B: 背包 [I] */}
+                <button
+                  onClick={() => {
+                    audio.uiClick();
+                    onOpenInventory();
+                  }}
+                  aria-label={lang === 'zh' ? '背包 (I)' : 'Inventory (I)'}
+                  title={lang === 'zh' ? '背包 / 装备 [I]' : 'Inventory / Equipment [I]'}
+                  className="pixel-btn bg-[#4a3b28] hover:bg-[#63513a] text-[#e2b57e] w-8 h-8 flex items-center justify-center cursor-pointer"
+                >
+                  <svg viewBox="0 0 16 16" className="w-3.5 h-3.5" aria-hidden="true">
+                    <path d="M6 2h4v2h3v10H3V4h3V2zm1 1v1h2V3H7z" fill="currentColor" />
+                    <rect x="6" y="8" width="4" height="3" fill="#0c2340" />
+                  </svg>
+                </button>
+
                 {/* Compact Audio / Pause Controls */}
                 <button
                   onClick={onToggleMusic}
@@ -466,6 +488,16 @@ export const GameHud: React.FC<GameHudProps> = ({
                 >
                   {t('hud.mapKey')}
                 </button>
+                {/* V1-B: 每日挑战入口（圣所；Act 03 通关解锁） */}
+                {hud.mode === 'HUB' && dailyUnlocked && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenModal('daily')}
+                    className="font-pixel-ui text-xs sm:text-sm font-bold text-[#fde047] hover:text-[#fbbf24] cursor-pointer leading-snug"
+                  >
+                    {lang === 'zh' ? '[B] 每日挑战' : '[B] Daily'}
+                  </button>
+                )}
               </div>
             </>
           ) : (

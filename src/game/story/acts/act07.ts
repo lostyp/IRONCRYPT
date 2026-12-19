@@ -111,7 +111,19 @@ export const ACT07: ActBundle = {
         },
         {
           zh: '你捞起最近的一片，上面是「罗文」。骨片背面还有一行更小的字：「未死，待赎」。',
-          en: 'You fish out the nearest: "Rowan". On the back, smaller: "Not dead. Pending redemption."',
+          en: 'You fish out the nearest: "Rowan." On the back, smaller: "Not dead. Pending redemption."',
+        },
+        {
+          zh: '血槽沿着墙一直通到祭台脚下，像一条被拉直的红线，把这里和那里连在一起。',
+          en: 'The channel runs along the wall all the way to the foot of the altar, a red line pulled straight, tying this place to that one.',
+        },
+        {
+          zh: '（煤球不肯靠近血槽，绕着最外圈走，鼻子皱起来——它闻到了这血里不该有的东西。）',
+          en: '(Soot will not come near the channel, circling wide with its nose wrinkled — it smells something that does not belong in blood.)',
+        },
+        {
+          zh: '槽底还沉着几片被血泡烂的骨片，字迹已经糊了。可你数得出来：这里的骨片，比别处的名字多。',
+          en: 'More shards lie at the bottom, blurred by the blood. You can still count them: there are more names here than anywhere else.',
         },
       ],
       choices: [
@@ -119,27 +131,28 @@ export const ACT07: ActBundle = {
           id: 'keep',
           text: { zh: '把罗文的骨片收好', en: 'Keep Rowan\'s bone shard' },
           outcome: {
-            zh: '骨片冰凉，握久了却有一点暖意。它该回到活人手里。',
-            en: 'The shard is cold, yet warms slowly in your grip. It belongs with the living.',
+            zh: '骨片冰凉，握久了却有一点暖意。它该回到活人手里。你把它贴在内袋，贴着心口那一侧。',
+            en: 'The shard is cold, yet warms slowly in your grip. It belongs with the living. You tuck it into an inner pocket, against your heart.',
           },
           effect: 'clue',
-          set: { clue_act07_rowan_shard: true },
+          set: { clue_act07_rowan_shard: true, clue_chain_roster_500: true },
         },
         {
           id: 'gather',
           text: { zh: '把能捞到的骨片都收拢起来', en: 'Gather every shard you can reach' },
           outcome: {
-            zh: '几十个名字被你捧在掌心。你不知道他们是谁，但不想让血继续冲走他们。',
-            en: 'Dozens of names fill your palms. You don\'t know them, but you won\'t let the blood wash them away.',
+            zh: '几十个名字被你捧在掌心。你不知道他们是谁，但不想让血继续冲走他们。指缝里全是名字。',
+            en: 'Dozens of names fill your palms. You don\'t know them, but you won\'t let the blood wash them away. Your fingers close around names.',
           },
           effect: 'buff-shield',
+          set: { clue_chain_mercy_echo: true },
         },
         {
           id: 'drink',
           text: { zh: '就着血槽喝一口随身的水', en: 'Drink from your flask beside the channel' },
           outcome: {
-            zh: '水有股铁味。你压下恶心，喉咙却像被什么轻轻烫了一下。',
-            en: 'The water tastes of iron. You swallow the nausea; something gently sears your throat.',
+            zh: '水有股铁味。你压下恶心，喉咙却像被什么轻轻烫了一下——像有人在很远的地方，替你先喝了一口。',
+            en: 'The water tastes of iron. You swallow the nausea; something gently sears your throat — as if someone far away drank first.',
           },
           effect: 'heal-small',
         },
@@ -155,8 +168,20 @@ export const ACT07: ActBundle = {
           en: 'A hairline seam runs along the altar base. You push, and a recess opens: a wax-sealed letter, and a small vial of dark red blood.',
         },
         {
-          zh: '信封上写着「呈皇帝陛下」，字迹是达里安的。火漆却被人拆开又草草压回去。',
-          en: 'The envelope reads "To His Imperial Majesty" in Darian\'s hand. The wax was broken and clumsily pressed back.',
+          zh: '信封上写着「呈皇帝陛下」，字迹是达里安的。火漆却被人拆开又草草压回去——压回去的人用的是自己的手，力气太重，蜡边都碎了。',
+          en: 'The envelope reads "To His Imperial Majesty" in Darian\'s hand. The wax was broken and clumsily pressed back — by someone pressing too hard, crumbling its rim.',
+        },
+        {
+          zh: '信里还夹着一枚小小的印戒：内圈刻着衔盾的灰狼，印面已被磨平。达里安把它留在了祭台上，没有带进封印之后。',
+          en: 'A small signet lies inside the letter: a gray wolf with a shield, its seal face worn flat. Darian left it on this altar rather than carry it past the seal.',
+        },
+        {
+          zh: '（煤球绕着祭台走了一圈，忽然在那块祭石前坐下——它认得这块石头。有人曾经在这里坐过很久。）',
+          en: '(Soot circles the altar once and sits down before the stone — it knows this rock. Someone once sat here for a very long time.)',
+        },
+        {
+          zh: '祭台背面刻着一行字，被凿掉了一半：「第五百人之后，」后面空着。凿子停在半路，像是凿的人不想再往下写。',
+          en: 'Half a line is carved on the altar\'s back, then chiselled away: "After the five hundredth," — and nothing. The chisel stopped mid-stroke, as if the carver could not bear to finish.',
         },
       ],
       choices: [
@@ -164,18 +189,22 @@ export const ACT07: ActBundle = {
           id: 'read',
           text: { zh: '展开达里安的信读完', en: 'Unfold and read Darian\'s letter' },
           outcome: {
-            zh: '信里写着封印衰竭、道廷扣下求援、女儿被押往黑曜堡。最后一句是：「若我不归，请替我守门。」',
-            en: 'It tells of the failing seal, the Synod withholding aid, his daughter taken to the Obsidian Citadel. The last line: "If I do not return, guard the gate for me."',
+            zh: '信里写着封印衰竭、道廷扣下求援、女儿被押往黑曜堡。最后一句是：「若我不归，请替我守门。」信尾另附一行：「净化令第九号，是他们自己的编号。」',
+            en: 'It tells of the failing seal, the Synod withholding aid, his daughter taken to the Obsidian Citadel. The last line: "If I do not return, guard the gate for me." A smaller line at the foot: "Purge Order No. 9 is their own number."',
           },
           effect: 'clue',
-          set: { clue_act07_darian_letter: true, fragment_F3: true },
+          set: {
+            clue_act07_darian_letter: true,
+            clue_chain_murder_warrant: true,
+            fragment_F3: true,
+          },
         },
         {
           id: 'vial',
           text: { zh: '收起那瓶暗红的血', en: 'Take the vial of dark blood' },
           outcome: {
-            zh: '血在瓶里缓慢地转了一圈，像是认得你。',
-            en: 'The blood turns slowly in the vial, as if it recognizes you.',
+            zh: '血在瓶里缓慢地转了一圈，像是认得你。瓶底沉着一粒极细的沙——是霜窟的沙。',
+            en: 'The blood turns slowly in the vial, as if it recognizes you. A grain of very fine sand rests at the bottom — frost-crypt sand.',
           },
           effect: 'buff-damage',
         },
@@ -183,10 +212,22 @@ export const ACT07: ActBundle = {
           id: 'seal',
           text: { zh: '重新封好信，带回去给能读它的人', en: 'Reseal the letter for someone who can read it aloud' },
           outcome: {
-            zh: '你把火漆按回原处。这封信不该只被你一个人看见。',
-            en: 'You press the wax back into place. This letter should not be seen by you alone.',
+            zh: '你把火漆按回原处。这封信不该只被你一个人看见。煤球用头顶了顶你的手背，像是在催你别把它藏起来。',
+            en: 'You press the wax back into place. This letter should not be seen by you alone. Soot butts its head against your knuckles, urging you not to hide it away.',
           },
           effect: 'energy-small',
+          set: { clue_chain_mercy_echo: true },
+        },
+        {
+          id: 'altar',
+          text: { zh: '把血誓残盾嵌进祭台的凹槽', en: 'Seat the shield-shard in the altar\'s socket' },
+          requiresFlag: 'clue_chain_bloodoath',
+          outcome: {
+            zh: '盾缘一入槽，五百个名字同时亮了一瞬。祭台底座弹开第二层，里面是一小块封着誓约石板的火漆——那是他们当年立誓时封的。',
+            en: 'The rim seats itself and five hundred names flare at once. A second layer of the altar opens: a wedge of wax sealing the oathstone — the wax they closed it with when they swore.',
+          },
+          effect: 'energy-small',
+          set: { clue_chain_oathstone: true },
         },
       ],
     },

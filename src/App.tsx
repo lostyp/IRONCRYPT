@@ -4,6 +4,7 @@ import { CutsceneOverlay } from './components/CutsceneOverlay';
 import { ForgeModal } from './components/ForgeModal';
 import { GameHud } from './components/GameHud';
 import { HubModals } from './components/HubModals';
+import { InventoryModal } from './components/InventoryModal';
 import { FloorMapModal, PauseModal, RunSummaryModal } from './components/Overlays';
 import { PerkChoiceModal } from './components/PerkChoiceModal';
 import { ShrineModal } from './components/ShrineModal';
@@ -76,6 +77,9 @@ export default function App() {
   const [shrineOffer, setShrineOffer] = useState<{ shrine: ShrineDef; used: boolean } | null>(null);
   const [forgeOpen, setForgeOpen] = useState<boolean>(false);
   const [forgeTick, setForgeTick] = useState<number>(0);
+  /** V1-B: bag/equipment overlay (engine holds the 'inventory' pause). */
+  const [inventoryOpen, setInventoryOpen] = useState<boolean>(false);
+  const [inventoryTick, setInventoryTick] = useState<number>(0);
   const availableRelicIds = useMemo(() => RELICS.map((r) => r.id), []);
 
   const screenRef = useRef<GameScreen>(screen);
@@ -297,6 +301,13 @@ export default function App() {
       setForgeTick((t) => t + 1);
       setForgeOpen(true);
     });
+    // V1-B: 背包 [I] → InventoryModal (engine holds the 'inventory' pause;
+    // the engine-side [I] close emits 'inventory:closed' to sync this state).
+    const unsubInvOpen = gameBus.on('inventory:open', () => {
+      setInventoryTick((t) => t + 1);
+      setInventoryOpen(true);
+    });
+    const unsubInvClosed = gameBus.on('inventory:closed', () => setInventoryOpen(false));
     // Campaign act clear returns to the sanctuary inside the engine
     // (completeCampaignAct → enterHub): sync the App screen + overlays.
     const unsubHub = gameBus.on('hub:entered', () => {
@@ -324,6 +335,7 @@ export default function App() {
         },
         grantRandomRelic: () => engine.build.grantRandomRelic()?.id ?? 'none',
         teleportToRoom: (type: unknown) => String(engine.devTeleportToRoom(type as RoomType)),
+        jumpSegment: (n?: unknown) => String(engine.devJumpSegment((Number(n) || 1) as 1 | 2 | 3)),
         spawnFragment: (fid: unknown) => {
           engine.devSpawnFragmentAtPlayer(String(fid));
           return `spawned ${String(fid)}`;
@@ -372,6 +384,40 @@ export default function App() {
           return 'fx fired';
         },
         catInfo: () => JSON.stringify(engine.devCatInfo()),
+        /* ---- V1-B M3-C staging: 背包 / 掉落 / 每日挑战 ---- */
+        grantGear: (id?: unknown) => String(engine.devGrantEquipment(String(id))),
+        grantConsumable: (id?: unknown, n?: unknown) =>
+          String(engine.devGrantConsumable(String(id), Number(n) || 1)),
+        grantKeyItem: (id?: unknown) => String(engine.devGrantKeyItem(String(id))),
+        openInventory: () => {
+          engine.openInventory();
+          return 'inventory open';
+        },
+        closeInventory: () => {
+          engine.closeInventory();
+          return 'inventory closed';
+        },
+        clearActsUpTo: (n?: unknown) => {
+          const upto = Math.max(1, Math.min(30, Number(n) || 3));
+          const acts = Array.from({ length: upto }, (_, i) => i + 1);
+          handleMetaUpdate({
+            ...metaRef.current,
+            clearedActs: acts,
+            maxUnlockedAct: Math.max(metaRef.current.maxUnlockedAct, upto + 1),
+            currentAct: upto + 1,
+          });
+          return `acts 1..${upto} cleared`;
+        },
+        startDailyRun: () => {
+          lastActiveScreenRef.current = 'PLAYING';
+          setScreen('PLAYING');
+          return String(engine.startDailyRun());
+        },
+        openDaily: () => {
+          handleOpenHubModal('daily');
+          return 'daily modal open';
+        },
+        dailyInfo: () => JSON.stringify(engine.devDailyInfo()),
       };
     }
 
@@ -416,6 +462,8 @@ export default function App() {
       unsubNpcCut();
       unsubShrine();
       unsubForge();
+      unsubInvOpen();
+      unsubInvClosed();
       unsubHub();
       gameBus.clear();
       engine.destroy();
@@ -448,10 +496,34 @@ export default function App() {
   /** ForgeModal props snapshot (re-read per forgeTick remount). */
   const forgeSnapshot = forgeOpen && screen === 'PLAYING' ? engineRef.current?.forgeState() : null;
 
+  /** V1-B InventoryModal props snapshot (re-read per inventoryTick action). */
+  const inventorySnapshot =
+    inventoryOpen && engineRef.current ? engineRef.current.inventoryState() : null;
+  const inventoryWeapons =
+    inventoryOpen && engineRef.current ? engineRef.current.inventoryWeapons() : [];
+
   /** V1-A M3: 圣像双选结算 (pray / smash both close + release the 'shrine' pause). */
   const handleShrineClose = useCallback(() => {
     engineRef.current?.closeShrine();
     setShrineOffer(null);
+  }, []);
+
+  /** V1-B: bag overlay close ([I] toggle / Esc / button — all idempotent). */
+  const handleInventoryClose = useCallback(() => {
+    engineRef.current?.closeInventory();
+    setInventoryOpen(false);
+  }, []);
+
+  /** V1-B: start today's daily challenge (Act 03 gate checked engine-side). */
+  const handleStartDailyRun = useCallback(() => {
+    setHubModal(null);
+    setMapOpen(false);
+    setRunSummary(null);
+    setPerkOffer(null);
+    setActiveEvent(null);
+    lastActiveScreenRef.current = 'PLAYING';
+    setScreen('PLAYING');
+    engineRef.current?.startDailyRun();
   }, []);
 
   const handleStartRun = useCallback((startFloorIndex: number = 0, startingCoins: number = 0) => {
@@ -552,6 +624,7 @@ export default function App() {
     (screen === 'PLAYING' || screen === 'HUB') &&
     !hubModal &&
     !mapOpen &&
+    !inventoryOpen &&
     !storyState.activeScript &&
     !cutsceneState.activeScript &&
     !perkOffer &&
@@ -599,6 +672,8 @@ export default function App() {
           onPause={handlePause}
           onSwapWeapon={(idx) => engineRef.current?.swapWeapon(idx)}
           onOpenModal={handleOpenHubModal}
+          onOpenInventory={() => engineRef.current?.openInventory()}
+          dailyUnlocked={engineRef.current?.dailyUnlocked ?? false}
           onEnterDungeon={handleHubEnterCrypt}
           onInteract={() => engineRef.current?.triggerInteract()}
           onTriggerSkill={() => engineRef.current?.triggerSkill()}
@@ -654,14 +729,44 @@ export default function App() {
         />
       )}
 
-      {/* Sanctuary Hub Modals (Upgrades / Armory / Chronicle / Crypt Gate) */}
+      {/* Sanctuary Hub Modals (Upgrades / Armory / Chronicle / Crypt Gate / Daily) */}
       <HubModals
         activeModal={hubModal}
         meta={meta}
         onClose={handleCloseHubModal}
         onUpdateMeta={handleMetaUpdate}
         onStartBiomeRun={handleStartRun}
+        onStartDailyRun={handleStartDailyRun}
       />
+
+      {/* V1-B M3-C: 背包 / 装备 / 证物 ([I] or HUD button; engine holds the pause) */}
+      {inventoryOpen && inventorySnapshot && (
+        <InventoryModal
+          key={inventoryTick}
+          inventory={inventorySnapshot}
+          equippedWeapons={inventoryWeapons}
+          lang={lang}
+          heroId={meta.selectedHero}
+          inSanctuary={screen === 'HUB'}
+          onEquip={(itemId, slot) => {
+            engineRef.current?.equipInventoryItem(itemId, slot);
+            setInventoryTick((t) => t + 1);
+          }}
+          onUnequip={(slot) => {
+            engineRef.current?.unequipInventorySlot(slot);
+            setInventoryTick((t) => t + 1);
+          }}
+          onSalvage={(itemId) => {
+            engineRef.current?.salvageInventoryItem(itemId);
+            setInventoryTick((t) => t + 1);
+          }}
+          onUseConsumable={(itemId) => {
+            engineRef.current?.useInventoryConsumable(itemId);
+            setInventoryTick((t) => t + 1);
+          }}
+          onClose={handleInventoryClose}
+        />
+      )}
 
       {/* Pause Modal */}
       {screen === 'PAUSED' && !hubModal && !mapOpen && (
@@ -696,6 +801,16 @@ export default function App() {
           event={activeEvent}
           lang={lang}
           onChoose={(choice: StoryEventChoice) => {
+            if (engineRef.current?.isCampaignRun) {
+              // V1-B: campaign act-bundle events settle through the engine —
+              // effect + `set` flags (clue_*/key_*）+ vol-1 event-room reward.
+              engineRef.current?.applyCampaignEventChoice(activeEvent.id, {
+                id: choice.id,
+                effect: choice.effect,
+                set: choice.set,
+              });
+              return;
+            }
             engineRef.current?.applyEventEffect(choice.effect);
             if (choice.effect === 'clue') {
               handleMetaUpdate({

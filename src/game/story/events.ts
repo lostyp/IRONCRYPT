@@ -27,6 +27,15 @@ export interface StoryEventChoice {
   text: LocalizedText;
   outcome: LocalizedText;
   effect: EventEffect;
+  /**
+   * V1-B: hidden-option gate (cross-act echo chains). Same semantics as
+   * `ActEventChoice.requiresFlag` — unmet options are NOT rendered. Only
+   * campaign act-bundle events carry it (arena events leave it undefined).
+   */
+  requiresFlag?: string;
+  /** V1-B: flag/item rewards written when this option is chosen (`clue_*`,
+   *  `key_<itemId>`, …) — applied by the engine via applyCutsceneChoiceSet. */
+  set?: Record<string, boolean | number | string>;
 }
 
 export interface StoryEventDef {

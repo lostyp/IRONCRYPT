@@ -109,12 +109,24 @@ export const ACT08: ActBundle = {
       title: { zh: '门前的巨盾', en: 'The Shield Before the Gate' },
       lines: [
         {
-          zh: '门边靠着达里安换下的旧盾，盾面上密密麻麻刻满了划痕，每一道都对着门的方向。',
+          zh: '门边靠着达里安换下的旧盾，盾面上密密麻麻刻满了划痕，每一道都朝着门的方向。',
           en: 'Against the wall leans Darian\'s old shield, its face crowded with scratches, every one turned toward the gate.',
         },
         {
           zh: '盾柄缠着一条褪色的红布，布里裹着一张折得很小的字条：「艾莉娅，等我。」',
           en: 'A faded red cloth wraps the grip; inside is a tiny folded note: "Aria, wait for me."',
+        },
+        {
+          zh: '那些划痕不是乱砍的——每一道都一样长，落在同一个位置，像有人每天来，在这块铁上刻下一天。',
+          en: 'The scratches are not random: each is the same length, in the same place — as if someone came every day and carved one day into the iron.',
+        },
+        {
+          zh: '（煤球把鼻子埋进红布里闻了闻，然后整只猫僵住了：布上有别人的味道，活的。）',
+          en: '(Soot buries its nose in the red cloth, then goes rigid: there is a living scent on the cloth.)',
+        },
+        {
+          zh: '你数了数划痕。三百六十二道。达里安在这扇门前，守了三百六十二天。',
+          en: 'You count the scratches. Three hundred and sixty-two. Darian held this door for three hundred and sixty-two days.',
         },
       ],
       choices: [
@@ -122,8 +134,8 @@ export const ACT08: ActBundle = {
           id: 'keep',
           text: { zh: '把字条收进贴身的口袋', en: 'Tuck the note into your inner pocket' },
           outcome: {
-            zh: '纸很薄，却比整面巨盾还沉。',
-            en: 'The paper is thin, yet heavier than the whole shield.',
+            zh: '纸很薄，却比整面巨盾还沉。上面那五个字，字迹越写越小——最后一笔几乎划破了纸。',
+            en: 'The paper is thin, yet heavier than the whole shield. The five words grow smaller as they go; the last stroke almost breaks the paper.',
           },
           effect: 'clue',
           set: { clue_act08_aria_note: true },
@@ -132,19 +144,31 @@ export const ACT08: ActBundle = {
           id: 'brace',
           text: { zh: '把旧盾重新立到门边', en: 'Set the old shield upright by the gate' },
           outcome: {
-            zh: '盾面发出沉闷的一声，像是有人应了一声「在」。',
-            en: 'The shield gives a dull sound, as if someone answered, "Here."',
+            zh: '盾面发出沉闷的一声，像是有人应了一声「在」。那声「在」比刚才多了一点重量。',
+            en: 'The shield gives a dull sound, as if someone answered, "Here." The "here" carries a little more weight than before.',
           },
           effect: 'buff-shield',
+          set: { clue_chain_mercy_echo: true },
         },
         {
           id: 'rest',
           text: { zh: '在盾后坐下来喘口气', en: 'Sit behind the shield and catch your breath' },
           outcome: {
-            zh: '铁腥味里，你听见自己的心跳慢慢稳下来。',
-            en: 'Amid the smell of iron, your heartbeat slowly steadies.',
+            zh: '铁腥味里，你听见自己的心跳慢慢稳下来。盾后有一小块地方，是被一个人的背磨亮的。',
+            en: 'Amid the smell of iron, your heartbeat slowly steadies. Behind the shield, a patch of stone has been polished by one man\'s back.',
           },
           effect: 'heal-small',
+        },
+        {
+          id: 'tally',
+          text: { zh: '让煤球把盾底的旧账册叼出来', en: 'Let Soot drag the old tally-book out from under the shield' },
+          requiresFlag: 'clue_chain_soot_bond',
+          outcome: {
+            zh: '账册里夹着一枚军需官的铜牌，和一份手写的封门令副本——签名那一栏，写的是同一个名字：副团长·军需官。守门的人，和下令封门的人，是同一个人。',
+            en: 'Inside the tally-book lies a quartermaster\'s brass tag and a copy of the sealing order — and the signature reads the same name in both: Vice-Captain, Quartermaster. The man who kept the roster also sealed the gate.',
+          },
+          effect: 'clue',
+          set: { clue_chain_quartermaster_seal: true },
         },
       ],
     },
@@ -161,14 +185,26 @@ export const ACT08: ActBundle = {
           zh: '你用剑尖挑开一片，纹路立刻缩回甲片背面，像有东西怕光。',
           en: 'You pry one up with your blade; the pattern recoils to the plate\'s underside, as if afraid of light.',
         },
+        {
+          zh: '（煤球凑近那片甲片，没有炸毛，反而退了两步，把尾巴夹了起来——它不怕鬼，它怕「还在长」的东西。）',
+          en: '(Soot edges toward the plate and does not bristle; it backs away twice instead, tail tucked. It fears no ghost — only the things still growing.)',
+        },
+        {
+          zh: '甲片内侧有一行刻字，不是达里安的笔迹：「第五百次呼吸之后，封印开始吃人。」',
+          en: 'Inside the plate, a line cut in a hand that is not Darian\'s: "After the five hundredth breath, the seal began to feed."',
+        },
+        {
+          zh: '你想起碑林里那五百块被凿平的墓碑。有人不是在杀人，是在给封印喂食——一次喂五百个。',
+          en: 'You think of the five hundred planed stones. Someone was not killing men — they were feeding the seal. Five hundred at a time.',
+        },
       ],
       choices: [
         {
           id: 'study',
           text: { zh: '记下纹路的走向', en: 'Note the direction of the veins' },
           outcome: {
-            zh: '纹路全都朝着同一个方向——封印之间。它们在往信标里长。',
-            en: 'Every vein points the same way — toward the Seal Chamber. They are growing into the Beacon.',
+            zh: '纹路全都朝着同一个方向——封印之间。它们在往信标里长。达里安不是在守门，他是在拿身体堵住一条管子。',
+            en: 'Every vein points the same way — toward the Seal Chamber. They are growing into the Beacon. Darian was not guarding a door; he was plugging a pipe with his body.',
           },
           effect: 'clue',
           set: { clue_act08_beacon_veins: true },
@@ -177,8 +213,8 @@ export const ACT08: ActBundle = {
           id: 'crush',
           text: { zh: '把甲片碾碎，别让它再长', en: 'Crush the plates before they spread' },
           outcome: {
-            zh: '黑纹在靴底下碎成细粉，你的呼吸重了一点，心却定了。',
-            en: 'The black veins crumble under your boot. Your breath deepens, and your heart steadies.',
+            zh: '黑纹在靴底下碎成细粉，你的呼吸重了一点，心却定了。煤球跟着踩了两下，像在帮忙。',
+            en: 'The black veins crumble under your boot. Your breath deepens, and your heart steadies. Soot paws twice at the dust, helping.',
           },
           effect: 'buff-damage',
         },
@@ -186,8 +222,8 @@ export const ACT08: ActBundle = {
           id: 'burn',
           text: { zh: '用火把烧掉甲片', en: 'Burn the plates with a torch' },
           outcome: {
-            zh: '火舌舔过甲面，纹路扭动着化成一股带甜味的黑烟。',
-            en: 'Flame licks the metal; the veins writhe into a sweet-smelling black smoke.',
+            zh: '火舌舔过甲面，纹路扭动着化成一股带甜味的黑烟。灰烬落地时排成了一条直线。',
+            en: 'Flame licks the metal; the veins writhe into a sweet-smelling black smoke. Where the ash falls, it lies in a straight line.',
           },
           effect: 'energy-small',
         },
