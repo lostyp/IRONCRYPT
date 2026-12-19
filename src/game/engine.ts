@@ -123,6 +123,7 @@ import type { EquipSlot, InventoryState } from './inventory/types';
 import { CONSUMABLE_BY_ID, EQUIPMENT_BY_ID, KEY_ITEM_BY_ID, VOL1_EQUIPMENT } from './inventory/vol1Items';
 import { bossDropsForAct, eventRewardForChoice, type LootDrop } from './inventory/vol1LootTable';
 import { dropRequiresMet, grantLootItem, rollEliteDrop } from './inventory/lootGrant';
+import { dropPillarSpec } from './inventory/lootFx';
 import {
   dailyBuildModifiers,
   dailyEngineParams,
@@ -1624,6 +1625,7 @@ export class GameEngine {
     );
     this.spawnBurst(this.player.x, this.player.y - 10, RARITY_COLORS[pick.rarity], 14, 110);
     audio.pickupWeapon();
+    this.emitLootUnread('weapon', pick.id);
     this.emitHud();
     return true;
   }
@@ -1717,8 +1719,20 @@ export class GameEngine {
     } else {
       this.commitInventory(res.state);
     }
+    // V1-Exploration-Loop: 新装备 / 新证物入包 → HUD 背包未读徽标（消耗品不计）。
+    if (drop.item.kind === 'equipment' || drop.item.kind === 'key_item') {
+      this.emitLootUnread(drop.item.kind, drop.item.id);
+    }
     this.announceLoot(drop);
     return true;
+  }
+
+  /**
+   * V1-Exploration-Loop: 新装备 / 新武器 / 主线证物入包 → `loot:unread`
+   * 总线事件。App 累加未读数（打开背包清零）——纯 UI 状态，不污染存档。
+   */
+  private emitLootUnread(kind: 'equipment' | 'weapon' | 'key_item', itemId: string): void {
+    gameBus.emit('loot:unread', { kind, itemId });
   }
 
   /** Loot toast: banner (rarity/name) + floating line; key items also hint where they bind. */
@@ -3538,6 +3552,7 @@ export class GameEngine {
       this.runWeaponsUsed.add(newWeapon.name);
       audio.pickupWeapon();
       this.addFloatingText(this.player.x, this.player.y - 24, newWeapon.name, RARITY_COLORS[newWeapon.rarity], 1.1);
+      this.emitLootUnread('weapon', pickup.weaponId);
       this.removePickup(pickup.id);
 
       if (oldWeapon) {
@@ -8502,6 +8517,24 @@ export class GameEngine {
 
       this.drawSoftShadow(ctx, p.x, p.y + 9, 10, 4, 0.45);
 
+      // V1-Exploration-Loop: 稀有度光柱（稀有蓝/史诗橙/传说红 + 证物琥珀）——
+      // 纯函数 dropPillarSpec 判定，普通掉落不发光保持地面整洁。
+      const pillar = dropPillarSpec({
+        type: p.type,
+        weaponRarity: p.weaponId ? WEAPON_MAP[p.weaponId]?.rarity : undefined,
+      });
+      if (pillar) {
+        const baseY = p.y + 8;
+        const grad = ctx.createLinearGradient(p.x, baseY, p.x, baseY - pillar.height);
+        grad.addColorStop(0, `${pillar.color}66`);
+        grad.addColorStop(0.55, `${pillar.color}2e`);
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(p.x - pillar.width / 2, baseY - pillar.height, pillar.width, pillar.height);
+        ctx.fillStyle = `${pillar.color}b3`;
+        ctx.fillRect(p.x - 1, baseY - pillar.height, 2, pillar.height);
+      }
+
       if ((p.type === 'weapon' || p.type === 'shop_weapon') && p.weaponId) {
         const w = WEAPON_MAP[p.weaponId];
         if (w) {
@@ -8545,6 +8578,20 @@ export class GameEngine {
                 : 'energy';
         const spr = getEntitySprite(sprKey);
         ctx.drawImage(spr.canvas, Math.round(p.x - spr.w / 2), Math.round(p.y - spr.h / 2 + bob), spr.w, spr.h);
+        // V1-Exploration-Loop: 证物碎片靠近时紧凑双语文本标签。
+        if (p.type === 'fragment' && p.fragmentId) {
+          const dist = Math.hypot(p.x - this.player.x, p.y - this.player.y);
+          if (dist < 64) {
+            const label =
+              getLanguage() === 'zh' ? `碎片 ${p.fragmentId}` : `FRAGMENT ${p.fragmentId}`;
+            ctx.font = 'bold 8px "Press Start 2P", "PingFang SC", "Microsoft YaHei", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#090a0f';
+            ctx.fillText(label, p.x + 1, p.y - 20);
+            ctx.fillStyle = '#fde047';
+            ctx.fillText(label, p.x, p.y - 21);
+          }
+        }
       }
 
       if (p.price && p.price > 0) {
@@ -9630,6 +9677,12 @@ export class GameEngine {
             discovered: r.discovered,
             visited: r.visited,
             cleared: r.cleared,
+            // V1-Exploration-Loop: 精英房星标（仅第一卷战役房；卷二/三地图不受影响）。
+            elite:
+              this.campaignAct !== null &&
+              this.campaignAct >= 1 &&
+              this.campaignAct <= 10 &&
+              this.campaignEliteRooms.has(r.id),
             current: currentRoom?.id === r.id,
             connections: r.connections
               .map((cid) => this.floor.rooms.find((rm) => rm.id === cid))

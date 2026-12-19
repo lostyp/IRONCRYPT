@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { audio } from '../game/audio';
 import { LANGUAGES, useI18n } from '../game/i18n';
 import { GameSettings, HudSnapshot, MetaProgress, RunSummary } from '../game/types';
-import { MinimapGrid } from './GameHud';
+import { MAP_ROOM_MARKS, MinimapGrid } from './GameHud';
 import { SaveTransferSection } from './SaveTransferSection';
 import { useInputMode } from './useInputMode';
 import { VolumeSlider } from './VolumeSlider';
@@ -328,19 +328,19 @@ export const FloorMapModal: React.FC<FloorMapModalProps> = ({ hud, onClose }) =>
             <span>{t('map.legend.start')}</span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="w-4 h-4 bg-[#f59e0b] text-[#0f1117] font-pixel-display text-[8px] flex items-center justify-center border border-[#0f1117]">
+            <span className="w-4 h-4 bg-[#9a6b1f] text-[#0f1117] font-pixel-display text-[8px] flex items-center justify-center border border-[#0f1117]">
               T
             </span>
             <span>{t('map.legend.treasure')}</span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="w-4 h-4 bg-[#a855f7] text-[#0f1117] font-pixel-display text-[8px] flex items-center justify-center border border-[#0f1117]">
+            <span className="w-4 h-4 bg-[#6d28d9] text-[#0f1117] font-pixel-display text-[8px] flex items-center justify-center border border-[#0f1117]">
               $
             </span>
             <span>{t('map.legend.merchant')}</span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="w-4 h-4 bg-[#38bdf8] text-[#0f1117] font-pixel-display text-[8px] flex items-center justify-center border border-[#0f1117]">
+            <span className="w-4 h-4 bg-[#0369a1] text-[#0f1117] font-pixel-display text-[8px] flex items-center justify-center border border-[#0f1117]">
               E
             </span>
             <span>{t('map.legend.portal')}</span>
@@ -350,6 +350,40 @@ export const FloorMapModal: React.FC<FloorMapModalProps> = ({ hud, onClose }) =>
               B
             </span>
             <span>{t('map.legend.boss')}</span>
+          </div>
+          {/* V1-Exploration-Loop: 事件房 / 圣像房 / 熔炉房 / 精英房（与 MinimapGrid 同源色标） */}
+          <div className="flex items-center gap-2">
+            <span
+              className="w-4 h-4 text-[#0f1117] font-pixel-display text-[8px] flex items-center justify-center border border-[#0f1117]"
+              style={{ background: MAP_ROOM_MARKS.event.fill }}
+            >
+              {MAP_ROOM_MARKS.event.glyph}
+            </span>
+            <span>{t('map.legend.event')}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span
+              className="w-4 h-4 text-[#0f1117] font-pixel-display text-[8px] flex items-center justify-center border border-[#0f1117]"
+              style={{ background: MAP_ROOM_MARKS.shrine.fill }}
+            >
+              {MAP_ROOM_MARKS.shrine.glyph}
+            </span>
+            <span>{t('map.legend.shrine')}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span
+              className="w-4 h-4 text-[#0f1117] font-pixel-display text-[8px] flex items-center justify-center border border-[#0f1117]"
+              style={{ background: MAP_ROOM_MARKS.forge.fill }}
+            >
+              {MAP_ROOM_MARKS.forge.glyph}
+            </span>
+            <span>{t('map.legend.forge')}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="w-4 h-4 bg-[#475569] text-[#fde047] font-pixel-display text-[8px] flex items-center justify-center border border-[#0f1117]">
+              {MAP_ROOM_MARKS.elite.glyph}
+            </span>
+            <span>{t('map.legend.elite')}</span>
           </div>
         </div>
       </div>

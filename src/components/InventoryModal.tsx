@@ -26,11 +26,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { audio } from '../game/audio';
 import { tWeapon } from '../game/i18n';
 import type { BuildModifier, BuildStatKey } from '../game/build/types';
+import { activeSetBonuses } from '../game/inventory/equipmentManager';
 import {
-  activeSetBonuses,
-  compareEquipment,
-  type EquipmentStatDelta,
-} from '../game/inventory/equipmentManager';
+  compareEquipmentStats,
+  compareWeaponStats,
+  resolveCompareSlot,
+  type EquipmentStatDeltaRow,
+  type WeaponStatDeltaRow,
+} from '../game/inventory/compareStats';
 import {
   CONSUMABLE_BY_ID,
   EQUIPMENT_BY_ID,
@@ -290,6 +293,22 @@ function equippedIdForSlot(slot: EquipSlot, inventory: InventoryState): string |
   return inventory.equipped[slot];
 }
 
+/** 差值行着色（V1-Exploration-Loop：正增益绿 / 负值红 / 持平灰）。 */
+function deltaToneColor(tone: 'up' | 'down' | 'flat'): string {
+  if (tone === 'up') return '#4ade80';
+  if (tone === 'down') return '#f87171';
+  return '#94a3b8';
+}
+
+/** 武器差值行数值格式（伤害/蓝耗取整、射速一位小数、暴击率带 %）。 */
+function formatWeaponDelta(row: WeaponStatDeltaRow): string {
+  const abs = Math.abs(row.delta);
+  const sign = row.delta > 0 ? '+' : row.delta < 0 ? '-' : '±';
+  if (row.key === 'critChance') return `${sign}${Math.round(abs)}%`;
+  if (row.key === 'fireRate') return `${sign}${Math.round(abs * 10) / 10}`;
+  return `${sign}${Math.round(abs)}`;
+}
+
 function cellRarityColor(cell: BagCell): string {
   if (cell.kind === 'bag_weapon') {
     // 武器稀有度不在 cell 内 — UI 从 equippedWeapons 同款表外取（引擎传 id 查）；
@@ -442,20 +461,32 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
   const detail = useMemo(() => {
     if (!sel) return null;
     if (sel.kind === 'bag_weapon') {
-      return { kind: 'bag_weapon' as const, uid: sel.uid, weaponId: sel.weaponId, affixes: sel.affixes ?? [] };
+      const w = WEAPON_CATALOG[sel.weaponId];
+      // V1-Exploration-Loop: 与当前主手武器四行差值（蓝耗越低越优，行内已反转符号）。
+      const main = equippedWeapons[0]?.weapon ?? null;
+      return {
+        kind: 'bag_weapon' as const,
+        uid: sel.uid,
+        weaponId: sel.weaponId,
+        affixes: sel.affixes ?? [],
+        weaponCompareRows: w ? compareWeaponStats(w, main) : [],
+        mainWeaponName: main ? tWeapon(main, lang).name : null,
+      };
     }
     if (sel.kind === 'equipment') {
       const def = EQUIPMENT_BY_ID[sel.id];
       if (!def) return null;
-      const slot = targetSlotOf(def, inventory);
-      const deltas: EquipmentStatDelta[] = compareEquipment(sel.id, equippedIdForSlot(slot, inventory));
-      return { kind: 'equipment' as const, def, slot, deltas, worn: false };
+      // V1-Exploration-Loop: 戒指空槽优先、双占比弱槽；含持平行（灰）。
+      const slot = resolveCompareSlot(def, inventory);
+      const currentId = equippedIdForSlot(slot, inventory);
+      const currentDef = currentId ? EQUIPMENT_BY_ID[currentId] : undefined;
+      return { kind: 'equipment' as const, def, slot, compareRows: compareEquipmentStats(def, currentDef), worn: false };
     }
     if (sel.kind === 'worn') {
       const def = EQUIPMENT_BY_ID[sel.id];
       if (!def) return null;
-      const deltas: EquipmentStatDelta[] = compareEquipment(undefined, sel.id);
-      return { kind: 'equipment' as const, def, slot: sel.slot, deltas, worn: true };
+      // 已穿戴装备：vs 空槽 → 全为负值（卸下损失）。
+      return { kind: 'equipment' as const, def, slot: sel.slot, compareRows: compareEquipmentStats(undefined, def), worn: true };
     }
     if (sel.kind === 'consumable') {
       const def = CONSUMABLE_BY_ID[sel.id];
@@ -463,7 +494,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
     }
     const def = KEY_ITEM_BY_ID[sel.id];
     return def ? { kind: 'key' as const, def } : null;
-  }, [sel, inventory]);
+  }, [sel, inventory, equippedWeapons, lang]);
 
   /* ------------------------------ render ------------------------------- */
 
@@ -582,6 +613,25 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
           setSel(cell);
         }}
         onDoubleClick={() => quickAction(cell)}
+        onContextMenu={(e) => {
+          // V1-Exploration-Loop: 右键速装/切换 — 武器装副手，装备直接穿戴，消耗品使用。
+          e.preventDefault();
+          switch (cell.kind) {
+            case 'bag_weapon':
+              audio.pickupWeapon();
+              onEquipBagWeapon(cell.uid, 1);
+              break;
+            case 'equipment':
+              audio.pickupWeapon();
+              onEquip(cell.id);
+              break;
+            case 'consumable':
+              onUseConsumable(cell.id);
+              break;
+            default:
+              break; // 证物档案不可使用
+          }
+        }}
         title={
           cell.kind === 'bag_weapon'
             ? (weaponById(cell.weaponId)?.name ?? cell.weaponId)
@@ -810,6 +860,10 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
               <div className="grid grid-cols-6 gap-1.5 sm:gap-2">
                 {gridCells.map((c, i) => renderBagGridCell(c, i))}
               </div>
+              {/* V1-Exploration-Loop: 极简操作提示 */}
+              <div className="mt-2 text-[9px] font-pixel-ui text-[#64748b]">
+                {t({ zh: '双击速装 · 右键装副手/穿戴 · 单击看详情对比', en: 'Double-click quick-equip · Right-click off-hand/equip · Click for compare' })}
+              </div>
             </div>
 
             {/* Detail / compare card */}
@@ -856,6 +910,29 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                                 </span>
                               ) : null;
                             })}
+                          </div>
+                        )}
+                        {/* V1-Exploration-Loop: vs 当前主手四行差值（蓝耗越低越优） */}
+                        {detail.weaponCompareRows.length > 0 && (
+                          <div className="flex flex-col gap-0.5">
+                            <div className="text-[9px] font-pixel-display text-[#94a3b8]">
+                              {detail.mainWeaponName
+                                ? t({ zh: `对比主手 · ${detail.mainWeaponName}`, en: `VS MAIN · ${detail.mainWeaponName}` })
+                                : t({ zh: '对比主手 · 空槽（纯新增）', en: 'VS MAIN · empty (pure gain)' })}
+                            </div>
+                            <div className="flex flex-wrap gap-x-3 gap-y-0.5">
+                              {detail.weaponCompareRows.map((row) => (
+                                <span
+                                  key={row.key}
+                                  className="text-[10px] font-pixel-display tabular-nums"
+                                  style={{ color: deltaToneColor(row.tone) }}
+                                  title={row.lowerIsBetter ? t({ zh: '蓝耗越低越优', en: 'Lower energy cost is better' }) : undefined}
+                                >
+                                  {t(row.label)} {formatWeaponDelta(row)}
+                                  {row.lowerIsBetter ? t({ zh: '（低优）', en: ' (lower=better)' }) : ''}
+                                </span>
+                              ))}
+                            </div>
                           </div>
                         )}
                         {w?.description && (
@@ -915,26 +992,25 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                         <span key={i} className="mr-2">{formatModifier(m, lang)}</span>
                       ))}
                     </div>
-                    {/* 绿升红降对比（同槽位已穿戴装备） */}
-                    {detail.deltas.length > 0 && (
-                      <div className="flex flex-wrap gap-x-3 gap-y-0.5">
-                        {detail.deltas.map((d) => {
-                          const unit = statUnit(d.stat);
-                          const magnitude =
-                            unit === 'pct' || unit === 'points'
-                              ? `${Math.round(Math.abs(d.delta))}%`
-                              : unit === 'sec'
-                                ? `${Math.round(Math.abs(d.delta) * 10) / 10}s`
-                                : `${Math.round(Math.abs(d.delta))}`;
-                          return (
+                    {/* V1-Exploration-Loop: 对比当前装备（绿升 / 红降 / 灰持平；空槽 = 纯新增） */}
+                    {detail.compareRows.length > 0 && (
+                      <div className="flex flex-col gap-0.5">
+                        <div className="text-[9px] font-pixel-display text-[#94a3b8]">
+                          {detail.worn
+                            ? t({ zh: '卸下损失（vs 空槽）', en: 'UNEQUIP LOSS (vs empty slot)' })
+                            : t({ zh: '对比当前装备', en: 'VS EQUIPPED' })}
+                        </div>
+                        <div className="flex flex-wrap gap-x-3 gap-y-0.5">
+                          {detail.compareRows.map((row) => (
                             <span
-                              key={`${d.stat}-${d.op}`}
-                              className={`text-[10px] font-pixel-display tabular-nums ${d.delta > 0 ? 'text-[#4ade80]' : 'text-[#f87171]'}`}
+                              key={`${row.stat}-${row.op}`}
+                              className="text-[10px] font-pixel-display tabular-nums"
+                              style={{ color: deltaToneColor(row.tone) }}
                             >
-                              {statLabel(d.stat, lang)} {d.delta > 0 ? '+' : '-'}{magnitude}
+                              {statLabel(row.stat, lang)} {formatValue(row.delta, statUnit(row.stat))}
                             </span>
-                          );
-                        })}
+                          ))}
+                        </div>
                       </div>
                     )}
                     <p className="text-[10px] font-pixel-ui text-[#94a3b8] leading-snug line-clamp-3">

@@ -28,6 +28,8 @@ interface GameHudProps {
   onOpenModal: (modal: Exclude<HubModalType, null>) => void;
   /** V1-B: open the bag/equipment modal ([I] / HUD button). */
   onOpenInventory: () => void;
+  /** V1-Exploration-Loop: 新装备/武器/证物未读数（打开背包即清零；纯 UI 状态）→ 背包按钮红点徽标。 */
+  lootUnread?: number;
   /** V1-B: daily challenge unlocked (Act 03 clear) — shows the HUB entry. */
   dailyUnlocked: boolean;
   onEnterDungeon: () => void;
@@ -118,6 +120,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   onSwapWeapon,
   onOpenModal,
   onOpenInventory,
+  lootUnread = 0,
   dailyUnlocked,
   onEnterDungeon,
   onInteract,
@@ -483,12 +486,22 @@ export const GameHud: React.FC<GameHudProps> = ({
                   }}
                   aria-label={lang === 'zh' ? `背包 ${keyHint('inventory', inputMode)}` : `Inventory ${keyHint('inventory', inputMode)}`}
                   title={lang === 'zh' ? `背包 / 装备 ${keyHint('inventory', inputMode)}` : `Inventory / Equipment ${keyHint('inventory', inputMode)}`}
-                  className="pixel-btn bg-[#4a3b28] hover:bg-[#63513a] text-[#e2b57e] w-8 h-8 flex items-center justify-center cursor-pointer"
+                  className="pixel-btn bg-[#4a3b28] hover:bg-[#63513a] text-[#e2b57e] w-8 h-8 relative flex items-center justify-center cursor-pointer"
                 >
                   <svg viewBox="0 0 16 16" className="w-3.5 h-3.5" aria-hidden="true">
                     <path d="M6 2h4v2h3v10H3V4h3V2zm1 1v1h2V3H7z" fill="currentColor" />
                     <rect x="6" y="8" width="4" height="3" fill="#0c2340" />
                   </svg>
+                  {/* V1-Exploration-Loop: 新掉落未读徽标（琥珀边红底数字，纯 UI 状态） */}
+                  {!!lootUnread && lootUnread > 0 && (
+                    <span
+                      data-testid="loot-unread-badge"
+                      aria-label={lang === 'zh' ? `背包有 ${lootUnread} 件新掉落` : `${lootUnread} new loot unread`}
+                      className="absolute -top-1.5 -right-1.5 min-w-[14px] h-[14px] px-0.5 flex items-center justify-center rounded-full bg-[#f43f5e] border border-[#fde047] text-[8px] font-pixel-display text-white leading-none animate-pulse tabular-nums"
+                    >
+                      {lootUnread > 99 ? '99+' : lootUnread}
+                    </span>
+                  )}
                 </button>
 
                 {/* Compact Audio / Pause Controls */}
@@ -612,6 +625,30 @@ export const GameHud: React.FC<GameHudProps> = ({
                 </div>
 
                 {/* Music / SFX / Pause */}
+                {/* V1-Exploration-Loop: 背包按钮进驻局内 HUD（原仅圣所有）+ 新掉落未读徽标 */}
+                <button
+                  onClick={() => {
+                    audio.uiClick();
+                    onOpenInventory();
+                  }}
+                  aria-label={lang === 'zh' ? `背包 ${keyHint('inventory', inputMode)}` : `Inventory ${keyHint('inventory', inputMode)}`}
+                  title={lang === 'zh' ? `背包 / 装备 ${keyHint('inventory', inputMode)}` : `Inventory / Equipment ${keyHint('inventory', inputMode)}`}
+                  className="pixel-btn bg-[#4a3b28] hover:bg-[#63513a] text-[#e2b57e] w-8 h-8 relative flex items-center justify-center cursor-pointer"
+                >
+                  <svg viewBox="0 0 16 16" className="w-3.5 h-3.5" aria-hidden="true">
+                    <path d="M6 2h4v2h3v10H3V4h3V2zm1 1v1h2V3H7z" fill="currentColor" />
+                    <rect x="6" y="8" width="4" height="3" fill="#0c2340" />
+                  </svg>
+                  {!!lootUnread && lootUnread > 0 && (
+                    <span
+                      data-testid="loot-unread-badge"
+                      aria-label={lang === 'zh' ? `背包有 ${lootUnread} 件新掉落` : `${lootUnread} new loot unread`}
+                      className="absolute -top-1.5 -right-1.5 min-w-[14px] h-[14px] px-0.5 flex items-center justify-center rounded-full bg-[#f43f5e] border border-[#fde047] text-[8px] font-pixel-display text-white leading-none animate-pulse tabular-nums"
+                    >
+                      {lootUnread > 99 ? '99+' : lootUnread}
+                    </span>
+                  )}
+                </button>
                 <button
                   onClick={() => {
                     audio.uiClick();
@@ -940,6 +977,18 @@ export const GameHud: React.FC<GameHudProps> = ({
   );
 };
 
+/**
+ * V1-Exploration-Loop: 事件房 / 圣像房 / 熔炉房 / 精英房的地图色标与字形
+ * （MinimapGrid 与全屏 [M] 地图图例同源，图例完备性由
+ * tests/vol1.explore.test.ts 校验）。精英房是战斗房底色 + ★ 星标。
+ */
+export const MAP_ROOM_MARKS: Record<'event' | 'shrine' | 'forge' | 'elite', { fill: string; glyph: string }> = {
+  event: { fill: '#b45309', glyph: '?' },
+  shrine: { fill: '#0e7490', glyph: 'A' },
+  forge: { fill: '#7c2d12', glyph: 'F' },
+  elite: { fill: '#fde047', glyph: '★' },
+};
+
 export const MinimapGrid: React.FC<{ rooms: HudSnapshot['minimap']; scale?: number }> = ({
   rooms,
   scale = 1,
@@ -980,6 +1029,9 @@ export const MinimapGrid: React.FC<{ rooms: HudSnapshot['minimap']; scale?: numb
         else if (r.type === 'treasure') fill = '#9a6b1f';
         else if (r.type === 'merchant') fill = '#6d28d9';
         else if (r.type === 'portal') fill = '#0369a1';
+        else if (r.type === 'event') fill = MAP_ROOM_MARKS.event.fill;
+        else if (r.type === 'shrine') fill = MAP_ROOM_MARKS.shrine.fill;
+        else if (r.type === 'forge') fill = MAP_ROOM_MARKS.forge.fill;
         else if (r.cleared) fill = '#64748b';
 
         const strokeCol = r.current ? '#f8fafc' : r.type === 'boss' ? '#ef4444' : '#94a3b8';
@@ -997,7 +1049,13 @@ export const MinimapGrid: React.FC<{ rooms: HudSnapshot['minimap']; scale?: numb
                     ? 'E'
                     : r.type === 'start'
                       ? 'S'
-                      : '';
+                      : r.type === 'event'
+                        ? MAP_ROOM_MARKS.event.glyph
+                        : r.type === 'shrine'
+                          ? MAP_ROOM_MARKS.shrine.glyph
+                          : r.type === 'forge'
+                            ? MAP_ROOM_MARKS.forge.glyph
+                            : '';
 
         return (
           <g key={r.id}>
@@ -1038,6 +1096,19 @@ export const MinimapGrid: React.FC<{ rooms: HudSnapshot['minimap']; scale?: numb
             {/* Treasure Chest Pip */}
             {scale < 1.5 && r.type === 'treasure' && !r.current && (
               <rect x={x + 4} y={y + 5} width={cell - 8} height={cell - 10} fill="#fde047" />
+            )}
+
+            {/* V1-Exploration-Loop: 精英房 ★ 星标（两个缩放档都显示） */}
+            {r.elite && (
+              <text
+                x={x + cell - 2}
+                y={y + 7}
+                textAnchor="end"
+                fill={MAP_ROOM_MARKS.elite.fill}
+                style={{ fontFamily: "'Press Start 2P', 'PingFang SC', monospace", fontSize: Math.max(7, Math.round(8 * Math.min(1.4, scale))) }}
+              >
+                {MAP_ROOM_MARKS.elite.glyph}
+              </text>
             )}
 
             {/* Large Map Labels */}

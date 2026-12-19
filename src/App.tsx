@@ -89,6 +89,8 @@ export default function App() {
   /** V1-B: bag/equipment overlay (engine holds the 'inventory' pause). */
   const [inventoryOpen, setInventoryOpen] = useState<boolean>(false);
   const [inventoryTick, setInventoryTick] = useState<number>(0);
+  /** V1-Exploration-Loop: 新装备/武器/证物未读数（拾取累加，打开背包清零；纯 UI 状态，不入存档）。 */
+  const [lootUnread, setLootUnread] = useState<number>(0);
   const availableRelicIds = useMemo(() => RELICS.map((r) => r.id), []);
 
   const screenRef = useRef<GameScreen>(screen);
@@ -418,6 +420,11 @@ export default function App() {
     const unsubInvOpen = gameBus.on('inventory:open', () => {
       setInventoryTick((t) => t + 1);
       setInventoryOpen(true);
+      setLootUnread(0); // V1-Exploration-Loop: 打开背包即清零未读徽标
+    });
+    // V1-Exploration-Loop: 新装备/武器/证物入包 → HUD 背包按钮未读徽标累加。
+    const unsubLootUnread = gameBus.on('loot:unread', () => {
+      setLootUnread((c) => Math.min(99, c + 1));
     });
     const unsubInvClosed = gameBus.on('inventory:closed', () => setInventoryOpen(false));
     // Campaign act clear returns to the sanctuary inside the engine
@@ -612,6 +619,7 @@ export default function App() {
       unsubShrine();
       unsubForge();
       unsubInvOpen();
+      unsubLootUnread();
       unsubInvClosed();
       unsubHub();
       unsubRush();
@@ -911,6 +919,7 @@ export default function App() {
           onSwapWeapon={(idx) => engineRef.current?.swapWeapon(idx)}
           onOpenModal={handleOpenHubModal}
           onOpenInventory={() => engineRef.current?.openInventory()}
+          lootUnread={lootUnread}
           dailyUnlocked={engineRef.current?.dailyUnlocked ?? false}
           onEnterDungeon={handleHubEnterCrypt}
           onInteract={() => engineRef.current?.triggerInteract()}

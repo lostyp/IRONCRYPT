@@ -85,6 +85,11 @@ export interface GameEventMap {
   /** A vol-1 mob was killed for the FIRST time (bestiaryKills 0→1; never
    *  re-emitted for the same mobId). discoveredCount = distinct mobs found, */
   'bestiary:discovered': { mobId: string; discoveredCount: number; total: number };
+  /* ---- V1-Exploration-Loop: 新掉落未读徽标（纯 UI 状态，不入存档）---- */
+  /** A new equipment / weapon / story key item entered the bag — App
+   *  accumulates the unread count shown on the HUD bag button; opening the
+   *  inventory clears it. Consumables deliberately do NOT emit. */
+  'loot:unread': { kind: 'equipment' | 'weapon' | 'key_item'; itemId: string };
   /* ---- M5-A achievements (AchievementManager → AchievementToast/Codex) ---- */
   /** An achievement unlocked (deduped — emitted exactly once per unlock). */
   'achievement:unlocked': import('../achievements/achievementManager').AchievementUnlockedPayload;

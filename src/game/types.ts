@@ -472,6 +472,8 @@ export interface MinimapRoom {
   visited: boolean;
   cleared: boolean;
   current: boolean;
+  /** V1-Exploration-Loop: 精英房（末波有精英的战斗房，仅第一卷战役图）→ 地图 ★ 星标。 */
+  elite?: boolean;
   connections: Array<{ gx: number; gy: number }>;
 }
 
