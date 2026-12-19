@@ -864,7 +864,7 @@ export function normalizeStoryFields(parsed: Partial<MetaProgress>): Pick<
 
 export function loadMetaProgress(): MetaProgress {
   try {
-    const raw = storage.getItem(STORAGE_KEY) || LEGACY_STORAGE_KEYS.map((k) => storage.getItem(k)).find(Boolean);
+    const raw = storage.getItem(STORAGE_KEY) || PRE_V4_KEYS.map((k) => storage.getItem(k)).find(Boolean);
     if (!raw) return structuredClone(DEFAULT_META);
     const parsed = JSON.parse(raw) as Partial<MetaProgress>;
     const unlockedBiomes: BiomeId[] = Array.isArray(parsed.unlockedBiomes)
