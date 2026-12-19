@@ -285,7 +285,32 @@ export type EnemyType =
   | 'citadel_heavy'
   | 'boss_warden'
   | 'boss_archlich'
-  | 'boss_overlord';
+  | 'boss_overlord'
+  // V1-Tier1: 卷一 12 位精绘剧情 NPC 专属视觉键（visual-only spriteBase；
+  // NPC 无 AI / 绝对免伤，stats 仅作 createEnemy 表占位）。
+  | 'npc_vigil'
+  | 'npc_archivist'
+  | 'npc_quartermaster'
+  | 'npc_mera'
+  | 'npc_kaelen'
+  | 'npc_brokenshield'
+  | 'npc_courier'
+  | 'npc_darian_echo'
+  | 'npc_lampwright_talk'
+  | 'npc_blacksmith'
+  | 'npc_aria'
+  | 'npc_peddler'
+  // V1-Tier1: 卷一 10 位幕 Boss 专属精绘视觉键（体积/血量/速度一律由
+  // bossCatalog base 经 spawnOpts 覆盖，表内数值仅为 fallback）。
+  | 'boss_act01_otto'
+  | 'boss_act02_twinfang'
+  | 'boss_act03_shade'
+  | 'boss_act04_rin'
+  | 'boss_act05_cagemaster'
+  | 'boss_act06_hall'
+  | 'boss_act07_deacon'
+  | 'boss_act08_ironvisage'
+  | 'boss_act10_lampwright';
 
 /** E2: entity class. 'boss' mirrors isBoss; 'npc' = non-hostile story entity. */
 export type EntityClass = 'enemy' | 'elite' | 'boss' | 'npc';

@@ -211,8 +211,17 @@ export const NPC_REGISTRY: Record<string, NpcDef> = {
   npc_act01_vigil: {
     id: 'npc_act01_vigil',
     name: { zh: '守夜亡魂', en: 'Vigil Wraith' },
-    spriteBase: 'bone_knight',
+    spriteBase: 'npc_vigil',
     cutsceneId: 'act01_intro',
+    bubbleFar: '…',
+    bubbleNear: '!',
+    interactRange: 84,
+  },
+  npc_act02_archivist: {
+    id: 'npc_act02_archivist',
+    name: { zh: '老档案官·马修', en: 'Archivist Matthew' },
+    spriteBase: 'npc_archivist',
+    cutsceneId: 'act02_intro',
     bubbleFar: '…',
     bubbleNear: '!',
     interactRange: 84,
@@ -220,7 +229,7 @@ export const NPC_REGISTRY: Record<string, NpcDef> = {
   npc_act03_quartermaster: {
     id: 'npc_act03_quartermaster',
     name: { zh: '军需官亡魂', en: 'Quartermaster Wraith' },
-    spriteBase: 'bone_knight',
+    spriteBase: 'npc_quartermaster',
     cutsceneId: 'act03_intro',
     bubbleFar: '…',
     bubbleNear: '!',
@@ -229,7 +238,7 @@ export const NPC_REGISTRY: Record<string, NpcDef> = {
   npc_act04_villager_echo: {
     id: 'npc_act04_villager_echo',
     name: { zh: '村民残响', en: 'Echo of the Village' },
-    spriteBase: 'goblin_grunt',
+    spriteBase: 'npc_mera',
     cutsceneId: 'act04_intro',
     bubbleFar: '…',
     bubbleNear: '!',
@@ -238,7 +247,7 @@ export const NPC_REGISTRY: Record<string, NpcDef> = {
   npc_act05_kaelen: {
     id: 'npc_act05_kaelen',
     name: { zh: '凯伦', en: 'Kaelen' },
-    spriteBase: 'citadel_heavy',
+    spriteBase: 'npc_kaelen',
     cutsceneId: 'act05_intro',
     bubbleFar: '…',
     bubbleNear: '!',
@@ -247,7 +256,7 @@ export const NPC_REGISTRY: Record<string, NpcDef> = {
   npc_act06_broken_shield: {
     id: 'npc_act06_broken_shield',
     name: { zh: '残盾', en: 'Brokenshield' },
-    spriteBase: 'bone_knight',
+    spriteBase: 'npc_brokenshield',
     cutsceneId: 'act06_intro',
     bubbleFar: '…',
     bubbleNear: '!',
@@ -256,7 +265,7 @@ export const NPC_REGISTRY: Record<string, NpcDef> = {
   npc_act07_aria_letter: {
     id: 'npc_act07_aria_letter',
     name: { zh: '艾莉亚的信使', en: "Aria's Courier" },
-    spriteBase: 'goblin_sniper',
+    spriteBase: 'npc_courier',
     cutsceneId: 'act07_intro',
     bubbleFar: '…',
     bubbleNear: '!',
@@ -265,8 +274,26 @@ export const NPC_REGISTRY: Record<string, NpcDef> = {
   npc_act08_darian_echo: {
     id: 'npc_act08_darian_echo',
     name: { zh: '达里安残响', en: 'Darian (Echo)' },
-    spriteBase: 'boss_warden',
+    spriteBase: 'npc_darian_echo',
     cutsceneId: 'act08_intro',
+    bubbleFar: '…',
+    bubbleNear: '!',
+    interactRange: 84,
+  },
+  npc_act09_aria: {
+    id: 'npc_act09_aria',
+    name: { zh: '旧友·艾莉亚残影', en: 'Aria, Old Friend (Echo)' },
+    spriteBase: 'npc_aria',
+    cutsceneId: 'act09_intro',
+    bubbleFar: '…',
+    bubbleNear: '!',
+    interactRange: 84,
+  },
+  npc_act10_lampwright: {
+    id: 'npc_act10_lampwright',
+    name: { zh: '执灯人·塞拉斯', en: 'Lampwright Silas' },
+    spriteBase: 'npc_lampwright_talk',
+    cutsceneId: 'act10_intro',
     bubbleFar: '…',
     bubbleNear: '!',
     interactRange: 84,
@@ -416,12 +443,103 @@ export function npcDef(id: string): NpcDef | undefined {
   return NPC_REGISTRY[id];
 }
 
+/* ----------------------- hub story npcs (V1-Tier1) ----------------------- */
+
+/**
+ * 圣殿大厅常驻剧情 NPC（V1-Tier1）：4 位精绘人形，纯轻量对白 —— [E] 弹出
+ * 双语故事台词/线索提示（按第一卷通关进度分档），绝不打断既有功能
+ * （不进 cutscene、不暂停）。坐标为圣殿大厅实测空位：
+ *
+ *  - 距全部 7 个可交互设施（CRYPT GATE 门 / 铁砧 / 军械架 / 编年史台 /
+ *    誓约碑 / 三座 Boss Rush 门）均 ≥ 80 世界单位 —— NPC 的 [E] 优先级
+ *    高于设施（engine.handleInteract 先查 NPC），若贴近设施会吞掉设施的
+ *    交互；80 - 玩家贴设施的最远间距 ≈ 52 > interactRange(48)，零遮挡。
+ *  - 不落在任何 solid 道具的碰撞盒内（buildHubWorld 实测，pad 10）。
+ *  - 全部在圣所木地板范围内（tx 2..16, ty 4..10），不堵北侧传送门走道。
+ */
+export interface HubNpcDef {
+  id: string;
+  name: LocalizedText;
+  spriteBase: string;
+  x: number;
+  y: number;
+  interactRange: number;
+  /** Same bubble protocol as story npcs ('…' idle / '!' near). */
+  bubbleFar: '…';
+  bubbleNear: '!';
+}
+
+export const HUB_NPC_INTERACT_RANGE = 48;
+
+export const HUB_NPC_REGISTRY: Record<string, HubNpcDef> = {
+  // 坐标 = 圣所世界像素（TILE_SIZE=32 的倍数，硬编码字面量 —— 本模块必须
+  // 保持零运行时依赖：vol1Mobs → classes 的既有环不允许 classes 再引 data）。
+  // 几何由 tests/vol1.tier1Rigs.test.ts 对 buildHubWorld 实测锁定。
+  // 老铁匠·托尔 —— 铁砧东侧空位（距铁砧 80，距誓约碑 91，距 BOSS RUSH 门 126）
+  hub_blacksmith: {
+    id: 'hub_blacksmith',
+    name: { zh: '老铁匠·托尔', en: 'Tol the Blacksmith' },
+    spriteBase: 'npc_blacksmith',
+    x: 219.2, // 6.85 * TILE_SIZE
+    y: 214.4, // 6.70 * TILE_SIZE
+    interactRange: HUB_NPC_INTERACT_RANGE,
+    bubbleFar: '…',
+    bubbleNear: '!',
+  },
+  // 老档案官·马修 —— 编年史台北侧空位（距编年史台 89，距卷三 Rush 门 87）
+  hub_archivist: {
+    id: 'hub_archivist',
+    name: { zh: '老档案官·马修', en: 'Archivist Matthew' },
+    spriteBase: 'npc_archivist',
+    x: 443.2, // 13.85 * TILE_SIZE
+    y: 238.4, // 7.45 * TILE_SIZE
+    interactRange: HUB_NPC_INTERACT_RANGE,
+    bubbleFar: '…',
+    bubbleNear: '!',
+  },
+  // 凯伦 —— 大厅西侧（距铁砧 81，距 CRYPT GATE 门 207，西墙火把下方）
+  hub_kaelen: {
+    id: 'hub_kaelen',
+    name: { zh: '凯伦', en: 'Kaelen' },
+    spriteBase: 'npc_kaelen',
+    x: 73.6, // 2.30 * TILE_SIZE
+    y: 179.2, // 5.60 * TILE_SIZE
+    interactRange: HUB_NPC_INTERACT_RANGE,
+    bubbleFar: '…',
+    bubbleNear: '!',
+  },
+  // 秘闻行商·莫德 —— 大厅东侧（距军械架 81，距卷三 Rush 门 103，东墙侧）
+  hub_peddler: {
+    id: 'hub_peddler',
+    name: { zh: '秘闻行商·莫德', en: 'Maude the Rumor-Peddler' },
+    spriteBase: 'npc_peddler',
+    x: 529.6, // 16.55 * TILE_SIZE
+    y: 209.6, // 6.55 * TILE_SIZE
+    interactRange: HUB_NPC_INTERACT_RANGE,
+    bubbleFar: '…',
+    bubbleNear: '!',
+  },
+};
+
+export function hubNpcDef(id: string): HubNpcDef | undefined {
+  return HUB_NPC_REGISTRY[id];
+}
+
+/** Unified resolver for a spawned npc entity: story registry first, then hub. */
+export function anyNpcDef(id: string): NpcDef | HubNpcDef | undefined {
+  return NPC_REGISTRY[id] ?? HUB_NPC_REGISTRY[id];
+}
+
 /**
  * Bubble state for an npc entity: '!' when the player is inside
  * interactRange (prompt to press [E]), '…' otherwise; null while a cutscene
  * is playing (the npc is on stage).
  */
-export function npcBubbleState(def: NpcDef, distToPlayer: number, cutsceneActive: boolean): '!' | '…' | null {
+export function npcBubbleState(
+  def: Pick<NpcDef, 'bubbleNear' | 'bubbleFar' | 'interactRange'>,
+  distToPlayer: number,
+  cutsceneActive: boolean,
+): '!' | '…' | null {
   if (cutsceneActive) return null;
   return distToPlayer <= def.interactRange ? def.bubbleNear : def.bubbleFar;
 }

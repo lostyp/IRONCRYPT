@@ -56,9 +56,17 @@ export default function App() {
   }));
   /** M2: pending perk 3-choice (floor/boss transitions). */
   const [perkOffer, setPerkOffer] = useState<PerkOffer | null>(null);
+  /** V1-Tier1: 圣殿常驻 NPC 轻量对白气泡（hub:npc_talk，不暂停不进 cutscene）。 */
+  const [hubTalk, setHubTalk] = useState<{ npcId: string; name: string; zh: string; en: string } | null>(null);
 
   const metaRef = useRef<MetaProgress>(meta);
   metaRef.current = meta;
+  // V1-Tier1: hub speech bubble auto-dismisses after 6s (pure UI, no pause).
+  useEffect(() => {
+    if (!hubTalk) return;
+    const timer = window.setTimeout(() => setHubTalk(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [hubTalk]);
   /** M5-A: achievement runtime (created in the engine effect, see below). */
   const achievementManagerRef = useRef<AchievementManager | null>(null);
   const storyManagerRef = useRef<StoryManager | null>(null);
@@ -381,6 +389,10 @@ export default function App() {
     const unsubNpcCut = gameBus.on('cutscene:npc_interact', ({ scriptId }) => {
       cutsceneDirector.playById(scriptId);
     });
+    // V1-Tier1: 圣殿常驻 NPC [E] → 轻量对白气泡（6s 自动消散，不暂停）。
+    const unsubHubTalk = gameBus.on('hub:npc_talk', (payload) => {
+      setHubTalk(payload);
+    });
     // V2-A: act-clear Sanctuary return → hub interlude (once-gated via
     // seenScripts: vol-1 acts 03/09 already chain off their outros and dedupe;
     // acts 13/19 fire here for hub_after_act13 / hub_after_act19).
@@ -617,6 +629,7 @@ export default function App() {
       unsubBossRoom();
       unsubBossDef();
       unsubNpcCut();
+      unsubHubTalk();
       unsubHubInterlude();
       unsubHiddenEngage();
       unsubShrine();
@@ -934,6 +947,22 @@ export default function App() {
           onHubStartCampaignAct={handleStartCampaignAct}
           onHubOpenCampaignSelect={handleOpenCampaignSelect}
         />
+      )}
+
+      {/* V1-Tier1: 圣殿常驻剧情 NPC 轻量对白气泡（不暂停，点击/6s 消散） */}
+      {hubTalk && screen !== 'TITLE_MENU' && !cutsceneState.activeScript && (
+        <div className="pointer-events-auto fixed bottom-[110px] left-1/2 z-40 w-[min(620px,92vw)] -translate-x-1/2">
+          <div
+            className="cursor-pointer rounded-lg border border-amber-500/40 bg-[#14131c]/95 px-5 py-3 shadow-[0_0_24px_rgba(245,158,11,0.18)]"
+            onClick={() => setHubTalk(null)}
+          >
+            <div className="mb-1 flex items-center justify-between">
+              <span className="text-[11px] font-bold tracking-wide text-amber-300">{hubTalk.name}</span>
+              <span className="text-[9px] text-zinc-500">[E] · {lang === 'zh' ? '点击关闭' : 'tap to close'}</span>
+            </div>
+            <p className="text-[12px] leading-relaxed text-zinc-200">{lang === 'zh' ? hubTalk.zh : hubTalk.en}</p>
+          </div>
+        </div>
       )}
 
       {/* Full-Screen Interactive Floor Map */}

@@ -51,6 +51,8 @@ export interface GameEventMap {
   'cutscene:ended': { scriptId: string; skipped: boolean };
   /** The player pressed [E] near a story NPC (npcId → cutscene/script id). */
   'cutscene:npc_interact': { npcId: string; scriptId: string };
+  /* ---- V1-Tier1: 圣殿常驻 NPC 轻量对白（不暂停，App 显示气泡后自动消散）---- */
+  'hub:npc_talk': { npcId: string; name: string; zh: string; en: string };
   /* ---- E1-b campaign (act machine → BuildManager) ---- */
   /** An act was entered from the Sanctuary (fresh attempt — resets act nodes). */
   'campaign:act_entered': { act: number };

@@ -419,7 +419,7 @@ const VALID_SPRITE_BASES = [
   'boss_overlord',
 ] as const;
 
-test('vol2 npcs — 7 核心幕（11/13/14/16/18/19/20）各一个可交互 NPC，cutscene 可解析、spriteBase 合法、卷一 7 NPC 零回退', () => {
+test('vol2 npcs — 7 核心幕（11/13/14/16/18/19/20）各一个可交互 NPC，cutscene 可解析、spriteBase 合法、卷一 NPC 零回退', () => {
   const ids = Object.keys(NPC_REGISTRY);
   const vol2Acts = [11, 13, 14, 16, 18, 19, 20];
   let vol2Count = 0;
@@ -444,10 +444,10 @@ test('vol2 npcs — 7 核心幕（11/13/14/16/18/19/20）各一个可交互 NPC�
     vol2Count++;
   }
   assert.equal(vol2Count, 7, 'exactly 7 vol-2 core-act npcs');
-  // 卷一 7 NPC 原样保留（零回退）
+  // 卷一 NPC 原样保留（零回退；V1-Tier1 起为全 10 幕覆盖）
   const vol1Ids = ids.filter((id) => /^npc_act(0[1-9]|10)_/.test(id));
-  assert.equal(vol1Ids.length, 7, 'vol-1 keeps exactly its 7 core-act npcs');
-  for (const act of [1, 3, 4, 5, 6, 7, 8]) {
+  assert.equal(vol1Ids.length, 10, 'vol-1 keeps exactly its 10 act npcs (V1-Tier1 full coverage)');
+  for (const act of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
     assert.equal(ids.filter((id) => id.startsWith(`npc_act${String(act).padStart(2, '0')}_`)).length, 1, `vol-1 act ${act} npc intact`);
   }
   // 卷二无 NPC 幕次（12/15/17）保持空

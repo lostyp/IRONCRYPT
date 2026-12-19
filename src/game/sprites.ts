@@ -1385,7 +1385,9 @@ export function preloadGameAssets(): void {
     .catch(() => {});
 
   // 2. Bosses & Citadel Heavy (2x2)
-  loadImage('/src/assets/images/sheet_bosses_heavy_1797065149030.jpg')
+  // V1-Tier1: promise captured so the new hand-drawn boss_warden PNG (section
+  // 12) can deterministically overwrite the sheet slice AFTER this resolves.
+  const legacyBossSheetLoaded = loadImage('/src/assets/images/sheet_bosses_heavy_1797065149030.jpg')
     .then((img) => {
       sliceGridCell(img, 0, 0, 2, 2, 'boss_warden', { maxW: 82, maxH: 86, stripShadow: true, stripInteriorMagenta: true, iconMaxDim: 144, iconKey: 'e_boss_warden' });
       sliceGridCell(img, 1, 0, 2, 2, 'boss_archlich', { maxW: 82, maxH: 88, stripShadow: true, stripInteriorMagenta: true, iconMaxDim: 144, iconKey: 'e_boss_archlich' });
@@ -1394,6 +1396,67 @@ export function preloadGameAssets(): void {
       notifyAssetsUpdated();
     })
     .catch(() => {});
+
+  // 11. Vol 1 Twelve Hand-Drawn Story NPCs (transparent 32-bit RGBA PNGs, 160px tall).
+  // These are already cleanly keyed — trim + supersample into the rich sprite
+  // cache under their own keys; the old grid sheets and vol-2/3 sprites are
+  // untouched. assetsVersion bumps re-bake npcRigs automatically.
+  const vol1NpcPngs: Array<[string, string, number, number]> = [
+    ['npc_vigil', '/assets/sprites/vol1/npcs/npc_vigil.png', 40, 46],
+    ['npc_archivist', '/assets/sprites/vol1/npcs/npc_archivist.png', 40, 46],
+    ['npc_quartermaster', '/assets/sprites/vol1/npcs/npc_quartermaster.png', 40, 46],
+    ['npc_mera', '/assets/sprites/vol1/npcs/npc_mera.png', 40, 46],
+    ['npc_kaelen', '/assets/sprites/vol1/npcs/npc_kaelen.png', 40, 46],
+    ['npc_brokenshield', '/assets/sprites/vol1/npcs/npc_brokenshield.png', 40, 46],
+    ['npc_courier', '/assets/sprites/vol1/npcs/npc_courier.png', 40, 46],
+    ['npc_darian_echo', '/assets/sprites/vol1/npcs/npc_darian_echo.png', 40, 46],
+    ['npc_lampwright_talk', '/assets/sprites/vol1/npcs/npc_lampwright_talk.png', 40, 46],
+    ['npc_blacksmith', '/assets/sprites/vol1/npcs/npc_blacksmith.png', 42, 46],
+    ['npc_aria', '/assets/sprites/vol1/npcs/npc_aria.png', 40, 46],
+    ['npc_peddler', '/assets/sprites/vol1/npcs/npc_peddler.png', 44, 46],
+  ];
+  for (const [key, path, maxW, maxH] of vol1NpcPngs) {
+    loadImage(path)
+      .then((img) => {
+        sliceTransparentMobCell(img, 0, 0, 1, 1, key, maxW, maxH);
+        notifyAssetsUpdated();
+      })
+      .catch(() => {});
+  }
+
+  // 12. Vol 1 Ten Hand-Drawn Act Bosses (transparent 32-bit RGBA PNGs, 240-260px
+  // tall). Mid bosses target ~64 logical (× bossVisualScale 1.85 ≈ 118 world);
+  // the two 'large' bosses (Iron Warden / Lampwright) target ~92 logical
+  // (× 1.25 ≈ 115 world) — majestic, yet safe against walls & the HUD bar.
+  const vol1BossPngs: Array<[string, string, number, number]> = [
+    ['boss_act01_otto', '/assets/sprites/vol1/bosses/boss_act01_otto.png', 96, 64],
+    ['boss_act02_twinfang', '/assets/sprites/vol1/bosses/boss_act02_twinfang.png', 96, 64],
+    ['boss_act03_shade', '/assets/sprites/vol1/bosses/boss_act03_shade.png', 76, 64],
+    ['boss_act04_rin', '/assets/sprites/vol1/bosses/boss_act04_rin.png', 76, 64],
+    ['boss_act05_cagemaster', '/assets/sprites/vol1/bosses/boss_act05_cagemaster.png', 74, 64],
+    ['boss_act06_hall', '/assets/sprites/vol1/bosses/boss_act06_hall.png', 84, 64],
+    ['boss_act07_deacon', '/assets/sprites/vol1/bosses/boss_act07_deacon.png', 66, 64],
+    ['boss_act08_ironvisage', '/assets/sprites/vol1/bosses/boss_act08_ironvisage.png', 72, 64],
+    ['boss_act10_lampwright', '/assets/sprites/vol1/bosses/boss_act10_lampwright.png', 84, 92],
+    ['boss_warden', '/assets/sprites/vol1/bosses/boss_warden.png', 88, 92],
+  ];
+  for (const [key, path, maxW, maxH] of vol1BossPngs) {
+    const applyBossPng = (img: HTMLImageElement) => {
+      sliceTransparentMobCell(img, 0, 0, 1, 1, key, maxW, maxH);
+      notifyAssetsUpdated();
+    };
+    if (key === 'boss_warden') {
+      // Same cache key as the legacy 2x2 sheet slice — chain AFTER it so the
+      // hand-drawn art deterministically wins, and the assetsVersion bump
+      // re-bakes the (replaced) boss_warden rig from the new pixels.
+      legacyBossSheetLoaded
+        .then(() => loadImage(path))
+        .then(applyBossPng)
+        .catch(() => {});
+    } else {
+      loadImage(path).then(applyBossPng).catch(() => {});
+    }
+  }
 
   // 3. Sanctuary Hub Props & Merchant NPC (3x3)
   loadImage('/src/assets/images/sheet_sanctuary_props_1797065151398.jpg')

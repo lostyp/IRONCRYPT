@@ -209,6 +209,10 @@ function bakeArticulatedFrame(
 // ============================================================================
 // ANATOMICAL RIG DEFINITIONS FOR ALL 14 SPRITES (MATCHED TO REAL SPRITE SHEETS)
 // ============================================================================
+// NOTE (V1-Tier1): the legacy 'boss_warden' entry was authored for the old 2x2
+// sheet crop; it has been REPLACED by the new armored-lord rig tuned to the
+// hand-drawn boss_warden.png (see the V1-Tier1 section at the bottom of this
+// file — Object.assign below wins over anything declared here).
 
 const CLIP_FRAME_COUNTS: Record<AnimClipName, number> = {
   idle: 4,
@@ -217,7 +221,12 @@ const CLIP_FRAME_COUNTS: Record<AnimClipName, number> = {
   attack: 4,
 };
 
-const SPRITE_RIG_SPECS: Record<string, SpriteRigSpec> = {
+/**
+ * Rig specs by sprite key. Exported for regression tests (vol1.tier1Rigs):
+ * every hand-drawn vol-1 character must be registered here with true
+ * part-based anatomy and a calibrated naturalFacing.
+ */
+export const SPRITE_RIG_SPECS: Record<string, SpriteRigSpec> = {
   // --------------------------------------------------------------------------
   // 1. COMPANION BLACK CAT (faces right; tail left, paws bottom, head right)
   // --------------------------------------------------------------------------
@@ -896,79 +905,8 @@ const SPRITE_RIG_SPECS: Record<string, SpriteRigSpec> = {
     },
   },
 
-  // --------------------------------------------------------------------------
-  // 12. BOSS 1: THE IRON WARDEN (colossal twin gauntlets + furnace chest)
-  // --------------------------------------------------------------------------
-  boss_warden: {
-    naturalFacing: 0,
-    padRatio: 0.28,
-    parts: [
-      { id: 'left_leg', rect: { x: 0.20, y: 0.62, w: 0.30, h: 0.38, px: 0.36, py: 0.66 } },
-      { id: 'right_leg', rect: { x: 0.50, y: 0.62, w: 0.30, h: 0.38, px: 0.64, py: 0.66 } },
-      { id: 'torso', rect: { x: 0.24, y: 0.18, w: 0.52, h: 0.52, px: 0.50, py: 0.46 } },
-      { id: 'head', rect: { x: 0.36, y: 0.0, w: 0.28, h: 0.26, px: 0.50, py: 0.22 } },
-      { id: 'left_arm', rect: { x: 0.0, y: 0.08, w: 0.36, h: 0.78, px: 0.30, py: 0.28 } },
-      { id: 'right_arm', rect: { x: 0.64, y: 0.08, w: 0.36, h: 0.78, px: 0.70, py: 0.28 } },
-    ],
-    rootPose: (clip, i, n) => {
-      const p = (i / n) * Math.PI * 2;
-      if (clip === 'walk') return { dy: -Math.abs(Math.sin(p)) * 0.035 };
-      if (clip === 'attack') {
-        const slam = [0.06, 0.02, -0.01, 0][i % 4];
-        return { dy: slam, sx: 1 + slam * 1.1, sy: 1 - slam * 1.1 };
-      }
-      return {};
-    },
-    pose: (clip, i, n) => {
-      const p = (i / n) * Math.PI * 2;
-      if (clip === 'idle') {
-        const br = Math.sin(p) * 0.022;
-        return {
-          torso: { dy: br },
-          head: { dy: br * 1.2 },
-          left_arm: { dy: br, rot: Math.sin(p) * 0.06 },
-          right_arm: { dy: br, rot: -Math.sin(p) * 0.06 },
-        };
-      }
-      if (clip === 'walk') {
-        const s = Math.sin(p);
-        return {
-          left_leg: { dx: s * 0.05, dy: -Math.max(0, Math.cos(p)) * 0.07 },
-          right_leg: { dx: -s * 0.05, dy: -Math.max(0, -Math.cos(p)) * 0.07 },
-          torso: { rot: s * 0.045 },
-          head: { rot: -s * 0.03 },
-          left_arm: { rot: -s * 0.20, dy: Math.abs(s) * 0.02 },
-          right_arm: { rot: -s * 0.20, dy: Math.abs(s) * 0.02 },
-        };
-      }
-      if (clip === 'windup') {
-        const k = (i + 1) / n;
-        // Hoists both colossal iron gauntlets sky-high!
-        return {
-          torso: { dy: -0.02 * k },
-          left_arm: { rot: 0.78 * k, dy: -0.10 * k },
-          right_arm: { rot: -0.78 * k, dy: -0.10 * k },
-        };
-      }
-      // Colossal ground slam!
-      const slam = [-0.28, -0.18, -0.06, 0][i % 4];
-      return {
-        left_arm: { rot: slam, dy: 0.08 * (i === 0 ? 1 : 0.3) },
-        right_arm: { rot: -slam, dy: 0.08 * (i === 0 ? 1 : 0.3) },
-      };
-    },
-    overlay: (ctx, w, h, clip, i, n) => {
-      const p = (i / n) * Math.PI * 2;
-      const intensity = clip === 'windup' ? 0.55 + ((i + 1) / n) * 0.4 : 0.22 + (Math.sin(p) + 1) * 0.14;
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = `rgba(251, 146, 60, ${intensity.toFixed(2)})`;
-      ctx.beginPath();
-      ctx.arc(w * 0.52, h * 0.44, w * (clip === 'windup' ? 0.16 : 0.11), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    },
-  },
+  // 12. BOSS 1: THE IRON WARDEN — legacy sheet spec retired in V1-Tier1;
+  // the hand-drawn art now uses the armored-lord rig registered below.
 
   // --------------------------------------------------------------------------
   // 13. BOSS 2: CRYO ARCHLICH (skeletal frost sovereign, floating cloak, dual hands)
@@ -1389,6 +1327,643 @@ const VOL1_RIG_TEMPLATES: Record<Vol1RigTemplate, SpriteRigSpec> = {
     },
   },
 };
+
+// ============================================================================
+// V1-TIER1: 22 HAND-DRAWN VOL-1 CHARACTERS (12 STORY NPCS + 10 ACT BOSSES)
+//
+// True anatomical part-based rigs authored against the actual hand-drawn
+// transparent PNGs (public/assets/sprites/vol1/{npcs,bosses}). Four distinct
+// boss body-plans (armored shield/axe lord, twin-headed quadruped, floating
+// specter/caster, heavy war-machine) plus one humanoid story-NPC builder —
+// every character gets its own part rects, pose flavor and baked frame VFX.
+// Absolutely NO whole-image rigid scaling anywhere.
+//
+// naturalFacing calibration (verified against the art):
+//   bosses: otto 1 / twinfang 1 / shade -1 / rin 1 / cagemaster 1 /
+//           hall -1 / deacon 1 / ironvisage 1 / lampwright 1 / warden 1
+//   npcs  : all front-facing chibi -> 0 (symmetric)
+// ============================================================================
+
+const RIG_TAU = Math.PI * 2;
+
+interface StoryNpcOpts {
+  /** Held item part, drawn in front of the torso (lantern/letter/hammer/...). */
+  prop?: { id: string; rect: PartRect };
+  /** Cape / backpack, drawn BEHIND the torso. */
+  back?: { id: string; rect: PartRect };
+  /** Overlay glow color at the prop (lantern amber, ember orange, ...). */
+  glow?: string;
+}
+
+/**
+ * Humanoid story-NPC rig: head / torso / cloak-tails / legs + held prop arm.
+ * idle = breathing + cloak sway + prop micro-motion; walk = stepping gait +
+ * billowing cloak; windup/attack = conversation gestures (hand raise, nod) —
+ * the staging base for the upcoming in-engine pixel-play acting pass.
+ */
+function storyNpcSpec(opts: StoryNpcOpts = {}): SpriteRigSpec {
+  const back = opts.back;
+  const prop = opts.prop;
+  const parts: Array<{ id: string; rect: PartRect }> = [];
+  if (back) parts.push(back);
+  parts.push(
+    { id: 'legs', rect: { x: 0.30, y: 0.70, w: 0.40, h: 0.30, px: 0.50, py: 0.74 } },
+    { id: 'torso', rect: { x: 0.24, y: 0.34, w: 0.52, h: 0.40, px: 0.50, py: 0.52 } },
+    { id: 'head', rect: { x: 0.30, y: 0.0, w: 0.40, h: 0.34, px: 0.50, py: 0.30 } },
+  );
+  if (prop) parts.push(prop);
+  return {
+    naturalFacing: 0,
+    padRatio: 0.30,
+    parts,
+    pose: (clip, i, n) => {
+      const p = (i / n) * RIG_TAU;
+      const s = Math.sin(p);
+      const idle: Record<string, PartPose | undefined> = {
+        torso: { dy: s * 0.018 },
+        head: { dy: s * 0.026, rot: s * 0.035 },
+        legs: { sy: 1 - Math.max(0, s) * 0.012 },
+      };
+      if (back) idle[back.id] = { rot: s * 0.05, sx: 1 + s * 0.02 };
+      if (prop) idle[prop.id] = { rot: s * 0.045, dy: s * 0.012 };
+      if (clip === 'idle') return idle;
+      if (clip === 'walk') {
+        const liftL = Math.max(0, Math.cos(p));
+        const liftR = Math.max(0, -Math.cos(p));
+        const out: Record<string, PartPose | undefined> = {
+          legs: { dx: s * 0.07, dy: -liftL * 0.08, rot: -s * 0.2 },
+          torso: { dy: s * 0.02 - Math.abs(s) * 0.015, rot: s * 0.05 },
+          head: { dy: Math.abs(s) * 0.022, rot: -s * 0.05 },
+        };
+        if (back) out[back.id] = { rot: 0.16 + s * 0.1, sx: 1 + s * 0.04 };
+        if (prop) out[prop.id] = { rot: -s * 0.18 - 0.04, dy: Math.abs(s) * 0.02 };
+        return out;
+      }
+      if (clip === 'windup') {
+        // Conversation gesture: prop hand rises, head tilts, slight lean in
+        const k = (i + 1) / n;
+        const out: Record<string, PartPose | undefined> = {
+          torso: { dy: 0.015 * k, rot: 0.04 * k },
+          head: { rot: 0.08 * k, dy: 0.02 * k },
+        };
+        if (back) out[back.id] = { rot: 0.08 * k };
+        if (prop) out[prop.id] = { rot: -0.55 * k, dy: -0.05 * k, dx: 0.02 * k };
+        return out;
+      }
+      // attack: spoken emphasis — quick nod + hand flick
+      const flick = [0.5, 0.28, 0.08, 0][i % 4];
+      const out: Record<string, PartPose | undefined> = {
+        head: { rot: flick * 0.12, dy: flick * 0.02 },
+        torso: { rot: flick * 0.05 },
+      };
+      if (prop) out[prop.id] = { rot: -flick * 0.9, dy: -flick * 0.04 };
+      if (back) out[back.id] = { rot: -flick * 0.12 };
+      return out;
+    },
+    overlay: opts.glow
+      ? (ctx, w, h, clip, i, n) => {
+          if (!prop) return;
+          const p = (i / n) * RIG_TAU;
+          const pulse = 0.3 + (Math.sin(p) + 1) * 0.16 + (clip === 'windup' || clip === 'attack' ? 0.22 : 0);
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.fillStyle = opts.glow!;
+          ctx.globalAlpha = pulse;
+          ctx.beginPath();
+          ctx.arc(w * prop.rect.px, h * (prop.rect.py + 0.16), w * 0.14, 0, RIG_TAU);
+          ctx.fill();
+          ctx.restore();
+        }
+      : undefined,
+  };
+}
+
+interface ArmoredLordOpts {
+  facing: 1 | -1;
+  /** Held weapon (axe/spear/sword), drawn in front. */
+  weapon: PartRect;
+  /** Off-hand shield, drawn behind the torso. */
+  shield?: PartRect;
+  cape?: PartRect;
+  glow: string;
+}
+
+/**
+ * Plan 1 — heavy armored shield/sword/halberd lords: raised-weapon windup
+ * overhead chop + billowing cape + ponderous ground-pounding walk.
+ */
+function armoredLordSpec(opts: ArmoredLordOpts): SpriteRigSpec {
+  const parts: Array<{ id: string; rect: PartRect }> = [];
+  if (opts.cape) parts.push({ id: 'cape', rect: opts.cape });
+  if (opts.shield) parts.push({ id: 'shield', rect: opts.shield });
+  parts.push(
+    { id: 'legs', rect: { x: 0.30, y: 0.64, w: 0.42, h: 0.36, px: 0.50, py: 0.68 } },
+    { id: 'torso', rect: { x: 0.26, y: 0.24, w: 0.48, h: 0.46, px: 0.50, py: 0.42 } },
+    { id: 'head', rect: { x: 0.34, y: 0.0, w: 0.34, h: 0.30, px: 0.50, py: 0.26 } },
+    { id: 'weapon', rect: opts.weapon },
+  );
+  return {
+    naturalFacing: opts.facing,
+    padRatio: 0.30,
+    parts,
+    rootPose: (clip, i, n) => {
+      const p = (i / n) * RIG_TAU;
+      if (clip === 'walk') return { dy: -Math.abs(Math.sin(p)) * 0.045 };
+      if (clip === 'windup') {
+        const k = (i + 1) / n;
+        return { dy: -0.035 * k, sy: 1 + 0.02 * k };
+      }
+      if (clip === 'attack') {
+        const slam = [0.05, 0.02, 0, 0][i % 4];
+        return { dy: slam, sx: 1 + slam * 1.4, sy: 1 - slam * 1.2 };
+      }
+      return {};
+    },
+    pose: (clip, i, n) => {
+      const p = (i / n) * RIG_TAU;
+      const s = Math.sin(p);
+      if (clip === 'idle') {
+        const br = s * 0.02;
+        const out: Record<string, PartPose | undefined> = {
+          torso: { dy: br },
+          head: { dy: br * 1.3, rot: s * 0.03 },
+          weapon: { rot: Math.sin(p - 0.5) * 0.05, dy: br },
+        };
+        if (opts.cape) out.cape = { rot: s * 0.06 };
+        if (opts.shield) out.shield = { dy: br };
+        return out;
+      }
+      if (clip === 'walk') {
+        const lift = Math.max(0, Math.cos(p));
+        const lift2 = Math.max(0, -Math.cos(p));
+        const out: Record<string, PartPose | undefined> = {
+          legs: { dx: s * 0.075, dy: -lift * 0.085, rot: -s * 0.18 },
+          torso: { rot: s * 0.05, dy: -lift2 * 0.012 },
+          head: { rot: -s * 0.04 },
+          weapon: { rot: -s * 0.16, dy: Math.abs(s) * 0.02 },
+        };
+        if (opts.cape) out.cape = { rot: 0.2 + s * 0.12 };
+        if (opts.shield) out.shield = { dy: lift2 * 0.02 };
+        return out;
+      }
+      if (clip === 'windup') {
+        const k = (i + 1) / n;
+        const out: Record<string, PartPose | undefined> = {
+          torso: { dy: -0.02 * k, rot: -0.06 * k },
+          head: { dy: -0.015 * k },
+          weapon: { rot: -1.05 * k, dx: -0.05 * k, dy: -0.06 * k },
+        };
+        if (opts.cape) out.cape = { rot: 0.26 * k };
+        if (opts.shield) out.shield = { dy: -0.02 * k };
+        return out;
+      }
+      // Overhead chop!
+      const swing = [0.85, 0.95, 0.4, 0.06][i % 4];
+      const out: Record<string, PartPose | undefined> = {
+        torso: { rot: swing * 0.12 },
+        head: { rot: swing * 0.06 },
+        weapon: { rot: swing, dx: swing * 0.06, dy: swing * 0.06 },
+      };
+      if (opts.cape) out.cape = { rot: -0.22 * swing };
+      if (opts.shield) out.shield = { rot: -swing * 0.08 };
+      return out;
+    },
+    overlay: (ctx, w, h, clip, i, n) => {
+      const p = (i / n) * RIG_TAU;
+      const intensity = clip === 'windup' ? 0.5 + ((i + 1) / n) * 0.42 : 0.18 + (Math.sin(p) + 1) * 0.12;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = intensity;
+      ctx.fillStyle = opts.glow;
+      ctx.beginPath();
+      ctx.arc(w * opts.weapon.px, h * (opts.weapon.py - 0.1), w * (clip === 'windup' ? 0.15 : 0.09), 0, RIG_TAU);
+      ctx.fill();
+      ctx.restore();
+    },
+  };
+}
+
+/**
+ * Plan 2 — twin-headed quadruped beast: two wolf heads snap independently,
+ * four legs scamper, tail lashes. walk = gallop bob; windup = rear + coil;
+ * attack = alternating lunge bites with crimson breath wisps.
+ */
+const twinfangSpec: SpriteRigSpec = {
+  naturalFacing: 1,
+  padRatio: 0.26,
+  parts: [
+    { id: 'tail', rect: { x: 0.0, y: 0.30, w: 0.20, h: 0.44, px: 0.14, py: 0.48 } },
+    { id: 'hind_legs', rect: { x: 0.12, y: 0.58, w: 0.32, h: 0.42, px: 0.26, py: 0.64 } },
+    { id: 'torso', rect: { x: 0.22, y: 0.26, w: 0.50, h: 0.50, px: 0.46, py: 0.50 } },
+    { id: 'front_legs', rect: { x: 0.42, y: 0.56, w: 0.32, h: 0.44, px: 0.56, py: 0.62 } },
+    { id: 'head_a', rect: { x: 0.60, y: 0.0, w: 0.40, h: 0.36, px: 0.70, py: 0.22 } },
+    { id: 'head_b', rect: { x: 0.54, y: 0.18, w: 0.38, h: 0.40, px: 0.66, py: 0.36 } },
+  ],
+  rootPose: (clip, i, n) => {
+    const p = (i / n) * RIG_TAU;
+    if (clip === 'walk') return { dy: -Math.abs(Math.sin(p)) * 0.05, rot: Math.sin(p) * 0.02 };
+    if (clip === 'windup') {
+      const k = (i + 1) / n;
+      return { dx: -0.05 * k, sy: 1 - 0.04 * k, sx: 1 + 0.03 * k };
+    }
+    if (clip === 'attack') {
+      const lunge = Math.sin((i / Math.max(1, n - 1)) * Math.PI);
+      return { dx: lunge * 0.1 };
+    }
+    return { dy: Math.sin(p) * 0.012 };
+  },
+  pose: (clip, i, n) => {
+    const p = (i / n) * RIG_TAU;
+    const s = Math.sin(p);
+    if (clip === 'idle') {
+      return {
+        torso: { dy: s * 0.015 },
+        head_a: { rot: s * 0.09, dy: s * 0.02 },
+        head_b: { rot: -s * 0.09, dy: -s * 0.02 },
+        tail: { rot: s * 0.18 },
+        front_legs: { dy: Math.max(0, s) * 0.01 },
+        hind_legs: { dy: Math.max(0, -s) * 0.01 },
+      };
+    }
+    if (clip === 'walk') {
+      return {
+        front_legs: { dx: s * 0.09, dy: -Math.max(0, Math.cos(p)) * 0.1, rot: -s * 0.3 },
+        hind_legs: { dx: -s * 0.09, dy: -Math.max(0, -Math.cos(p)) * 0.1, rot: s * 0.3 },
+        torso: { rot: s * 0.04 },
+        head_a: { dy: Math.abs(s) * 0.03, rot: -s * 0.1 },
+        head_b: { dy: Math.abs(s) * 0.024, rot: -s * 0.12 },
+        tail: { rot: -s * 0.3 },
+      };
+    }
+    if (clip === 'windup') {
+      const k = (i + 1) / n;
+      return {
+        head_a: { rot: -0.38 * k, dx: -0.07 * k, dy: -0.04 * k },
+        head_b: { rot: -0.3 * k, dx: -0.06 * k, dy: -0.02 * k },
+        torso: { sy: 1 - 0.03 * k },
+        tail: { rot: 0.3 * k },
+        front_legs: { dy: -0.02 * k },
+      };
+    }
+    // Alternating twin snap — head_a strikes first, head_b follows!
+    const strikes = [
+      { head_a: { rot: 0.42, dx: 0.12, dy: 0.03 }, head_b: { rot: 0.1, dx: 0.05 } },
+      { head_a: { rot: 0.18, dx: 0.07 }, head_b: { rot: 0.46, dx: 0.13, dy: 0.04 } },
+      { head_a: { rot: 0.05, dx: 0.02 }, head_b: { rot: 0.16, dx: 0.05 } },
+      { head_a: { rot: -0.04 }, head_b: { rot: -0.04 } },
+    ][i % 4];
+    return { ...strikes, tail: { rot: -0.42 } };
+  },
+  overlay: (ctx, w, h, clip, i, n) => {
+    const p = (i / n) * RIG_TAU;
+    const hot = clip === 'attack' && i < 2;
+    const intensity = hot ? 0.6 : 0.16 + (Math.sin(p) + 1) * 0.1;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = intensity;
+    ctx.fillStyle = '#f43f5e';
+    ctx.beginPath();
+    ctx.arc(w * 0.93, h * 0.2, w * (hot ? 0.07 : 0.04), 0, RIG_TAU);
+    ctx.arc(w * 0.88, h * 0.42, w * (hot ? 0.07 : 0.04), 0, RIG_TAU);
+    ctx.fill();
+    ctx.restore();
+  },
+};
+
+interface SpecterOpts {
+  facing: 1 | -1;
+  /** Staff / giant sword, drawn in front of the robe. */
+  weapon: PartRect;
+  /** Primary mist / aura color (baked per-frame rune shimmer). */
+  mist: string;
+  /** Optional secondary lantern glow color (lampwright). */
+  lantern?: string;
+}
+
+/**
+ * Plan 3 — floating specter / robed caster: whole-body hover rhythm + ragged
+ * robe-tail wave + weapon brandish + rune-glow overlay. Root never touches
+ * the ground (walk = drift glide).
+ */
+function floatingSpecterSpec(opts: SpecterOpts): SpriteRigSpec {
+  return {
+    naturalFacing: opts.facing,
+    padRatio: 0.3,
+    parts: [
+      { id: 'robe_tails', rect: { x: 0.12, y: 0.6, w: 0.76, h: 0.4, px: 0.5, py: 0.66 } },
+      { id: 'robe', rect: { x: 0.18, y: 0.22, w: 0.64, h: 0.52, px: 0.5, py: 0.42 } },
+      { id: 'hood', rect: { x: 0.28, y: 0.0, w: 0.44, h: 0.32, px: 0.5, py: 0.26 } },
+      { id: 'weapon', rect: opts.weapon },
+    ],
+    rootPose: (clip, i, n) => {
+      const p = (i / n) * RIG_TAU;
+      if (clip === 'idle') return { dy: Math.sin(p) * 0.045 };
+      if (clip === 'walk') return { dy: Math.sin(p) * 0.05, dx: Math.sin(p * 0.5) * 0.01 };
+      if (clip === 'windup') {
+        const k = (i + 1) / n;
+        return { dy: -0.07 * k };
+      }
+      return { dy: 0.02 + Math.sin(p) * 0.01 };
+    },
+    pose: (clip, i, n) => {
+      const p = (i / n) * RIG_TAU;
+      const s = Math.sin(p);
+      const base: Record<string, PartPose | undefined> = {
+        robe_tails: { sx: 1 + s * 0.035, sy: 1 - s * 0.02, rot: s * 0.04 },
+        robe: { dy: s * 0.012 },
+        hood: { rot: s * 0.05, dy: s * 0.018 },
+        weapon: { rot: Math.sin(p - 0.6) * 0.05 },
+      };
+      if (clip === 'idle' || clip === 'walk') return base;
+      if (clip === 'windup') {
+        const k = (i + 1) / n;
+        return {
+          ...base,
+          robe_tails: { sx: 1 + s * 0.05, sy: 1 - 0.04 * k, rot: s * 0.06 },
+          hood: { rot: s * 0.05 - 0.06 * k, dy: -0.01 * k },
+          weapon: { rot: -0.85 * k, dy: -0.05 * k },
+        };
+      }
+      // Cast / sweep!
+      const swing = [0.7, 0.85, 0.35, 0.05][i % 4];
+      return {
+        ...base,
+        robe_tails: { sx: 1 + swing * 0.04, rot: -swing * 0.08 },
+        weapon: { rot: swing, dx: swing * 0.06, dy: -swing * 0.02 },
+      };
+    },
+    overlay: (ctx, w, h, clip, i, n) => {
+      const p = (i / n) * RIG_TAU;
+      const intensity = clip === 'windup' ? 0.45 + ((i + 1) / n) * 0.4 : 0.2 + (Math.sin(p) + 1) * 0.12;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = intensity;
+      // Cold mist wisps drifting across the robe hem
+      ctx.fillStyle = opts.mist;
+      for (let k = 0; k < 3; k++) {
+        const wx = w * (0.24 + 0.26 * k) + Math.sin(p + k * 2.1) * w * 0.02;
+        const wy = h * (0.72 + 0.06 * Math.sin(p * 1.3 + k));
+        ctx.beginPath();
+        ctx.arc(wx, wy, w * 0.055, 0, RIG_TAU);
+        ctx.fill();
+      }
+      if (opts.lantern) {
+        ctx.globalAlpha = clip === 'attack' ? 0.75 : 0.4 + (Math.sin(p * 1.7) + 1) * 0.18;
+        ctx.fillStyle = opts.lantern;
+        ctx.beginPath();
+        ctx.arc(w * opts.weapon.px, h * (opts.weapon.py + 0.2), w * 0.12, 0, RIG_TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+    },
+  };
+}
+
+interface WarMachineOpts {
+  variant: 'flail' | 'blades';
+  facing: 1 | -1;
+  glow: string;
+}
+
+/**
+ * Plan 4 — heavy war-machines: chain-flail whirl & slam (Cage-Master) or
+ * twin arm-blade cross X-slash (Iron-Visage) + rune-cage / violet-crack
+ * pulse overlays. Heavy stomp gait.
+ */
+function warMachineSpec(opts: WarMachineOpts): SpriteRigSpec {
+  const flail = opts.variant === 'flail';
+  const parts: Array<{ id: string; rect: PartRect }> = flail
+    ? [
+        { id: 'flail', rect: { x: 0.0, y: 0.24, w: 0.34, h: 0.64, px: 0.26, py: 0.36 } },
+        { id: 'cage_head', rect: { x: 0.30, y: 0.0, w: 0.40, h: 0.32, px: 0.50, py: 0.26 } },
+        { id: 'torso', rect: { x: 0.28, y: 0.26, w: 0.44, h: 0.44, px: 0.50, py: 0.44 } },
+        { id: 'power_arm', rect: { x: 0.64, y: 0.24, w: 0.36, h: 0.48, px: 0.72, py: 0.34 } },
+        { id: 'legs', rect: { x: 0.32, y: 0.64, w: 0.38, h: 0.36, px: 0.50, py: 0.68 } },
+      ]
+    : [
+        { id: 'left_blade', rect: { x: 0.0, y: 0.2, w: 0.32, h: 0.62, px: 0.24, py: 0.34 } },
+        { id: 'right_blade', rect: { x: 0.68, y: 0.2, w: 0.32, h: 0.62, px: 0.76, py: 0.34 } },
+        { id: 'cage_head', rect: { x: 0.34, y: 0.0, w: 0.32, h: 0.3, px: 0.50, py: 0.24 } },
+        { id: 'torso', rect: { x: 0.26, y: 0.24, w: 0.48, h: 0.46, px: 0.50, py: 0.44 } },
+        { id: 'legs', rect: { x: 0.30, y: 0.64, w: 0.40, h: 0.36, px: 0.50, py: 0.68 } },
+      ];
+  return {
+    naturalFacing: opts.facing,
+    padRatio: 0.3,
+    parts,
+    rootPose: (clip, i, n) => {
+      const p = (i / n) * RIG_TAU;
+      if (clip === 'walk') return { dy: -Math.abs(Math.sin(p)) * 0.05, rot: Math.sin(p) * 0.025 };
+      if (clip === 'windup') {
+        const k = (i + 1) / n;
+        return { dy: -0.03 * k, sy: 1 + 0.025 * k };
+      }
+      if (clip === 'attack') {
+        const slam = [0.055, 0.02, 0, 0][i % 4];
+        return { dy: slam, sx: 1 + slam * 1.2, sy: 1 - slam * 1.1 };
+      }
+      return { dy: Math.sin(p) * 0.012 };
+    },
+    pose: (clip, i, n) => {
+      const p = (i / n) * RIG_TAU;
+      const s = Math.sin(p);
+      if (clip === 'idle') {
+        const out: Record<string, PartPose | undefined> = {
+          torso: { dy: s * 0.016 },
+          cage_head: { dy: s * 0.02, rot: s * 0.03 },
+          legs: { sy: 1 - Math.max(0, s) * 0.012 },
+        };
+        if (flail) {
+          out.flail = { rot: s * 0.12 };
+          out.power_arm = { rot: -s * 0.05, dy: s * 0.014 };
+        } else {
+          out.left_blade = { rot: s * 0.06 };
+          out.right_blade = { rot: -s * 0.06 };
+        }
+        return out;
+      }
+      if (clip === 'walk') {
+        const out: Record<string, PartPose | undefined> = {
+          legs: { dx: s * 0.07, dy: -Math.max(0, Math.cos(p)) * 0.09, rot: -s * 0.16 },
+          torso: { rot: s * 0.05 },
+          cage_head: { rot: -s * 0.04 },
+        };
+        if (flail) {
+          out.flail = { rot: -s * 0.24, dy: Math.abs(s) * 0.02 };
+          out.power_arm = { rot: -s * 0.16 };
+        } else {
+          out.left_blade = { rot: -s * 0.18 };
+          out.right_blade = { rot: -s * 0.18, dy: Math.abs(s) * 0.02 };
+        }
+        return out;
+      }
+      if (clip === 'windup') {
+        const k = (i + 1) / n;
+        const out: Record<string, PartPose | undefined> = {
+          torso: { dy: -0.02 * k },
+          cage_head: { dy: -0.015 * k },
+        };
+        if (flail) {
+          // Chain-flail whirls overhead, faster every frame!
+          out.flail = { rot: -1.35 * k, dy: -0.06 * k };
+          out.power_arm = { rot: -0.3 * k, dy: -0.02 * k };
+        } else {
+          // Both arm-blades coil inward for the cross slash
+          out.left_blade = { rot: 0.55 * k, dx: 0.03 * k };
+          out.right_blade = { rot: -0.55 * k, dx: -0.03 * k };
+        }
+        return out;
+      }
+      const out: Record<string, PartPose | undefined> = {
+        torso: { rot: flail ? 0.1 : 0.05 },
+        cage_head: { dy: 0.02 },
+      };
+      if (flail) {
+        const slamRot = [0.95, 1.05, 0.45, 0.08][i % 4];
+        out.flail = { rot: slamRot, dy: slamRot * 0.06, dx: slamRot * 0.05 };
+        out.power_arm = { rot: slamRot * 0.4 };
+      } else {
+        // Crossing X-slash: blades sweep through each other
+        const x = [0.75, 0.9, 0.4, 0.06][i % 4];
+        out.left_blade = { rot: x, dx: x * 0.06 };
+        out.right_blade = { rot: -x, dx: -x * 0.06 };
+      }
+      return out;
+    },
+    overlay: (ctx, w, h, clip, i, n) => {
+      const p = (i / n) * RIG_TAU;
+      const charging = clip === 'windup';
+      const intensity = charging ? 0.4 + ((i + 1) / n) * 0.5 : 0.16 + (Math.sin(p) + 1) * 0.1;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = intensity;
+      ctx.fillStyle = opts.glow;
+      if (flail) {
+        // Rune-cage halo above the cage helmet + hot flail head
+        ctx.beginPath();
+        ctx.arc(w * 0.5, h * 0.14, w * (charging ? 0.16 : 0.1), 0, RIG_TAU);
+        ctx.fill();
+        ctx.globalAlpha = intensity * 0.8;
+        ctx.beginPath();
+        ctx.arc(w * 0.12, h * (flail ? 0.62 : 0.5), w * 0.07, 0, RIG_TAU);
+        ctx.fill();
+      } else {
+        // Violet crack pulses across the chest plating
+        for (let k = 0; k < 3; k++) {
+          const cy = h * (0.34 + 0.12 * k);
+          const cw = w * (0.14 + 0.06 * Math.sin(p + k * 1.9));
+          ctx.fillRect(w * 0.5 - cw / 2, cy, cw, Math.max(1.5, h * 0.012));
+        }
+      }
+      ctx.restore();
+    },
+  };
+}
+
+/* ---- 12 story NPCs (front-facing chibi humans, per-character props) ---- */
+Object.assign(SPRITE_RIG_SPECS, {
+  npc_vigil: storyNpcSpec({
+    prop: { id: 'prop', rect: { x: 0.56, y: 0.44, w: 0.40, h: 0.44, px: 0.62, py: 0.52 } },
+    glow: 'rgba(251, 191, 36, 0.85)',
+  }),
+  npc_archivist: storyNpcSpec({
+    prop: { id: 'prop', rect: { x: 0.58, y: 0.2, w: 0.38, h: 0.44, px: 0.63, py: 0.34 } },
+    glow: 'rgba(147, 197, 253, 0.5)',
+  }),
+  npc_quartermaster: storyNpcSpec({
+    prop: { id: 'prop', rect: { x: 0.06, y: 0.36, w: 0.42, h: 0.38, px: 0.30, py: 0.46 } },
+  }),
+  npc_mera: storyNpcSpec({
+    prop: { id: 'prop', rect: { x: 0.32, y: 0.5, w: 0.36, h: 0.38, px: 0.50, py: 0.6 } },
+    glow: 'rgba(253, 224, 71, 0.85)',
+  }),
+  npc_kaelen: storyNpcSpec({
+    back: { id: 'cape', rect: { x: 0.22, y: 0.28, w: 0.56, h: 0.58, px: 0.50, py: 0.32 } },
+    prop: { id: 'prop', rect: { x: 0.0, y: 0.42, w: 0.36, h: 0.36, px: 0.18, py: 0.5 } },
+    glow: 'rgba(248, 113, 113, 0.4)',
+  }),
+  npc_brokenshield: storyNpcSpec({
+    prop: { id: 'prop', rect: { x: 0.0, y: 0.3, w: 0.38, h: 0.52, px: 0.20, py: 0.44 } },
+  }),
+  npc_courier: storyNpcSpec({
+    prop: { id: 'prop', rect: { x: 0.56, y: 0.32, w: 0.40, h: 0.32, px: 0.63, py: 0.42 } },
+  }),
+  npc_darian_echo: storyNpcSpec({
+    prop: { id: 'prop', rect: { x: 0.6, y: 0.08, w: 0.36, h: 0.66, px: 0.66, py: 0.3 } },
+    glow: 'rgba(125, 211, 252, 0.6)',
+  }),
+  npc_lampwright_talk: storyNpcSpec({
+    prop: { id: 'prop', rect: { x: 0.56, y: 0.44, w: 0.38, h: 0.44, px: 0.63, py: 0.54 } },
+    glow: 'rgba(196, 181, 253, 0.8)',
+  }),
+  npc_blacksmith: storyNpcSpec({
+    prop: { id: 'prop', rect: { x: 0.58, y: 0.32, w: 0.42, h: 0.46, px: 0.64, py: 0.42 } },
+    glow: 'rgba(251, 146, 60, 0.85)',
+  }),
+  npc_aria: storyNpcSpec({
+    back: { id: 'cape', rect: { x: 0.24, y: 0.26, w: 0.52, h: 0.6, px: 0.50, py: 0.3 } },
+    glow: 'rgba(224, 242, 254, 0.45)',
+  }),
+  npc_peddler: storyNpcSpec({
+    back: { id: 'pack', rect: { x: 0.14, y: 0.02, w: 0.72, h: 0.48, px: 0.50, py: 0.3 } },
+  }),
+});
+
+/* ---- 10 act bosses: 4 dedicated body-plans, zero shared template ---- */
+Object.assign(SPRITE_RIG_SPECS, {
+  // Plan 1 — armored shield/axe & halberd lords
+  boss_act01_otto: armoredLordSpec({
+    facing: 1,
+    weapon: { x: 0.6, y: 0.26, w: 0.40, h: 0.56, px: 0.66, py: 0.42 },
+    shield: { x: 0.0, y: 0.2, w: 0.28, h: 0.58, px: 0.14, py: 0.5 },
+    cape: { x: 0.34, y: 0.24, w: 0.32, h: 0.5, px: 0.49, py: 0.28 },
+    glow: 'rgba(245, 158, 11, 0.9)',
+  }),
+  boss_act04_rin: armoredLordSpec({
+    facing: 1,
+    weapon: { x: 0.64, y: 0.0, w: 0.34, h: 0.94, px: 0.72, py: 0.4 },
+    cape: { x: 0.24, y: 0.2, w: 0.46, h: 0.56, px: 0.44, py: 0.26 },
+    glow: 'rgba(56, 189, 248, 0.9)',
+  }),
+  boss_act06_hall: armoredLordSpec({
+    facing: -1,
+    weapon: { x: 0.0, y: 0.28, w: 0.42, h: 0.62, px: 0.36, py: 0.44 },
+    cape: { x: 0.44, y: 0.18, w: 0.44, h: 0.6, px: 0.56, py: 0.26 },
+    glow: 'rgba(249, 115, 22, 0.9)',
+  }),
+  boss_warden: armoredLordSpec({
+    facing: 1,
+    weapon: { x: 0.56, y: 0.22, w: 0.44, h: 0.64, px: 0.63, py: 0.4 },
+    shield: { x: 0.0, y: 0.24, w: 0.28, h: 0.54, px: 0.15, py: 0.48 },
+    cape: { x: 0.32, y: 0.22, w: 0.36, h: 0.54, px: 0.47, py: 0.28 },
+    glow: 'rgba(251, 146, 60, 0.95)',
+  }),
+
+  // Plan 2 — twin-headed barrow hound
+  boss_act02_twinfang: twinfangSpec,
+
+  // Plan 3 — floating specters / robed casters
+  boss_act03_shade: floatingSpecterSpec({
+    facing: -1,
+    weapon: { x: 0.0, y: 0.16, w: 0.44, h: 0.74, px: 0.34, py: 0.4 },
+    mist: 'rgba(167, 139, 250, 0.75)',
+  }),
+  boss_act07_deacon: floatingSpecterSpec({
+    facing: 1,
+    weapon: { x: 0.6, y: 0.0, w: 0.32, h: 0.96, px: 0.70, py: 0.36 },
+    mist: 'rgba(239, 68, 68, 0.7)',
+  }),
+  boss_act10_lampwright: floatingSpecterSpec({
+    facing: 1,
+    weapon: { x: 0.0, y: 0.02, w: 0.36, h: 0.92, px: 0.26, py: 0.36 },
+    mist: 'rgba(125, 211, 252, 0.7)',
+    lantern: 'rgba(251, 191, 36, 0.9)',
+  }),
+
+  // Plan 4 — heavy war-machines
+  boss_act05_cagemaster: warMachineSpec({ variant: 'flail', facing: 1, glow: 'rgba(192, 132, 252, 0.9)' }),
+  boss_act08_ironvisage: warMachineSpec({ variant: 'blades', facing: 1, glow: 'rgba(168, 85, 247, 0.95)' }),
+});
 
 function getOrBuildAnimAtlas(spriteKey: string, templateKey?: Vol1RigTemplate): SpriteAnimAtlas {
   const version = getAssetsVersion();

@@ -105,7 +105,7 @@ export const BOSS_CATALOG: Record<string, BossCatalogEntry> = {
     name: 'GATEWARDEN OTTO',
     subtitle: 'Keeper of the Hinge',
     accentColor: '#f59e0b',
-    spriteBase: 'bone_knight',
+    spriteBase: 'boss_act01_otto',
     base: { hp: 500, speed: 58, radius: 22 },
     phases: [
       {
@@ -148,7 +148,7 @@ export const BOSS_CATALOG: Record<string, BossCatalogEntry> = {
     name: 'TWINFANG',
     subtitle: 'The Barrow Hound',
     accentColor: '#f43f5e',
-    spriteBase: 'goblin_grunt',
+    spriteBase: 'boss_act02_twinfang',
     base: { hp: 535, speed: 84, radius: 20 },
     phases: [
       {
@@ -180,7 +180,7 @@ export const BOSS_CATALOG: Record<string, BossCatalogEntry> = {
     name: 'THE NAMELESS SHADE',
     subtitle: 'Chiseller of Graves',
     accentColor: '#a78bfa',
-    spriteBase: 'slime_bomber',
+    spriteBase: 'boss_act03_shade',
     base: { hp: 570, speed: 62, radius: 21 },
     phases: [
       {
@@ -212,7 +212,7 @@ export const BOSS_CATALOG: Record<string, BossCatalogEntry> = {
     name: 'WARDEN-CAPTAIN RIN',
     subtitle: 'Centurion of the Pure Robe',
     accentColor: '#38bdf8',
-    spriteBase: 'bone_knight',
+    spriteBase: 'boss_act04_rin',
     base: { hp: 605, speed: 70, radius: 21 },
     phases: [
       {
@@ -244,7 +244,7 @@ export const BOSS_CATALOG: Record<string, BossCatalogEntry> = {
     name: 'CAGE-MASTER',
     subtitle: 'Hand of Runework',
     accentColor: '#c084fc',
-    spriteBase: 'cursed_turret',
+    spriteBase: 'boss_act05_cagemaster',
     base: { hp: 640, speed: 34, radius: 23 },
     phases: [
       {
@@ -276,7 +276,7 @@ export const BOSS_CATALOG: Record<string, BossCatalogEntry> = {
     name: 'HALL THE OATHBREAKER',
     subtitle: 'Sealer of Five Hundred',
     accentColor: '#f97316',
-    spriteBase: 'citadel_heavy',
+    spriteBase: 'boss_act06_hall',
     base: { hp: 675, speed: 56, radius: 24 },
     phases: [
       {
@@ -308,7 +308,7 @@ export const BOSS_CATALOG: Record<string, BossCatalogEntry> = {
     name: 'DEACON SILENCE',
     subtitle: 'Keeper of the Blood Oath',
     accentColor: '#ef4444',
-    spriteBase: 'frost_mage',
+    spriteBase: 'boss_act07_deacon',
     base: { hp: 710, speed: 60, radius: 21 },
     phases: [
       {
@@ -340,7 +340,7 @@ export const BOSS_CATALOG: Record<string, BossCatalogEntry> = {
     name: 'IRON-VISAGE WARDEN',
     subtitle: 'The Corrupted Mirror',
     accentColor: '#94a3b8',
-    spriteBase: 'boss_warden',
+    spriteBase: 'boss_act08_ironvisage',
     base: { hp: 740, speed: 64, radius: 23 },
     phases: [
       {
@@ -421,7 +421,7 @@ export const BOSS_CATALOG: Record<string, BossCatalogEntry> = {
     name: 'THE LAMPWRIGHT OF COLDTIDE',
     subtitle: 'Light Below the Frost',
     accentColor: '#fbbf24',
-    spriteBase: 'slime_bomber',
+    spriteBase: 'boss_act10_lampwright',
     base: { hp: 780, speed: 66, radius: 22 },
     sizeClass: 'large',
     phases: [

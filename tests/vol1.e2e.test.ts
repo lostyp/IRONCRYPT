@@ -450,16 +450,38 @@ const VALID_SPRITE_BASES = [
   'boss_warden',
   'boss_archlich',
   'boss_overlord',
+  // V1-Tier1: 卷一 12 位精绘剧情 NPC + 10 位幕 Boss 专属视觉键
+  'npc_vigil',
+  'npc_archivist',
+  'npc_quartermaster',
+  'npc_mera',
+  'npc_kaelen',
+  'npc_brokenshield',
+  'npc_courier',
+  'npc_darian_echo',
+  'npc_lampwright_talk',
+  'npc_blacksmith',
+  'npc_aria',
+  'npc_peddler',
+  'boss_act01_otto',
+  'boss_act02_twinfang',
+  'boss_act03_shade',
+  'boss_act04_rin',
+  'boss_act05_cagemaster',
+  'boss_act06_hall',
+  'boss_act07_deacon',
+  'boss_act08_ironvisage',
+  'boss_act10_lampwright',
 ] as const;
 
-test('vol1 npcs — 7 核心幕（01/03/04/05/06/07/08）各一个可交互 NPC，cutscene 可解析、spriteBase 合法', () => {
+test('vol1 npcs — 全 10 幕（01–10）各一个专属精绘剧情 NPC，cutscene 可解析、spriteBase 合法', () => {
   const ids = Object.keys(NPC_REGISTRY);
   // V2-A: 卷二 NPC（act 11/13/14/16/18/19/20）已入册 — 卷一断言只数卷一前缀。
   const vol1Ids = ids.filter((id) => /^npc_act(0[1-9]|10)_/.test(id));
-  assert.equal(vol1Ids.length, 7, 'exactly the 7 vol-1 core-act npcs');
+  assert.equal(vol1Ids.length, 10, 'exactly the 10 vol-1 act npcs (V1-Tier1: 01-10 full coverage)');
   assert.equal(new Set(vol1Ids).size, vol1Ids.length, 'unique ids');
 
-  for (const act of [1, 3, 4, 5, 6, 7, 8]) {
+  for (const act of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
     const prefix = `npc_act${String(act).padStart(2, '0')}_`;
     const matches = ids.filter((id) => id.startsWith(prefix));
     // 引擎 loadCampaignSegment 用 startsWith 前缀选取 —— 必须恰好命中一个
@@ -479,10 +501,12 @@ test('vol1 npcs — 7 核心幕（01/03/04/05/06/07/08）各一个可交互 NPC�
     assert.ok(def.interactRange < 118, `${def.id}: interactRange keeps spawn clear`);
   }
 
-  // 02 / 09 / 10 无 NPC（09 的达里安本人是 Boss，10 幕尾直通卷二）
+  // V1-Tier1: 02/09/10 已补齐专属剧情 NPC（全 10 幕覆盖）——旧「无 NPC」断言退役。
+  // 09 的达里安本人仍是 Boss：npc_act09_aria 是旧友残影，不冲突。
   for (const act of [2, 9, 10]) {
     const prefix = `npc_act${String(act).padStart(2, '0')}_`;
-    assert.equal(ids.filter((id) => id.startsWith(prefix)).length, 0, `act ${act}: no npc by design`);
+    const def = NPC_REGISTRY[ids.filter((id) => id.startsWith(prefix))[0]];
+    assert.ok(def, `act ${act}: dedicated story npc present since V1-Tier1`);
   }
 });
 

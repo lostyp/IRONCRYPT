@@ -44,12 +44,16 @@ import {
   eliteAffixRangeForVolume,
   eliteScaleMult,
   eliteSpeedMult,
+  HUB_NPC_REGISTRY,
+  anyNpcDef,
+  hubNpcDef,
   NPC_REGISTRY,
   npcBubbleState,
   npcDef,
   rollEliteAffixes,
   type NpcDef,
 } from './entities/classes';
+import { hubNpcLine } from './hubStory';
 import {
   drawEliteHpBar,
   drawEliteNameplate,
@@ -2404,6 +2408,15 @@ export class GameEngine {
     this.clearDynamicEntities();
     this.hubGateCooldown = 0.6;
 
+    // V1-Tier1: 圣殿大厅 4 位常驻精绘剧情 NPC（仅 HUB；标题画面不摆放）。
+    // 坐标经过实测几何校验（HUB_NPC_REGISTRY 注释）：距全部可交互设施
+    // ≥ 80 世界单位，[E] 零遮挡；仅轻量对白，不进 cutscene。
+    if (targetMode === 'HUB') {
+      for (const hub of Object.values(HUB_NPC_REGISTRY)) {
+        this.spawnNpc(hub.id, hub.x, hub.y);
+      }
+    }
+
     const stats = computePlayerStats(this.meta); // hub: no build bonuses
     const starter = WEAPON_MAP[this.meta.equippedStarter] || WEAPON_MAP.rusty_revolver;
     const heroSec = WEAPON_MAP[stats.hero.secondaryWeaponId] || WEAPON_MAP.butchers_knife;
@@ -3548,8 +3561,27 @@ export class GameEngine {
 
     // E2 story npc: [E] near one triggers its cutscene via the bus (App wires
     // CutsceneDirector to 'cutscene:npc_interact')
+    // V1-Tier1: 圣殿常驻 NPC 优先分流 —— 轻量双语对白（按第一卷通关进度
+    // 分档），不进 cutscene、不暂停、零打断既有功能。
     const npc = this.findNearestNpc();
     if (npc && npc.npcId) {
+      const hub = hubNpcDef(npc.npcId);
+      if (hub) {
+        npc.bubble = '!';
+        npc.bubbleTimer = 0.8;
+        const zh = getLanguage() === 'zh';
+        const line = hubNpcLine(hub.id, {
+          vol1Cleared: this.meta.clearedActs.filter((a) => a >= 1 && a <= 10).length,
+          vol2Started: this.meta.clearedActs.some((a) => a >= 11),
+        });
+        gameBus.emit('hub:npc_talk', {
+          npcId: hub.id,
+          name: zh ? hub.name.zh : hub.name.en,
+          zh: line.zh,
+          en: line.en,
+        });
+        return;
+      }
       const def = npcDef(npc.npcId);
       if (def) {
         npc.bubble = '!';
@@ -4898,6 +4930,30 @@ export class GameEngine {
       boss_warden: { name: 'THE IRON WARDEN', hp: 520, speed: 68, radius: 24, isBoss: true },
       boss_archlich: { name: 'CRYO ARCHLICH', hp: 700, speed: 74, radius: 24, isBoss: true },
       boss_overlord: { name: 'CRIMSON OVERLORD', hp: 900, speed: 82, radius: 25, isBoss: true },
+      // V1-Tier1: 22 位精绘角色专属视觉键。NPC：无 AI/免伤，数值仅占位；
+      // Boss：hp/speed/radius 恒被 bossCatalog base 的 spawnOpts 覆盖
+      //（spawnBoss / spawnHiddenBoss / rush），isBoss 保证死亡结算走 Boss 链。
+      npc_vigil: { name: 'Vigil Wraith', hp: 64, speed: 0, radius: 12, isBoss: false },
+      npc_archivist: { name: 'Archivist Matthew', hp: 64, speed: 0, radius: 12, isBoss: false },
+      npc_quartermaster: { name: 'Quartermaster Wraith', hp: 64, speed: 0, radius: 12, isBoss: false },
+      npc_mera: { name: 'Mera', hp: 64, speed: 0, radius: 12, isBoss: false },
+      npc_kaelen: { name: 'Kaelen', hp: 64, speed: 0, radius: 12, isBoss: false },
+      npc_brokenshield: { name: 'Brokenshield', hp: 64, speed: 0, radius: 12, isBoss: false },
+      npc_courier: { name: "Aria's Courier", hp: 64, speed: 0, radius: 12, isBoss: false },
+      npc_darian_echo: { name: 'Darian (Echo)', hp: 64, speed: 0, radius: 12, isBoss: false },
+      npc_lampwright_talk: { name: 'Lampwright Silas', hp: 64, speed: 0, radius: 12, isBoss: false },
+      npc_blacksmith: { name: 'Tol the Blacksmith', hp: 64, speed: 0, radius: 12, isBoss: false },
+      npc_aria: { name: 'Aria (Echo)', hp: 64, speed: 0, radius: 12, isBoss: false },
+      npc_peddler: { name: 'Maude the Peddler', hp: 64, speed: 0, radius: 12, isBoss: false },
+      boss_act01_otto: { name: 'GATEWARDEN OTTO', hp: 500, speed: 58, radius: 22, isBoss: true },
+      boss_act02_twinfang: { name: 'TWINFANG', hp: 535, speed: 84, radius: 20, isBoss: true },
+      boss_act03_shade: { name: 'THE NAMELESS SHADE', hp: 570, speed: 62, radius: 21, isBoss: true },
+      boss_act04_rin: { name: 'WARDEN-CAPTAIN RIN', hp: 605, speed: 70, radius: 21, isBoss: true },
+      boss_act05_cagemaster: { name: 'CAGE-MASTER', hp: 640, speed: 34, radius: 23, isBoss: true },
+      boss_act06_hall: { name: 'HALL THE OATHBREAKER', hp: 675, speed: 56, radius: 24, isBoss: true },
+      boss_act07_deacon: { name: 'DEACON SILENCE', hp: 710, speed: 60, radius: 21, isBoss: true },
+      boss_act08_ironvisage: { name: 'IRON-VISAGE WARDEN', hp: 740, speed: 64, radius: 23, isBoss: true },
+      boss_act10_lampwright: { name: 'THE LAMPWRIGHT OF COLDTIDE', hp: 780, speed: 66, radius: 22, isBoss: true },
     };
 
     const cfg = configs[type];
@@ -5041,7 +5097,7 @@ export class GameEngine {
 
   /** Story npc (non-hostile): bubbles, [E] interact → cutscene (App wires). */
   public spawnNpc(npcId: string, x: number, y: number, roomId: number = 0): boolean {
-    const def: NpcDef | undefined = npcDef(npcId);
+    const def = anyNpcDef(npcId);
     if (!def) return false;
     const e = this.createEnemy(def.spriteBase as EnemyType, x, y, roomId, {
       entityClass: 'npc',
@@ -5068,7 +5124,7 @@ export class GameEngine {
         best = e;
       }
     }
-    const def = best ? npcDef(best.npcId!) : undefined;
+    const def = best ? anyNpcDef(best.npcId!) : undefined;
     return best && def && bestD <= def.interactRange ? best : null;
   }
 
@@ -5191,7 +5247,7 @@ export class GameEngine {
 
       // E2 story npc: non-hostile — no AI, no contact, bubble only
       if (e.entityClass === 'npc') {
-        const def = npcDef(e.npcId ?? '');
+        const def = anyNpcDef(e.npcId ?? '');
         if (def) {
           e.bubbleTimer = Math.max(0, (e.bubbleTimer ?? 0) - dt);
           const d = Math.hypot(this.player.x - e.x, this.player.y - e.y);
