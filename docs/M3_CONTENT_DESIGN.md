@@ -1,7 +1,7 @@
-# IRONCRYPT — M3 内容扩展与 30 幕战役设定（v2.1，30 幕叙事驱动）
+# IRONCRYPT — M3 内容扩展与 30 幕战役设定（v2.2，30 幕叙事驱动）
 
 > 2026-12-19 · jackey 起草（按 owner 拍板「30 幕叙事驱动」重写；配合 `docs/STORY_AND_PROGRESSION.md` v2）。
-> 变更：v0.1（9 层 / 3 幕）→ **v2.0（30 幕 / 3 卷；每幕 20–40 分钟；幕间剧情 CG + 2–3 战斗/事件段 + 幕 Boss + 幕尾剧情）**。
+> 变更：v0.1（9 层 / 3 幕）→ **v2.0（30 幕 / 3 卷；每幕 20–40 分钟；幕间剧情 CG + 3 战斗/事件段 + 幕 Boss + 幕尾剧情）** → v2.1（M3 词缀/隐藏 Boss 对齐）→ **v2.2（owner 2026-12-19 指示：单幕 3 幕段 × 7–9 房 = 21–27 房、战斗房 16–21 间、2–3 波 + 精英遭遇；实体四类区分普通怪 / 精英怪 / Boss / 剧情 NPC）**。
 > 范围：30 幕战役结构、30 幕敌人生态与 Boss 规划（26 中型幕 Boss + 3 卷末大 Boss + 3 隐藏 Boss）、10 把新武器、5 圣像 + 重铸熔炉/词缀、黑猫煤球 4 形态进化 + 局外赐福、每日挑战 16 因子、30 幕 CG/立绘需求清单与 SD 排产（§10–§11）、验收口径。M2 的 30 遗物/30 天赋/事件房/三选一/6 碎片/隐藏房/存档语义**全部复用**。
 
 ---
@@ -53,7 +53,8 @@
 
 - 现有 7 种常规敌人（`goblin_grunt / goblin_sniper / bone_knight / flame_imp / frost_mage / cursed_turret / slime_bomber` + `citadel_heavy`）按卷分配生态配色/等级变体：石墓=骷髅/潜行者/盾卫；霜窟=冰法/霜獒/水魂；黑曜堡=重甲/符文炮台/净化者。
 - **中型幕 Boss 26 个**（§3.2 表）：按 work1 `docs/ACT30_ENGINEERING_PLAN.md` §4 的 Boss 复用策略实现——**全部走现有 Boss 框架 + 数据驱动弹幕表（不加引擎分支）**；造型复用现有 `EnemyType`/现有 Boss 精灵换色/换武器/缩放，配 2–3 个数据驱动攻击模式 + 独立名称/图鉴条目。叙事上 26 个都有名字与机制，工程上可按「9 个核心新中 Boss 模板 × 每卷 2–3 个变体」落表；不强制新增 `EnemyType` 枚举（work1 按成本定）。
-- 每幕 3 段的 `rooms` 数：16–20 房（含 2–3 事件房、1 圣像、1 熔炉）；隐藏层 BOSS 幕另含 1 个镜前/守誓者之厅入口房间。
+- 每幕 3 幕段的 `rooms` 数（v2.2 扩容）：**21–27 房**（3 幕段 × 7–9 房；含 2–3 事件房、1 圣像、1 熔炉、1 宝箱）；其中 **战斗房 16–21 间**；每幕 1–2 次精英遭遇；隐藏层 BOSS 幕另含 1 个镜前/守誓者之厅入口房间。
+- 每幕战斗密度（v2.2）：战斗房 **2–3 波**（Act 01–03 为 2 波，随幕递增至 3 波），每波 **5–10 只**敌人（按幕/誓言缩放）；每幕 1 条环境词条（§2.2）；全部 30 幕合计约 540–660 间战斗房。配置落点建议 `ActFloorConfig`（`roomsPerFloor` 7–9、`combatRooms`、`waves` 2–3、`enemiesPerWave` 5–10、`eliteEncounters` 1–2、`hazard` 环境词条）；`campaign floors = 3` 统一（Act 01–30，Boss 在幕段 3）。
 - 弹幕表格式建议（work1 定）：每条 `{ actBossId, patterns: [{ id, phase: 1|2|3, telegraphMs, cooldownMs, kind: 'radial'|'fan'|'dash'|'summon'|'zone'|'beam'|'ring', count, speed, damage, tint }] }`，每中型 Boss 2–3 条（§3.2 表中「机制草案」即 pattern 清单）；3 大 Boss 与 3 隐藏 Boss 各 3 阶段 × ≥2 条。
 
 ### 3.2 Boss 总表（26 中型 + 3 大 Boss + 3 隐藏）
@@ -92,6 +93,21 @@
 | 30 | 无幕 Boss（终章试炼 = Boss Rush 入口） | — | 可选重战 3 大 Boss | 解锁誓约上限/NG+ |
 
 > 中型 Boss ID 在 work1 实现时可命名 `boss_act01_otto` … `boss_act28_evangel`（统一 `boss_actNN_<slug>`），写入 `campaign.actBossesDefeated`，不进 `bossesDefeated`（结局判定不变）。
+
+### 3.3 实体分类与识别（v2.2 · 普通怪 / 精英怪 / Boss / 剧情 NPC）
+
+> owner 2026-12-19 指示：NPC/敌人不能混称，四类实体必须在**数据、玩法、UI 名牌/血条、美术观感**上区分，同一帧 1920×1080 内一眼可辨。
+
+| 类别 | 数据/命名 | 玩法与数值 | 名牌/UI | 美术识别 |
+|---|---|---|---|---|
+| **普通怪 Normal** | `category:'enemy'`；沿用 `EnemyType`（`goblin_grunt`…`citadel_heavy`）+ 卷生态复色；美术键 `enemy_<type>_<volume>`（可选） | 常规血量/伤害；单个小血条；常规金币/魂；掉落入普通池 | 无名称或小号灰白名；细血条（≤头顶 1 行） | 基础精灵按卷配色（石墓骨白 / 霜窟冰蓝 / 黑曜暗红），无描边/光晕/放大 |
+| **精英怪 Elite** | `category:'elite'`、`rank:'elite'`；配置 `elite_<base>_<volume>`（复用同一 `EnemyType` 骨架，不改枚举）；计 `eliteKills`，不进 `bossesDefeated` | 血量 ×3–4、伤害 ×1.3–1.5；附 1 项精英词缀行为（护盾/吸血/召唤 2 小怪/冰爆/冲锋，数据驱动）；必掉额外金币 + 概率遗物/熔炉材料/灵魂宝石；每幕 1–2 次精英遭遇（精英房或事件伏击） | 名牌前缀「精英·<名>」；**金框/加粗血条** + 皇冠/骷髅小徽记；小地图金点 | 体型 ×1.2–1.4、**金色/暗红描边 + 底部光晕 / 专属粒子**；与普通怪同屏一眼可辨，但**不**使用 Boss 大血条/阶段条（不与 Boss 混淆） |
+| **Boss** | `category:'boss'`、`tier:'mid'|'large'|'hidden'`；ID `boss_actNN_*` / `boss_warden|archlich|overlord` / 隐藏 3 个；中型写 `actBossesDefeated`，大/隐藏写 `bossesDefeated` | 2–3 阶段；独立 Boss 房；专属弹幕表；击败进幕结算 | **顶部/底部专属大血条** + 阶段刻度 + 名称条 + 登场演出（标题卡/CG） | 现有 Boss 骨架换色/换武器/缩放 + 专属招式特效；不允许用普通怪尺寸冒充；隐藏 Boss 复用 3 张隐藏 CG |
+| **剧情 NPC Story NPC** | `category:'npc'`；美术键 `npc_<id>`（rig）与 `portrait_<id>`（立绘/对话）；数据在 `story` / `hub` 名册，**不在敌人池** | **非敌对**：不可被攻击/自动瞄准/范围技能选中，不造成接触伤害，不参与掉落；交互 `[E] 对话` 走 StoryOverlay / CutsceneDirector；固定站位（圣所/事件房/幕脚本），不可被推动 | 头顶**暖金/青色名牌** + 对话气泡图标（无血条、无等级框）；靠近显示 `[E] 对话` | 无武器/敌意姿态，轮廓与灯色偏暖；与普通怪/精英怪明显异色、异形；结局/幕尾关键 NPC 复用立绘 |
+
+- **代码数据字段建议（work1 定）**：实体目录加 `category: 'enemy'|'elite'|'boss'|'npc'`、精英/ Boss 加 `rank`/`tier`；渲染层按 `category` 切换血条/名牌/图标；`npcRigs.ts` 仅作动画骨架库，**不作为实体分类依据**。
+- **既有实体的归类**：`goblin_grunt/goblin_sniper/bone_knight/flame_imp/frost_mage/cursed_turret/slime_bomber/citadel_heavy` = 普通怪；`boss_warden/boss_archlich/boss_overlord` = Boss；`merchant_npc`、圣所商人、铁砧/军械库/档案台之魂、艾莉娅、凛、伊格尼斯、索恩等 = 剧情 NPC；`pet_cat`（煤球）与 `dummy` 为特殊非敌对单位（不计入敌人/NPC 池）。
+- **美术验收**：抽检 3 张同屏截图（普通怪+精英怪+剧情 NPC 同框、Boss 战、圣所 NPC 群），四类名牌/血条/描边/气泡互不混淆；未新增精灵资源（精英/Boss 用运行时描边、光晕、缩放、调色实现；如需追加精英专属 aura 图，走 PIL 管线）。
 
 ---
 
@@ -298,6 +314,8 @@
 | 主线脚本 | 约 120 脚本 / 1,100–1,300 行 zh+en | `npm test` 校验每幕 intro/outro 含 `cg` beat、事件 ID 唯一 |
 | 幕内事件 | 72 条（旧 45 改写 + 27 新增） | 每条 2–3 选择，触发点与旗标无冲突 |
 | 幕 Boss | 26 中型 + 3 大 + 3 隐藏 | 逐个可击败、图鉴有条目、大 Boss 3 阶段、隐藏可跳过 |
+| 战斗体量（v2.2） | 30 幕 × 3 幕段 × 7–9 房 = 21–27 房 / 幕；战斗房 16–21 间、2–3 波 × 5–10 敌、1–2 次精英遭遇/幕 | 30 幕主线实测老手 ≈10h / 一般 ≈20h（±15%）；`ActFloorConfig` 可调房数 |
+| 实体分类（v2.2） | 普通怪 / 精英怪 / Boss / 剧情 NPC 四类（`category` + 名牌/血条/描边/交互区分） | 同框截图一眼可辨；剧情 NPC 不可被攻击/瞄准；精英与 Boss 血条样式不混用 |
 | 新武器 | 10 把（共 20） | 每把独立机制可解锁；≥2 把质变 4 流派 |
 | 圣像/熔炉 | 5 圣像 + 3 操作 + 12 词缀（1/2 槽） | 每幕可见；数值受硬上限约束 |
 | 煤球 | 4 形态（3/6 级）+ 局外 5 级 | 4 流派有存在感；有独立外观/特效 |
@@ -311,6 +329,11 @@
 
 ## 13. 已定案（bigger 2026-12-19 评审拍板）+ 版本记录
 
+**v2.2（2026-12-19，owner 两条指示；待 bigger 评审/同步）**
+- 战斗体量扩容：30 幕 × 3 幕段 × 7–9 房 = **21–27 房/幕**（战斗房 16–21 间、2–3 波 × 5–10 敌、1–2 次精英遭遇/幕、1 条环境词条）；约 540–660 战斗房；`ActFloorConfig` 落地建议见 §3.1。
+- 实体分类：新增 **§3.3**，区分普通怪 `category:'enemy'` / 精英怪 `category:'elite', rank:'elite'` / Boss `category:'boss'`（mid·large·hidden）/ 剧情 NPC `category:'npc'`；规定数值、名牌/血条、美术识别、数据与命名约定（`npcRigs.ts` 仅作骨架库，不作分类依据）。
+- §11 验收表新增「战斗体量」「实体分类」两行。
+
 **v2.1（2026-12-19，bigger 有条件批准后对齐定稿；4 处工程契约对齐已写入）**
 - 词缀池对齐 M3-A 拍板：**12 条（8 通用 + 4 武器族），槽位 Common/Rare 1 槽、Epic/Legendary 2 槽**（§5）。
 - 立绘输出统一 `public/assets/story/`（不新建 `portraits/`）；隐藏脚本 ID `hidden_pale_mirror`、清 F5?/F6? 痕迹在 `STORY_AND_PROGRESSION.md` v2.1 已改。
@@ -318,7 +341,7 @@
 
 **已拍板（不再待确认）**
 1. **26 中型 Boss 形态**：批准「现有 Boss 框架 + 数据驱动弹幕表（`bossCatalog/bossPatterns`）+ 现有 `EnemyType` 精英配色/尺寸变体」，最多按需补 ≤4 个新通用骨架，绝不为 26 个中 Boss 写独立引擎分支。
-2. **单幕房数与死亡重试 Build 策略**：批准单幕 2–3 段 / 16–20 房（实测微调时长）；死亡重试 **层/Boss 重试保留本幕 `BuildSnapshot`（层前快照恢复）**；跨幕清空临时天赋但圣所带出 2–3 件 `heritageRelics`；`seenScripts`/flags/Meta 永久不回退。
+2. **单幕房数与死亡重试 Build 策略**：批准单幕 2–3 段 / 16–20 房（实测微调时长；**v2.2 按 owner 2026-12-19 指示扩容为 3 幕段 × 7–9 房 = 21–27 房、战斗房 16–21 间、2–3 波 + 1–2 精英遭遇，并明确普通怪/精英怪/Boss/剧情 NPC 四类区分，见 §3.3 与 §13 v2.2**）；死亡重试 **层/Boss 重试保留本幕 `BuildSnapshot`（层前快照恢复）**；跨幕清空临时天赋但圣所带出 2–3 件 `heritageRelics`；`seenScripts`/flags/Meta 永久不回退。
 3. **`campaign` v4 schema**：`currentAct / maxUnlockedAct / clearedActs: number[] / heritageRelics: string[]` + 叙事可选增量（`actBossesDefeated / ariaSaved / throneOffer / actStartedAt / actBestSeconds`）；删 `beaconChoice`，统一 `storyFlags.hasBeacon / hasDarianBlessing` 为唯一数据源。
 4. **Act 30「终章试炼」**：统一并入 **Boss Rush 3 档入口**（通关 Act 29 后在圣所与 Act 30 尾声同入口开放），不做两套重复模式。
 5. **每日挑战**：**通关 Act 03（圣所首变）即开放**；M3 落本地 30 天榜 + `LeaderboardProvider`，M5 接 Steam 排行榜。
