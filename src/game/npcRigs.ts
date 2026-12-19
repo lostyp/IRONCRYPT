@@ -1367,9 +1367,9 @@ function storyNpcSpec(opts: StoryNpcOpts = {}): SpriteRigSpec {
   const parts: Array<{ id: string; rect: PartRect }> = [];
   if (back) parts.push(back);
   parts.push(
-    { id: 'legs', rect: { x: 0.30, y: 0.70, w: 0.40, h: 0.30, px: 0.50, py: 0.74 } },
-    { id: 'torso', rect: { x: 0.24, y: 0.34, w: 0.52, h: 0.40, px: 0.50, py: 0.52 } },
-    { id: 'head', rect: { x: 0.30, y: 0.0, w: 0.40, h: 0.34, px: 0.50, py: 0.30 } },
+    { id: 'legs', rect: { x: 0.12, y: 0.70, w: 0.76, h: 0.30, px: 0.50, py: 0.76 } },
+    { id: 'torso', rect: { x: 0.04, y: 0.33, w: 0.92, h: 0.40, px: 0.50, py: 0.52 } },
+    { id: 'head', rect: { x: 0.12, y: 0.0, w: 0.76, h: 0.36, px: 0.50, py: 0.30 } },
   );
   if (prop) parts.push(prop);
   return {
@@ -1379,13 +1379,15 @@ function storyNpcSpec(opts: StoryNpcOpts = {}): SpriteRigSpec {
     pose: (clip, i, n) => {
       const p = (i / n) * RIG_TAU;
       const s = Math.sin(p);
+      // Calm, natural idle: gentle breathing amplitudes (no 6x-driven jitter
+      // on top — see renderArticulatedEnemy idle cadence note).
       const idle: Record<string, PartPose | undefined> = {
-        torso: { dy: s * 0.018 },
-        head: { dy: s * 0.026, rot: s * 0.035 },
-        legs: { sy: 1 - Math.max(0, s) * 0.012 },
+        torso: { dy: s * 0.008 },
+        head: { dy: s * 0.012, rot: s * 0.014 },
+        legs: { sy: 1 - Math.max(0, s) * 0.006 },
       };
-      if (back) idle[back.id] = { rot: s * 0.05, sx: 1 + s * 0.02 };
-      if (prop) idle[prop.id] = { rot: s * 0.045, dy: s * 0.012 };
+      if (back) idle[back.id] = { rot: s * 0.025, sx: 1 + s * 0.02 };
+      if (prop) idle[prop.id] = { rot: s * 0.022, dy: s * 0.007 };
       if (clip === 'idle') return idle;
       if (clip === 'walk') {
         const liftL = Math.max(0, Math.cos(p));
@@ -2169,6 +2171,23 @@ export function renderArticulatedDummy(
   );
 }
 
+/** Deterministic djb2-style string hash for per-entity idle phase staggering. */
+function stableIdHash(id: string): number {
+  let h = 5381;
+  for (let i = 0; i < id.length; i++) {
+    h = ((h << 5) + h + id.charCodeAt(i)) | 0;
+  }
+  return Math.abs(h);
+}
+
+/**
+ * Static per-entity idle phase offset (0..3.663s). Same-screen rigs start
+ * their breathing cycle at different points without any rate change.
+ */
+function idlePhaseOffset(entityId: number): number {
+  return (stableIdHash(String(entityId)) % 100) * 0.037;
+}
+
 /** Main unified multi-frame sprite renderer for all standard, Vol 1 90-mob, and boss sprites */
 export function renderArticulatedEnemy(ctx: CanvasRenderingContext2D, e: EnemyEntity, worldTime: number): void {
   const vol1Def = e.mobId ? VOL1_MOB_BY_ID[e.mobId] : undefined;
@@ -2203,8 +2222,18 @@ export function renderArticulatedEnemy(ctx: CanvasRenderingContext2D, e: EnemyEn
     frameIdx = Math.floor(norm * atlas.clips.walk.length);
   } else {
     clip = 'idle';
-    const fps = e.isBoss ? 5.2 : 5.8;
-    frameIdx = Math.floor((worldTime + e.animTime) * fps) % atlas.clips.idle.length;
+    // Idle cadence: e.animTime is engine-internal bookkeeping advanced at 6x
+    // speed (engine.ts updateEnemies), so it must NEVER feed the idle frame
+    // index — mixing it in made idle run at (1+6)*fps ≈ 40fps (the reported
+    // high-frequency jitter). Derive the index from worldTime alone at a
+    // calm, class-tiered rate, plus a static phase offset hashed from e.id
+    // so same-screen NPCs breathe out of step without speeding up.
+    //   story npc 2.2fps (4 frames ≈ 1.82s per breathing cycle)
+    //   boss      3.8fps (heavy, stately)
+    //   mob/elite 4.4fps (lively but not hyperactive)
+    const fps = e.entityClass === 'npc' ? 2.2 : e.isBoss ? 3.8 : 4.4;
+    frameIdx =
+      Math.floor((worldTime + idlePhaseOffset(e.id)) * fps) % atlas.clips.idle.length;
   }
 
   const frame = atlas.clips[clip][frameIdx];
