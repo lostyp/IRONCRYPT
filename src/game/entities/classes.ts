@@ -13,6 +13,7 @@
 
 import type { EntityClass } from '../types';
 import type { LocalizedText } from '../story/types';
+import type { VolumeId } from '../campaign/actMachine';
 
 export type { EntityClass };
 
@@ -37,7 +38,9 @@ export interface EliteAffixDef {
 }
 
 /**
- * Strong-affix pool — exactly 6 entries (docs v2.2: elites roll 4–6 affixes).
+ * Strong-affix pool — exactly 6 entries (docs v2.2 balance pass E2-b:
+ * the pool stays 6 affixes, but each elite ROLLS only 1–2 of them so a
+ * single elite never stacks 5–6 multipliers at once).
  * Kept aggressive but simple so the engine executes each with one hook.
  */
 export const ELITE_AFFIXES: EliteAffixDef[] = [
@@ -84,10 +87,29 @@ export const ELITE_AFFIX_BY_ID: Record<string, EliteAffixDef> = Object.fromEntri
 );
 
 /**
- * Roll an elite's affixes: between `min` (4) and `max` (6) distinct affixes,
- * shuffled from the pool. Deterministic under the injected rng (tests).
+ * E2-b balance: affix-count range per campaign volume. 卷一 elites always
+ * roll exactly 1 affix, 卷二 1–2, 卷三 always 2 (classic dungeon runs use
+ * the default 1–2). Total distinct pool is unchanged (6).
  */
-export function rollEliteAffixes(rng: () => number = Math.random, min = 4, max = 6): string[] {
+export function eliteAffixRangeForVolume(volume?: VolumeId | null): { min: number; max: number } {
+  switch (volume) {
+    case 'catacombs':
+      return { min: 1, max: 1 };
+    case 'frost':
+      return { min: 1, max: 2 };
+    case 'citadel':
+      return { min: 2, max: 2 };
+    default:
+      return { min: 1, max: 2 };
+  }
+}
+
+/**
+ * Roll an elite's affixes: between `min` (default 1) and `max` (default 2)
+ * distinct affixes, shuffled from the pool. Deterministic under the injected
+ * rng (tests).
+ */
+export function rollEliteAffixes(rng: () => number = Math.random, min = 1, max = 2): string[] {
   const pool = [...ELITE_AFFIXES.map((a) => a.id)];
   // Fisher–Yates with the injected rng
   for (let i = pool.length - 1; i > 0; i--) {

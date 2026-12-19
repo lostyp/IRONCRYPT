@@ -1,12 +1,14 @@
 /**
- * IRONCRYPT E2-a — entity classes (elite / npc) tests.
- * (a) elite affix roll: 4–6 distinct affixes, deterministic under rng
+ * IRONCRYPT E2-a / E2-b — entity classes (elite / npc) tests.
+ * (a) elite affix roll: 1–2 distinct affixes from the 6-affix pool, with the
+ *     per-volume table (卷一 1 / 卷二 1–2 / 卷三 2), deterministic under rng
  * (b) numeric mults (hp/speed/DR/lifesteal/barrage/enrage) + scale 1.25–1.35×
  * (c) npc registry integrity + bubble state machine
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  eliteAffixRangeForVolume,
   ELITE_AFFIXES,
   eliteDamageTakenMult,
   eliteEnrageBelow,
@@ -24,14 +26,36 @@ import { ACT_SCRIPTS } from '../src/game/story/acts';
 
 /* --------------------------- (a) affix rolling --------------------------- */
 
-test('rollEliteAffixes — 4–6 distinct affixes from the 6-affix pool', () => {
+test('rollEliteAffixes — 1–2 distinct affixes from the 6-affix pool (E2-b balance)', () => {
   const poolIds = new Set(ELITE_AFFIXES.map((a) => a.id));
   assert.equal(ELITE_AFFIXES.length, 6, 'docs v2.2: exactly 6 strong affixes');
   for (let i = 0; i < 60; i++) {
     const rolled = rollEliteAffixes();
-    assert.ok(rolled.length >= 4 && rolled.length <= 6, `count ${rolled.length} ∈ [4,6]`);
+    assert.ok(rolled.length >= 1 && rolled.length <= 2, `count ${rolled.length} ∈ [1,2]`);
     assert.equal(new Set(rolled).size, rolled.length, 'no duplicates');
     for (const id of rolled) assert.ok(poolIds.has(id));
+  }
+});
+
+test('eliteAffixRangeForVolume — Vol I 1 affix, Vol II 1–2, Vol III 2; non-campaign defaults 1–2', () => {
+  assert.deepEqual(eliteAffixRangeForVolume('catacombs'), { min: 1, max: 1 });
+  assert.deepEqual(eliteAffixRangeForVolume('frost'), { min: 1, max: 2 });
+  assert.deepEqual(eliteAffixRangeForVolume('citadel'), { min: 2, max: 2 });
+  assert.deepEqual(eliteAffixRangeForVolume(undefined), { min: 1, max: 2 });
+  assert.deepEqual(eliteAffixRangeForVolume(null), { min: 1, max: 2 });
+
+  // 卷一: always exactly 1; 卷三: always exactly 2
+  for (let i = 0; i < 30; i++) {
+    const [minV1, maxV1] = [eliteAffixRangeForVolume('catacombs').min, eliteAffixRangeForVolume('catacombs').max];
+    assert.equal(rollEliteAffixes(Math.random, minV1, maxV1).length, 1, 'Vol I elite rolls exactly 1 affix');
+    const [minV3, maxV3] = [eliteAffixRangeForVolume('citadel').min, eliteAffixRangeForVolume('citadel').max];
+    assert.equal(rollEliteAffixes(Math.random, minV3, maxV3).length, 2, 'Vol III elite rolls exactly 2 affixes');
+  }
+  // 卷二: 1–2
+  for (let i = 0; i < 30; i++) {
+    const { min, max } = eliteAffixRangeForVolume('frost');
+    const n = rollEliteAffixes(Math.random, min, max).length;
+    assert.ok(n >= 1 && n <= 2, `Vol II count ${n} ∈ [1,2]`);
   }
 });
 

@@ -15,8 +15,10 @@ import {
   eliteExtraBullets,
   eliteHpMult,
   eliteNameplate,
+  eliteAffixRangeForVolume,
   eliteScaleMult,
   eliteSpeedMult,
+  NPC_REGISTRY,
   npcBubbleState,
   npcDef,
   rollEliteAffixes,
@@ -529,6 +531,11 @@ export class GameEngine {
     return this.campaignAct !== null;
   }
 
+  /** Current campaign act (null outside campaign runs). App reads it for cutscene triggers. */
+  public get currentCampaignAct(): number | null {
+    return this.campaignAct;
+  }
+
   /**
    * Enter a campaign act (App: Continue Campaign / Act Select). Applies
    * heritage relics to the run build, resets run counters, emits
@@ -658,6 +665,18 @@ export class GameEngine {
 
     // E1-b segment snapshot: lossless build restore for same-act death retry
     this.build.markSegmentSnapshot(act, segment);
+
+    // E2 story npc: acts with a registered npc spawn it beside the segment-1
+    // start point (bubble '…'/'!', [E] → 'cutscene:npc_interact'; App wires
+    // that to the CutsceneDirector).
+    if (segment === 1) {
+      const npcId = `npc_act${String(act).padStart(2, '0')}_`;
+      const registered = Object.keys(NPC_REGISTRY).find((id) => id.startsWith(npcId));
+      if (registered) {
+        this.spawnNpc(registered, this.floor.spawnX + 52, this.floor.spawnY - 14);
+      }
+    }
+
     gameBus.emit('campaign:segment_entered', { act, segment });
 
     this.showBanner(
@@ -2487,9 +2506,13 @@ export class GameEngine {
 
   /* ----------------- E2 entity classes: elite / npc mounts ----------------- */
 
-  /** Elite variant: 1.25–1.35× scale, 4–6 strong affixes, gold visuals. */
+  /** Elite variant: 1.25–1.35× scale, volume-based 1–2 strong affixes (E2-b), gold visuals. */
   private spawnElite(type: EnemyType, x: number, y: number, roomId: number): EnemyEntity {
-    const affixes = rollEliteAffixes();
+    // E2-b balance: 卷一 elites roll 1 affix, 卷二 1–2, 卷三 2; classic
+    // dungeon runs (no campaign act) use the default 1–2 range.
+    const volume = this.campaignAct !== null ? actConfig(this.campaignAct)?.volume : undefined;
+    const { min, max } = eliteAffixRangeForVolume(volume);
+    const affixes = rollEliteAffixes(Math.random, min, max);
     const e = this.createEnemy(type, x, y, roomId, {
       entityClass: 'elite',
       affixes,
@@ -3873,6 +3896,20 @@ export class GameEngine {
     this.player.x = (room.tx + room.tw / 2) * TILE_SIZE;
     this.player.y = (room.ty + room.th / 2) * TILE_SIZE;
     return true;
+  }
+
+  /** E2 dev: spawn an elite at the player (screenshot / QA hook, DEV only). */
+  public devSpawnEliteAtPlayer(type: EnemyType = 'bone_knight'): boolean {
+    const room = this.getRoomContaining(this.player.x, this.player.y);
+    if (!room) return false;
+    this.spawnElite(type, this.player.x + 64, this.player.y - 12, room.id);
+    this.emitHud();
+    return true;
+  }
+
+  /** E2 dev: spawn a story npc near the player (screenshot / QA hook, DEV only). */
+  public devSpawnNpcAtPlayer(npcId: string = 'npc_act01_vigil'): boolean {
+    return this.spawnNpc(npcId, this.player.x + 76, this.player.y + 10);
   }
 
   /** Floor id in 'act-level' form (docs §2.2): index 0 → '1-1', 8 → '3-3'. */

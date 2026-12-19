@@ -4,9 +4,19 @@ import { getHeroDef, HEROES, WEAPONS } from '../game/data';
 import { LANGUAGES, useI18n } from '../game/i18n';
 import { getHeroPortraitDataUrl } from '../game/sprites';
 import { HeroId, MetaProgress } from '../game/types';
+import { CampaignSelectModal } from './CampaignSelectModal';
+import type { CampaignState } from '../game/campaign/actMachine';
 
 interface TitleScreenProps {
   meta: MetaProgress;
+  /** E2-b campaign select (30 acts + heritage relic loadout). */
+  campaign: CampaignState;
+  actBestSeconds?: Record<number, number>;
+  availableRelicIds: string[];
+  campaignSelectOpen: boolean;
+  onToggleCampaignSelect(): void;
+  onSelectCampaignAct(act: number): void;
+  onUpdateHeritage(relicIds: string[]): void;
   onSelectHero: (heroId: HeroId) => void;
   onStartRun: () => void;
   onEnterHub: () => void;
@@ -14,6 +24,13 @@ interface TitleScreenProps {
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({
   meta,
+  campaign,
+  actBestSeconds,
+  availableRelicIds,
+  campaignSelectOpen,
+  onToggleCampaignSelect,
+  onSelectCampaignAct,
+  onUpdateHeritage,
   onSelectHero,
   onStartRun,
   onEnterHub,
@@ -24,6 +41,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Campaign select owns the keyboard while open (its own capture-phase
+      // handler drives act grid / relic slots / launch).
+      if (campaignSelectOpen) return;
       if (e.code === 'Enter') {
         e.preventDefault();
         onStartRun();
@@ -38,7 +58,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activeHero.id, onSelectHero, onStartRun]);
+  }, [activeHero.id, onSelectHero, onStartRun, campaignSelectOpen]);
 
   return (
     <div className="fixed inset-0 z-20 flex flex-col items-center justify-between px-4 sm:px-6 py-5 sm:py-7 pointer-events-none overflow-y-auto">
@@ -247,6 +267,15 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             {tf('title.startRunAs', { hero: activeHeroLoc.name })}
           </button>
           <button
+            onClick={() => {
+              audio.uiClick();
+              onToggleCampaignSelect();
+            }}
+            className="pixel-btn bg-[#5a3e28] hover:bg-[#7a5636] text-[#fde047] font-pixel-display text-xs px-6 py-3.5 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-[#fde047]"
+          >
+            {lang === 'zh' ? '战役模式 · 30 幕' : 'CAMPAIGN · 30 ACTS'}
+          </button>
+          <button
             onClick={onEnterHub}
             className="pixel-btn bg-[#2b303c] hover:bg-[#383f4f] text-[#f1f5f9] font-pixel-display text-xs px-6 py-3.5 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-[#38bdf8]"
           >
@@ -259,6 +288,22 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       <div className="text-[11px] text-[#94a3b8] tracking-wide text-center font-pixel-ui">
         {t('title.controls')}
       </div>
+
+      {/* E2-b campaign select: 30-act grid + heritage relic loadout (v4 meta) */}
+      {campaignSelectOpen && (
+        <CampaignSelectModal
+          campaign={campaign}
+          lang={lang}
+          availableRelicIds={availableRelicIds}
+          actBestSeconds={actBestSeconds}
+          onSelectAct={onSelectCampaignAct}
+          onUpdateHeritage={onUpdateHeritage}
+          onClose={() => {
+            audio.uiClick();
+            onToggleCampaignSelect();
+          }}
+        />
+      )}
     </div>
   );
 };

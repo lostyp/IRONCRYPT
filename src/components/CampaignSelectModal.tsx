@@ -135,7 +135,14 @@ export const CampaignSelectModal: React.FC<CampaignSelectModalProps> = ({
   );
   const selectedBundle = BUNDLE_BY_ACT[selectedConfig.act];
   const selectedUnlocked = selectedConfig.act <= maxUnlocked;
-  const slotCap = heritageSlots(selectedConfig.act);
+  const activeSlotCap = heritageSlots(selectedConfig.act);
+  const validSavedCount = useMemo(
+    () => campaign.heritageRelics.filter((id) => Boolean(RELIC_BY_ID[id])).length,
+    [campaign.heritageRelics],
+  );
+  // Preserve full unlocked heritage capacity (up to 3 in Vol II+) so viewing a
+  // Vol I act never silently trims the saved 3rd relic slot.
+  const editSlotCap = Math.max(heritageSlots(maxUnlocked), Math.min(3, validSavedCount));
 
   const uniqueAvailableRelics = useMemo<RelicDef[]>(() => {
     const seen = new Set<string>();
@@ -150,8 +157,8 @@ export const CampaignSelectModal: React.FC<CampaignSelectModalProps> = ({
   }, [availableRelicIds]);
 
   const equippedRelics = useMemo<string[]>(
-    () => campaign.heritageRelics.filter((id) => Boolean(RELIC_BY_ID[id])).slice(0, slotCap),
-    [campaign.heritageRelics, slotCap],
+    () => campaign.heritageRelics.filter((id) => Boolean(RELIC_BY_ID[id])).slice(0, editSlotCap),
+    [campaign.heritageRelics, editSlotCap],
   );
   const equippedSet = useMemo(() => new Set(equippedRelics), [equippedRelics]);
 
@@ -216,14 +223,14 @@ export const CampaignSelectModal: React.FC<CampaignSelectModalProps> = ({
         onUpdateHeritage(equippedRelics.filter((id) => id !== relicId));
         return;
       }
-      if (equippedRelics.length < slotCap) {
+      if (equippedRelics.length < editSlotCap) {
         onUpdateHeritage([...equippedRelics, relicId]);
       } else {
         // Replace oldest equipped slot for effortless 1-click / gamepad swapping
         onUpdateHeritage([...equippedRelics.slice(1), relicId]);
       }
     },
-    [equippedRelics, equippedSet, slotCap, onUpdateHeritage],
+    [equippedRelics, equippedSet, editSlotCap, onUpdateHeritage],
   );
 
   const handleClearSlot = useCallback(
@@ -273,10 +280,20 @@ export const CampaignSelectModal: React.FC<CampaignSelectModalProps> = ({
           cycleVolume(1);
           break;
         case 'Enter':
-        case ' ':
+        case ' ': {
+          const activeEl = document.activeElement;
+          const isNonActControl =
+            activeEl instanceof HTMLElement &&
+            Boolean(activeEl.closest('button, [role="tab"], [role="button"], a, input, select')) &&
+            activeEl.dataset.actCard !== 'true';
+          if (isNonActControl) {
+            // Let native button activation run for relic slots, relic pool, volume tabs, CTA, and close.
+            return;
+          }
           e.preventDefault();
           handleLaunch();
           break;
+        }
         default:
           break;
       }
@@ -447,6 +464,7 @@ export const CampaignSelectModal: React.FC<CampaignSelectModalProps> = ({
               <button
                 key={actNum}
                 type="button"
+                data-act-card="true"
                 onClick={() => {
                   audio.uiClick();
                   setSelectedAct(actNum);
@@ -577,8 +595,8 @@ export const CampaignSelectModal: React.FC<CampaignSelectModalProps> = ({
               <span className="text-[#475569]">·</span>
               <span className="text-[#fde047]">
                 {isZh
-                  ? `继承槽：${slotCap} 格`
-                  : `Heritage Slots: ${slotCap}`}
+                  ? `本幕生效继承槽：${activeSlotCap} 格`
+                  : `Active Heritage Slots: ${activeSlotCap}`}
               </span>
               {selectedBest && (
                 <>
@@ -623,9 +641,13 @@ export const CampaignSelectModal: React.FC<CampaignSelectModalProps> = ({
                 {isZh ? '遗物继承槽 · HERITAGE LOADOUT' : 'HERITAGE LOADOUT'}
               </span>
               <span className="font-pixel-ui text-[11px] text-[#94a3b8] tabular-nums">
-                {isZh
-                  ? `已装备 ${equippedRelics.length} / ${slotCap}（卷二起升至 3 槽）`
-                  : `Equipped ${equippedRelics.length} / ${slotCap} (3 slots from Vol II)`}
+                {editSlotCap > activeSlotCap
+                  ? isZh
+                    ? `已装备 ${equippedRelics.length} / ${editSlotCap}（卷一幕次仅生效前 ${activeSlotCap} 槽，第 3 槽保留不删）`
+                    : `Equipped ${equippedRelics.length} / ${editSlotCap} (Vol I uses first ${activeSlotCap}; slot 3 preserved)`
+                  : isZh
+                    ? `已装备 ${equippedRelics.length} / ${editSlotCap}（卷二起升至 3 槽）`
+                    : `Equipped ${equippedRelics.length} / ${editSlotCap} (3 slots from Vol II)`}
               </span>
             </div>
 
@@ -644,11 +666,12 @@ export const CampaignSelectModal: React.FC<CampaignSelectModalProps> = ({
           </div>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-            {/* Active Equipped Slots (2 or 3) */}
+            {/* Active Equipped Slots (editSlotCap = 2 or 3; slot 3 dimmed on Vol I acts) */}
             <div className="flex items-center gap-2 shrink-0 pr-2 sm:border-r-2 border-[#090a0f]">
-              {Array.from({ length: slotCap }).map((_, slotIdx) => {
+              {Array.from({ length: editSlotCap }).map((_, slotIdx) => {
                 const rid = equippedRelics[slotIdx];
                 const def = rid ? RELIC_BY_ID[rid] : undefined;
+                const inactiveInAct = slotIdx >= activeSlotCap;
                 return (
                   <button
                     key={slotIdx}
@@ -658,17 +681,29 @@ export const CampaignSelectModal: React.FC<CampaignSelectModalProps> = ({
                     onMouseEnter={() => def && setHoveredRelicId(def.id)}
                     title={
                       def
-                        ? isZh
-                          ? `点击卸下：${def.name.zh}`
-                          : `Click to unequip: ${def.name.en}`
-                        : isZh
-                          ? `继承槽 ${slotIdx + 1}（空）`
-                          : `Heritage Slot ${slotIdx + 1} (Empty)`
+                        ? inactiveInAct
+                          ? isZh
+                            ? `${def.name.zh}（卷一幕次不生效，已保留供卷二+使用；点击卸下）`
+                            : `${def.name.en} (inactive in Vol I, preserved for Vol II+; click to unequip)`
+                          : isZh
+                            ? `点击卸下：${def.name.zh}`
+                            : `Click to unequip: ${def.name.en}`
+                        : inactiveInAct
+                          ? isZh
+                            ? `继承槽 ${slotIdx + 1}（卷一幕次不生效）`
+                            : `Heritage Slot ${slotIdx + 1} (inactive in Vol I)`
+                          : isZh
+                            ? `继承槽 ${slotIdx + 1}（空）`
+                            : `Heritage Slot ${slotIdx + 1} (Empty)`
                     }
                     className={`relative w-16 h-16 flex items-center justify-center shrink-0 overflow-hidden ${
                       def
-                        ? 'weapon-slot-active cursor-pointer'
-                        : 'bg-[#111520] border-2 border-dashed border-[#334155] cursor-default'
+                        ? inactiveInAct
+                          ? 'pixel-frame-dark border-[#475569] opacity-55 grayscale cursor-pointer'
+                          : 'weapon-slot-active cursor-pointer'
+                        : inactiveInAct
+                          ? 'bg-[#0f131d] border-2 border-dashed border-[#334155] opacity-45 cursor-default'
+                          : 'bg-[#111520] border-2 border-dashed border-[#334155] cursor-default'
                     }`}
                   >
                     {def ? (
@@ -688,11 +723,23 @@ export const CampaignSelectModal: React.FC<CampaignSelectModalProps> = ({
                         <span className="absolute top-0.5 right-0.5 px-1 text-[8px] font-pixel-display bg-black/80 text-[#fca5a5] leading-tight">
                           ×
                         </span>
+                        {inactiveInAct && (
+                          <span className="absolute inset-x-0 bottom-0 py-0.5 text-[7px] font-pixel-display bg-black/85 text-[#94a3b8] text-center leading-tight">
+                            {isZh ? '卷一不生效' : 'Vol I off'}
+                          </span>
+                        )}
                       </>
                     ) : (
-                      <span className="font-pixel-display text-[9px] text-[#475569]">
-                        {slotIdx + 1}
-                      </span>
+                      <div className="flex flex-col items-center gap-0.5">
+                        <span className="font-pixel-display text-[9px] text-[#475569]">
+                          {slotIdx + 1}
+                        </span>
+                        {inactiveInAct && (
+                          <span className="text-[7px] font-pixel-ui text-[#64748b] leading-none">
+                            {isZh ? '卷一禁用' : 'Vol I off'}
+                          </span>
+                        )}
+                      </div>
                     )}
                   </button>
                 );

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CodexModal } from './components/CodexModal';
+import { CutsceneOverlay } from './components/CutsceneOverlay';
 import { GameHud } from './components/GameHud';
 import { HubModals } from './components/HubModals';
 import { FloorMapModal, PauseModal, RunSummaryModal } from './components/Overlays';
@@ -7,9 +8,12 @@ import { PerkChoiceModal } from './components/PerkChoiceModal';
 import { StoryOverlay } from './components/StoryOverlay';
 import { TitleScreen } from './components/TitleScreen';
 import { audio } from './game/audio';
+import { RELICS } from './game/build/relics';
 import { loadMetaProgress, saveMetaProgress } from './game/data';
 import { GameEngine } from './game/engine';
 import { gameBus } from './game/events/gameBus';
+import { CutsceneDirector, type CutsceneState } from './game/cutscene/director';
+import type { ActTrigger } from './game/cutscene/types';
 import { EventOverlay } from './components/EventOverlay';
 import { EVENTS_BY_ACT, type StoryEventChoice, type StoryEventDef } from './game/story/events';
 import { subscribeLanguage, useI18n } from './game/i18n';
@@ -17,6 +21,7 @@ import { StoryManager, type StoryRuntimeState } from './game/story/storyManager'
 import { onAssetsLoaded, preloadGameAssets } from './game/sprites';
 import type { PerkOffer } from './game/build/buildManager';
 import { GameScreen, HeroId, HubModalType, HudSnapshot, MetaProgress, RoomType, RunSummary } from './game/types';
+import { useMemo } from 'react';
 
 export default function App() {
   const { lang } = useI18n();
@@ -49,6 +54,22 @@ export default function App() {
   storyStateRef.current = storyState;
   const [activeEvent, setActiveEvent] = useState<StoryEventDef | null>(null);
 
+  /** E2-b: CutsceneDirector runtime state (three-mode CutsceneOverlay). */
+  const [cutsceneState, setCutsceneState] = useState<CutsceneState>(() => ({
+    activeScript: null,
+    beatIndex: 0,
+    phase: 'idle',
+    history: [],
+    selectedChoice: 0,
+    holdRemainingMs: null,
+  }));
+  const cutsceneRef = useRef<CutsceneDirector | null>(null);
+  /** Mutex gate: BuildManager perk 3-choice open → cutscene starts queue up. */
+  const perkOpenRef = useRef<boolean>(false);
+  /** E2-b: title-screen campaign select (30 acts + heritage loadout). */
+  const [campaignSelectOpen, setCampaignSelectOpen] = useState<boolean>(false);
+  const availableRelicIds = useMemo(() => RELICS.map((r) => r.id), []);
+
   const screenRef = useRef<GameScreen>(screen);
   screenRef.current = screen;
 
@@ -66,6 +87,34 @@ export default function App() {
     saveMetaProgress(next);
     engineRef.current?.updateMeta(next);
   }, []);
+
+  /** E2-b: heritage relic loadout edits from the title campaign select (v4 meta). */
+  const handleUpdateHeritage = useCallback(
+    (relicIds: string[]) => {
+      handleMetaUpdate({ ...metaRef.current, heritageRelics: relicIds });
+    },
+    [handleMetaUpdate],
+  );
+
+  /** E2-b: launch a campaign act from the title campaign select. */
+  const handleStartCampaignAct = useCallback((act: number) => {
+    setCampaignSelectOpen(false);
+    setHubModal(null);
+    setMapOpen(false);
+    setRunSummary(null);
+    setPerkOffer(null);
+    setActiveEvent(null);
+    lastActiveScreenRef.current = 'PLAYING';
+    setScreen('PLAYING');
+    engineRef.current?.startCampaignAct(act, metaRef.current.heritageRelics);
+  }, []);
+
+  /** Cutscene ↔ BuildManager mutex: when the perk 3-choice closes, release
+   * the director gate so queued cutscene starts fire. */
+  useEffect(() => {
+    perkOpenRef.current = perkOffer !== null;
+    if (!perkOffer) cutsceneRef.current?.notifyGateReleased();
+  }, [perkOffer]);
 
   const handleSelectHero = useCallback(
     (heroId: HeroId) => {
@@ -175,7 +224,73 @@ export default function App() {
     const unsubStory = storyManager.subscribe(setStoryState);
     storyManagerRef.current = storyManager;
 
-    // DEV-only M2 screenshot/debug hooks (stripped from production builds).
+    // E2-b CutsceneDirector: three-mode act cutscenes (CutsceneOverlay).
+    // Pause rides the engine's named 'cutscene' stack; the gate defers starts
+    // while a BuildManager perk 3-choice is open (queue → notifyGateReleased).
+    const cutsceneDirector = new CutsceneDirector({
+      getMeta: () => metaRef.current,
+      commitMeta: (next) => {
+        const full = next as MetaProgress;
+        metaRef.current = full; // sync BEFORE re-render — choose()/finish() read it right after
+        setMeta(full);
+        saveMetaProgress(full);
+        engineRef.current?.updateMeta(full);
+      },
+      requirePause: (pause) => {
+        if (pause) engineRef.current?.pushPause('cutscene');
+        else engineRef.current?.popPause('cutscene');
+      },
+      gate: () => perkOpenRef.current,
+      bus: gameBus,
+    });
+    cutsceneRef.current = cutsceneDirector;
+    const unsubCutscene = cutsceneDirector.subscribe(setCutsceneState);
+
+    // Campaign act entered → act intro (cinematic).
+    const unsubActEntered = gameBus.on('campaign:act_entered', ({ act }) => {
+      const script = cutsceneDirector.scriptForAct(act, 'act_intro');
+      if (script) cutsceneDirector.play(script);
+    });
+    // Campaign boss room entered → boss_entrance cutscene.
+    const unsubBossRoom = gameBus.on('room:entered', ({ type }) => {
+      if (type !== 'boss') return;
+      const engine = engineRef.current;
+      const act = engine?.currentCampaignAct;
+      if (!engine?.isCampaignRun || act === null || act === undefined) return;
+      const script = cutsceneDirector.scriptForAct(act, 'boss_intro');
+      if (script) cutsceneDirector.play(script);
+    });
+    // Act boss defeated → boss_outro (letterbox_banner), chained into the act
+    // outro (cinematic). The outro's own `next` chain is stripped: the NEXT
+    // act's intro plays on that act's entry (scriptForAct once-gating), not
+    // here mid-run.
+    const unsubBossDef = gameBus.on('campaign:boss_defeated', ({ act }) => {
+      const bossOutro = cutsceneDirector.scriptForAct(act, 'boss_outro');
+      const outro = cutsceneDirector.scriptForAct(act, 'act_outro');
+      if (bossOutro) {
+        cutsceneDirector.play(outro ? { ...bossOutro, next: outro.id } : { ...bossOutro });
+      } else if (outro) {
+        const { next: _stripped, ...outroOnly } = outro;
+        cutsceneDirector.play(outroOnly);
+      }
+    });
+    // Story NPC [E] → its registry script (playById: replay is allowed).
+    const unsubNpcCut = gameBus.on('cutscene:npc_interact', ({ scriptId }) => {
+      cutsceneDirector.playById(scriptId);
+    });
+    // Campaign act clear returns to the sanctuary inside the engine
+    // (completeCampaignAct → enterHub): sync the App screen + overlays.
+    const unsubHub = gameBus.on('hub:entered', () => {
+      setMapOpen(false);
+      setHubModal(null);
+      setPerkOffer(null);
+      setActiveEvent(null);
+      setRunSummary(null);
+      lastActiveScreenRef.current = 'HUB';
+      setScreen('HUB');
+    });
+
+    // DEV-only M2/E2 screenshot/debug hooks (stripped from production builds).
     if (import.meta.env.DEV) {
       (window as unknown as { __m2dev: Record<string, (...a: unknown[]) => unknown> }).__m2dev = {
         offerPerk: () => {
@@ -194,6 +309,33 @@ export default function App() {
           engine.devSpawnFragmentAtPlayer(String(fid));
           return `spawned ${String(fid)}`;
         },
+        /* ---- E2-b campaign / cutscene hooks ---- */
+        playCutscene: (id: unknown) => (cutsceneDirector.playById(String(id)) ? `playing ${String(id)}` : 'blocked or not found'),
+        endCutscene: () => {
+          cutsceneDirector.skip();
+          return 'skipped';
+        },
+        openCampaignSelect: () => {
+          setCampaignSelectOpen(true);
+          return 'campaign select open';
+        },
+        closeCampaignSelect: () => {
+          setCampaignSelectOpen(false);
+          return 'campaign select closed';
+        },
+        startCampaignAct: (act: unknown) => {
+          setCampaignSelectOpen(false);
+          setRunSummary(null);
+          setPerkOffer(null);
+          setActiveEvent(null);
+          setMapOpen(false);
+          setHubModal(null);
+          lastActiveScreenRef.current = 'PLAYING';
+          setScreen('PLAYING');
+          return String(engine.startCampaignAct(Number(act), metaRef.current.heritageRelics));
+        },
+        spawnEliteAtPlayer: (type?: unknown) => String(engine.devSpawnEliteAtPlayer(type ? (String(type) as never) : undefined)),
+        spawnNpcAtPlayer: (id?: unknown) => String(engine.devSpawnNpcAtPlayer(id ? String(id) : undefined)),
       };
     }
 
@@ -222,6 +364,12 @@ export default function App() {
       unsubStory();
       unsubPerkOffer();
       unsubBuildBind();
+      unsubCutscene();
+      unsubActEntered();
+      unsubBossRoom();
+      unsubBossDef();
+      unsubNpcCut();
+      unsubHub();
       gameBus.clear();
       engine.destroy();
       engineRef.current = null;
@@ -277,6 +425,7 @@ export default function App() {
     setRunSummary(null);
     setPerkOffer(null);
     setActiveEvent(null);
+    setCampaignSelectOpen(false);
     setScreen('TITLE_MENU');
     engineRef.current?.enterTitleMenu();
   }, []);
@@ -331,7 +480,13 @@ export default function App() {
   }, []);
 
   const hideCursor =
-    (screen === 'PLAYING' || screen === 'HUB') && !hubModal && !mapOpen && !storyState.activeScript && !perkOffer && !activeEvent;
+    (screen === 'PLAYING' || screen === 'HUB') &&
+    !hubModal &&
+    !mapOpen &&
+    !storyState.activeScript &&
+    !cutsceneState.activeScript &&
+    !perkOffer &&
+    !activeEvent;
 
   return (
     <main className="relative w-screen h-screen overflow-hidden bg-[#0f1015] select-none">
@@ -344,6 +499,18 @@ export default function App() {
       {screen === 'TITLE_MENU' && (
         <TitleScreen
           meta={meta}
+          campaign={{
+            currentAct: meta.currentAct,
+            clearedActs: meta.clearedActs,
+            maxUnlockedAct: meta.maxUnlockedAct,
+            heritageRelics: meta.heritageRelics,
+          }}
+          actBestSeconds={meta.actBestSeconds}
+          availableRelicIds={availableRelicIds}
+          campaignSelectOpen={campaignSelectOpen}
+          onToggleCampaignSelect={() => setCampaignSelectOpen((v) => !v)}
+          onSelectCampaignAct={handleStartCampaignAct}
+          onUpdateHeritage={handleUpdateHeritage}
           onSelectHero={handleSelectHero}
           onStartRun={() => handleStartRun(0, 0)}
           onEnterHub={handleEnterHub}
@@ -413,8 +580,8 @@ export default function App() {
         />
       )}
 
-      {/* M2 event-room overlay */}
-      {activeEvent && !storyState.activeScript && (
+      {/* M2 event-room overlay (story/cutscene-mutex: never stack) */}
+      {activeEvent && !storyState.activeScript && !cutsceneState.activeScript && (
         <EventOverlay
           event={activeEvent}
           lang={lang}
@@ -445,8 +612,8 @@ export default function App() {
         />
       )}
 
-      {/* Story cutscene overlay (M1) — topmost layer */}
-      {storyState.activeScript && (
+      {/* Story cutscene overlay (M1) — deferred while an E2 act cutscene plays */}
+      {storyState.activeScript && !cutsceneState.activeScript && (
         <StoryOverlay
           state={storyState}
           lang={lang}
@@ -455,6 +622,18 @@ export default function App() {
           onSkip={() => storyManagerRef.current?.skip()}
           onChoose={(c) => storyManagerRef.current?.choose(c)}
           onMoveChoice={(d) => storyManagerRef.current?.moveChoice(d)}
+        />
+      )}
+      {/* E2-b act cutscene overlay — topmost layer */}
+      {cutsceneState.activeScript && (
+        <CutsceneOverlay
+          state={cutsceneState}
+          lang={lang}
+          onTick={(dtMs) => cutsceneRef.current?.tick(dtMs)}
+          onAdvance={() => cutsceneRef.current?.advance()}
+          onSkip={() => cutsceneRef.current?.skip()}
+          onChoose={(c) => cutsceneRef.current?.choose(c)}
+          onMoveChoice={(d) => cutsceneRef.current?.moveChoice(d)}
         />
       )}
     </main>
