@@ -1,5 +1,6 @@
 /**
- * IRONCRYPT V1-D — 誓约 0–5 难度阶梯 + 第一卷 Boss Rush（纯数据层，零 DOM）。
+ * IRONCRYPT V1-D — 誓约 0–5 难度阶梯 + Boss Rush（V1-D 第一卷档 · V2-A 第二
+ * 卷档；纯数据层，零 DOM）。
  *
  * Design contract (V1-D handoff):
  *   - 誓约 0–5（Oath 0–5）：平滑离散难度阶梯 — 敌人血量 / 弹速 / 精英率 /
@@ -11,6 +12,9 @@
  *     10 位 Boss（序列从 BOSS_CATALOG 按 act 排序推导，不手抄防漂移），
  *     击败第 5 位 Boss 后给 1 次中场补给（回满 + 三选一），通关秒数记录到
  *     `meta.bossRushBestSeconds['vol1']`。
+ *   - Boss Rush 第二卷档（vol2，V2-A）：通关 Act 20 解锁，连战 Act 11–20
+ *     全部 10 位霜窟 Boss（剔除隐藏 Boss），同样第 5 位后中场补给，成绩写
+ *     `meta.bossRushBestSeconds['vol2']`；圣所入口在已解锁档位间切换。
  *
  * 引擎接线（engine.ts）：runOathLevel / bossRush 状态均在 run 启动时落定。
  */
@@ -129,20 +133,30 @@ export function oathDamageBonus(level: number, srcClass?: string): number {
 }
 
 /* ------------------------------------------------------------------ */
-/* 第一卷 Boss Rush                                                    */
+/* Boss Rush（V1-D 第一卷档 · V2-A 第二卷档）                              */
 /* ------------------------------------------------------------------ */
 
 export const BOSS_RUSH_VOL1_ID = 'vol1';
+export const BOSS_RUSH_VOL2_ID = 'vol2';
 
-/** 第一卷档 Boss Rush 定义。 */
+export type BossRushTierId = typeof BOSS_RUSH_VOL1_ID | typeof BOSS_RUSH_VOL2_ID;
+
+/** Boss Rush 档位定义。 */
 export interface BossRushDef {
-  id: typeof BOSS_RUSH_VOL1_ID;
+  id: BossRushTierId;
   name: LocalizedText;
-  /** 连战序列：卷一 10 位 Boss（catalog 键，act 升序）。 */
+  /** 连战序列：catalog 键，act 升序（从目录推导，不手抄防漂移）。 */
   bossKeys: string[];
   /** 中场补给：击败第 N 位 Boss 后给 1 次补给/三选一。 */
   supplyAfterBossCount: number;
 }
+
+/** 三个隐藏 Boss 键 — 隐藏层可选 Boss 不进连战序列。 */
+const HIDDEN_BOSS_KEYS: ReadonlySet<string> = new Set([
+  'boss_pale_mirror',
+  'boss_oathbroken',
+  'boss_abyss_echo',
+]);
 
 /**
  * 卷一 10 Boss 序列：从 BOSS_CATALOG 取 volume 'catacombs' 按 act 升序
@@ -155,12 +169,42 @@ function deriveVol1BossKeys(): string[] {
     .map((e) => e.key);
 }
 
+/**
+ * 卷二 10 Boss 序列（V2-A）：volume 'frost' 按 act 升序推导，剔除隐藏 Boss
+ * （boss_pale_mirror 是 Act 14 的可选隐藏门 Boss，不进连战）。
+ */
+function deriveVol2BossKeys(): string[] {
+  return Object.values(BOSS_CATALOG)
+    .filter(
+      (e) =>
+        e.volume === 'frost' && e.act >= 11 && e.act <= 20 && !HIDDEN_BOSS_KEYS.has(e.key),
+    )
+    .sort((a, b) => a.act - b.act)
+    .map((e) => e.key);
+}
+
 export const BOSS_RUSH_VOL1: BossRushDef = {
   id: BOSS_RUSH_VOL1_ID,
   name: { zh: 'Boss Rush · 第一卷', en: 'Boss Rush — Volume I' },
   bossKeys: deriveVol1BossKeys(),
   supplyAfterBossCount: 5,
 };
+
+/** 卷二档 Boss Rush（V2-A）：通关 Act 20 解锁，连战 Act 11–20 全部 10 位霜窟 Boss。 */
+export const BOSS_RUSH_VOL2: BossRushDef = {
+  id: BOSS_RUSH_VOL2_ID,
+  name: { zh: 'Boss Rush · 第二卷', en: 'Boss Rush — Volume II' },
+  bossKeys: deriveVol2BossKeys(),
+  supplyAfterBossCount: 5,
+};
+
+/** 全部档位（圣所入口在已解锁档位间切换）。 */
+export const BOSS_RUSH_TIERS: readonly BossRushDef[] = [BOSS_RUSH_VOL1, BOSS_RUSH_VOL2];
+
+/** 档位 id → 定义（未知 id 回落第一卷档）。 */
+export function bossRushDef(tier: BossRushTierId | string | undefined): BossRushDef {
+  return tier === BOSS_RUSH_VOL2_ID ? BOSS_RUSH_VOL2 : BOSS_RUSH_VOL1;
+}
 
 /** 中场补给落点（0 基：index === supplyAfterBossCount 时给补给，即击败第 5 位后、第 6 位前）。 */
 export function bossRushSupplyIndex(def: BossRushDef = BOSS_RUSH_VOL1): number {
@@ -217,6 +261,17 @@ export function isBossRushVol1Unlocked(meta: BossRushGateMeta): boolean {
   return cleared.includes(10);
 }
 
+/** 通关 Act 20（卷二收官）后开放第二卷 Boss Rush 入口（V2-A）。 */
+export function isBossRushVol2Unlocked(meta: BossRushGateMeta): boolean {
+  const cleared = Array.isArray(meta.clearedActs) ? meta.clearedActs : [];
+  return cleared.includes(20);
+}
+
+/** 档位解锁门禁（未知档位按第一卷处理）。 */
+export function isBossRushTierUnlocked(tier: BossRushTierId | string, meta: BossRushGateMeta): boolean {
+  return tier === BOSS_RUSH_VOL2_ID ? isBossRushVol2Unlocked(meta) : isBossRushVol1Unlocked(meta);
+}
+
 /** 结算最佳纪录：更好（更小）成绩才落盘。 */
 export function settleBossRushRecord(prev: number | undefined, seconds: number): number {
   const secs = Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds) : 1;
@@ -242,6 +297,6 @@ export function bossRushClearBonusGems(seconds: number, best: number | undefined
 }
 
 /** 竞技场楼层标签（finishRun 的 RunSummary.floorLabel 数据源）。 */
-export function bossRushStageLabel(): string {
-  return 'BOSS RUSH · VOL.1';
+export function bossRushStageLabel(tier: BossRushTierId | string = BOSS_RUSH_VOL1_ID): string {
+  return tier === BOSS_RUSH_VOL2_ID ? 'BOSS RUSH · VOL.2' : 'BOSS RUSH · VOL.1';
 }

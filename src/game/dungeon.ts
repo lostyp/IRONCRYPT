@@ -326,6 +326,22 @@ export function buildHubWorld(): GeneratedFloor {
       label: 'BOSS RUSH',
       interactAction: 'start_boss_rush',
     },
+    // V2-A: Boss Rush 卷二档入口（再靠右）——Act 11–20 10 Boss 连战（通关 Act 20 解锁）
+    {
+      id: nextPropId++,
+      type: 'portal_hub',
+      x: 15.3 * TILE_SIZE,
+      y: 9.6 * TILE_SIZE,
+      w: 96,
+      h: 44,
+      hp: 999,
+      maxHp: 999,
+      solid: false,
+      destructible: false,
+      hitFlash: 0,
+      label: 'BOSS RUSH · VOL.2',
+      interactAction: 'start_boss_rush_vol2',
+    },
   ];
 
   return {
@@ -350,7 +366,11 @@ export function buildHubWorld(): GeneratedFloor {
  * 南侧（进门即开战）；boss 目录键由引擎在 rush 推进时写入 campaignBossKey。
  * 无战利品宝箱/出口门：补给只在第 5 位 Boss 后（engine.advanceBossRush）。
  */
-export function buildBossRushArena(bossName: string, bossSubtitle: string): GeneratedFloor {
+export function buildBossRushArena(
+  bossName: string,
+  bossSubtitle: string,
+  stageLabel: string = 'BOSS RUSH · VOL.1',
+): GeneratedFloor {
   const width = 26;
   const height = 20;
   const tiles = createEmptyGrid(width, height);
@@ -393,7 +413,7 @@ export function buildBossRushArena(bossName: string, bossSubtitle: string): Gene
     spawnX: 6.5 * TILE_SIZE,
     spawnY: 13.5 * TILE_SIZE,
     biome: BIOMES.catacombs,
-    stageLabel: 'BOSS RUSH · VOL.1',
+    stageLabel,
     isBossStage: true,
     bossType: 'boss_warden',
     bossName,

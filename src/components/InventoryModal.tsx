@@ -301,6 +301,20 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
     [isZh],
   );
 
+  /**
+   * Hero portrait data URL (paper doll). `sprites.ts` draws into a DOM canvas,
+   * so this can throw in a non-DOM context (SSR / unit test) — fall back to the
+   * neutral silhouette instead of taking the whole modal down.
+   */
+  const heroPortrait = useMemo(() => {
+    if (!heroId) return null;
+    try {
+      return getHeroPortraitDataUrl(heroId);
+    } catch {
+      return null;
+    }
+  }, [heroId]);
+
   /* ------------------------------ data rows ----------------------------- */
   const gearRows = useMemo<GearRow[]>(() => {
     const rows: GearRow[] = [];
@@ -542,13 +556,15 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
 
             {/* silhouette + armor / accessory slots */}
             <div className="relative w-full h-[248px] pixel-buff-slot overflow-hidden">
-              {/* hero portrait (optional) — replaces the neutral silhouette */}
-              {heroId ? (
-                <div className="absolute left-1/2 -translate-x-1/2 top-[8px] w-[112px] h-[196px] flex items-end justify-center">
+              {/* hero portrait (optional) — replaces the neutral silhouette.
+                  Full figure, top-aligned: the head stays above the armor
+                  ghost frame and the torso sits behind it. */}
+              {heroPortrait ? (
+                <div className="absolute left-1/2 -translate-x-1/2 top-[10px] w-[132px] h-[180px]">
                   <img
-                    src={getHeroPortraitDataUrl(heroId)}
+                    src={heroPortrait}
                     alt=""
-                    className="max-h-full w-full object-contain pixelated"
+                    className="w-full h-full object-contain object-top pixelated"
                   />
                 </div>
               ) : (
@@ -788,7 +804,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                                   {t(EQUIP_SLOT_LABELS[row.slot])}
                                 </span>
                               )}
-                              <span className="truncate" style={{ color: RARITY_COLOR[def.rarity] }}>
+                              <span className="truncate" style={{ color: RARITY_COLOR[def.rarity] }} title={t(def.name)}>
                                 {t(def.name)}
                               </span>
                             </div>
@@ -820,7 +836,9 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                           >
                             <div className="flex items-center gap-2">
                               <InventoryIcon id={def.id} size={40} frameColor="#c99762" />
-                              <span className="text-[#c99762] truncate">{t(def.name)}</span>
+                              <span className="text-[#c99762] truncate" title={t(def.name)}>
+                                {t(def.name)}
+                              </span>
                               <span className="text-[#fde047] tabular-nums shrink-0">×{row.count}</span>
                             </div>
                             <div className="text-[9px] text-[#94a3b8] truncate">{t(def.desc)}</div>
@@ -851,7 +869,9 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                             <div className="flex items-center justify-between gap-2">
                               <span className="flex items-center gap-2 min-w-0">
                                 <InventoryIcon id={def.id} size={40} frameColor="#facc15" />
-                                <span className="text-[#c99762] truncate">{t(def.name)}</span>
+                                <span className="text-[#c99762] truncate" title={t(def.name)}>
+                                  {t(def.name)}
+                                </span>
                               </span>
                               <span className="text-[9px] text-[#fde047] shrink-0">
                                 {isZh ? `第 ${def.actSource} 幕` : `Act ${def.actSource}`}
@@ -1180,10 +1200,10 @@ function SlotBox({
       )}
       <div className="min-w-0 flex-1 text-center">
         <div className="text-[8px] font-pixel-display text-[#94a3b8] leading-none">{label}</div>
-        {/* Item name: current language only (never "zh / en"), wraps to 2 lines
-            instead of being truncated into "...". */}
+        {/* Item name: current language only (never "zh / en"), wraps fully —
+            no ellipsis, so a long name stays readable instead of "...". */}
         <div
-          className="text-[9px] font-pixel-ui leading-tight mt-0.5 line-clamp-2 break-words"
+          className="text-[9px] font-pixel-ui leading-tight mt-0.5 break-words"
           style={{ color: filled ? '#fde047' : '#64748b' }}
         >
           {name || '—'}

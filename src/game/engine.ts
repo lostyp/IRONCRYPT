@@ -18,14 +18,20 @@ import {
   bossRushClearBonusGems,
   bossRushInterlude,
   bossRushSupplyIndex,
+  bossRushDef,
+  bossRushStageLabel,
+  BOSS_RUSH_VOL1_ID,
   effectiveOathLevel,
+  isBossRushTierUnlocked,
   isBossRushVol1Unlocked,
+  isBossRushVol2Unlocked,
   isOathUnlocked,
   normalizeOathLevel,
   oathDamageBonus,
   oathLevelDef,
   OATH_MAX_LEVEL,
   settleBossRushRecord,
+  type BossRushTierId,
 } from './modes/oathAndRush';
 import {
   ELITE_AFFIX_BY_ID,
@@ -47,7 +53,7 @@ import { drawEliteHpBar, drawEliteNameplate, drawEliteRuneRing, drawNpcBubble } 
 import { bossEntry, bossPhaseTicks, type BossCatalogEntry } from './boss/bossCatalog';
 import { initBossPatternRuntime, runBossPatterns, type BossPatternRuntime } from './boss/patternRunner';
 import { ACT_BUNDLES_BY_ACT } from './story/acts';
-import { actBossKey, actConfig, actFloorConfigs, advanceAct, normalizeHeritageRelics } from './campaign/actMachine';
+import { actBossKey, actConfig, actFloorConfigs, advanceAct, hiddenBossKey, normalizeHeritageRelics } from './campaign/actMachine';
 import {
   emberCycleSec,
   emberPhaseFromTimer,
@@ -344,13 +350,19 @@ export class GameEngine {
   private bossPatterns = new Map<number, BossPatternRuntime>();
   private bossCatalogByKey = new Map<number, BossCatalogEntry>();
 
-  /* -------- V1-D modes: 誓约阶梯 + 第一卷 Boss Rush -------- */
+  /* -------- V1-D/V2-A modes: 誓约阶梯 + Boss Rush（vol1/vol2）-------- */
   /** 本局生效誓约等级（run 启动时由 effectiveOathLevel 落定，局中不热改）。 */
   private runOathLevel = 0;
-  /** Boss Rush vol-1 连战状态（null = 非 rush 局）。 */
-  private bossRush: { bossKeys: string[]; index: number; startMs: number; supplyDone: boolean } | null = null;
+  /** Boss Rush 连战状态（null = 非 rush 局；tier 记录结算档位）。 */
+  private bossRush:
+    | { tier: BossRushTierId; bossKeys: string[]; index: number; startMs: number; supplyDone: boolean }
+    | null = null;
   /** Rush 通关奖金（finishRun 的 bonusGems 数据源；非 rush 局为 null）。 */
   private rushClearBonusGems: number | null = null;
+
+  /* -------- V2-A: 可选隐藏 Boss（act14 霜镜裂隙 · 霜镜女妖白魇）-------- */
+  /** 进行中的隐藏 Boss 战（null = 未进入；常规幕 Boss 与之互不干扰）。 */
+  private hiddenBossFight: { act: number; bossKey: string; roomId: number } | null = null;
 
   /* -------- V1-A M3 wiring: shrines / forge / cat evolution -------- */
   /** Answered shrines this run (pray OR smash — no second visit). */
@@ -806,6 +818,8 @@ export class GameEngine {
 
     this.bossIntro = null;
     this.bossIntroTimer = 0;
+    // V2-A: 每段重置隐藏 Boss 战（重试重生成段时，裂隙门随之重建）。
+    this.hiddenBossFight = null;
     audio.setMusicTrack('dungeon');
 
     // Elite rooms: up to eliteCount combat rooms per segment (deepest first).
@@ -850,6 +864,40 @@ export class GameEngine {
           oy = Math.max(8, oy - 4);
         }
         this.spawnNpc(registered, this.floor.spawnX + ox, this.floor.spawnY + oy);
+      }
+    }
+
+    // V2-A: 可选隐藏门（Act 14 段 3「霜镜裂隙」）——段 3 额外生成一扇
+    // 隐藏传送门：[E] 进入隐藏 Boss 战（额外遗物/魂晶），无视则直打常规幕 Boss
+    //（可跳过、零强制，hiddenBossKey 来自 actMachine）。宿主房优先取段内
+    // 事件房（act14 仅 ev01/ev02 → 段 3 无事件房，回落到最深的战斗房）。
+    const hiddenKey = hiddenBossKey(act);
+    if (segment === 3 && hiddenKey) {
+      const evId = bundle?.events[bundle.events.length - 1]?.id;
+      const hostRoom =
+        (typeof evId === 'string'
+          ? this.floor.rooms.find((r) => r.eventId === evId)
+          : undefined) ??
+        this.floor.rooms
+          .filter((r) => r.type === 'combat')
+          .sort((a, b) => b.gx + b.gy - (a.gx + a.gy))[0];
+      if (hostRoom) {
+        this.floor.props.push({
+          id: this.nextEntityId++ + 70000,
+          type: 'portal_hidden',
+          x: (hostRoom.tx + hostRoom.tw / 2) * TILE_SIZE,
+          y: (hostRoom.ty + hostRoom.th / 2) * TILE_SIZE + 46,
+          w: 44,
+          h: 44,
+          hp: 9999,
+          maxHp: 9999,
+          solid: false,
+          destructible: false,
+          hitFlash: 0,
+          label: getLanguage() === 'zh' ? '霜镜裂隙' : 'FROST MIRROR RIFT',
+          interactAction: 'enter_hidden_boss',
+          roomId: hostRoom.id,
+        });
       }
     }
 
@@ -911,6 +959,10 @@ export class GameEngine {
     this.campaignAct = null;
     this.campaignSegment = null;
     this.campaignBossKey = null;
+    this.hiddenBossFight = null;
+    // V2-A: hub interlude trigger (CutsceneDirector once-gates via seenScripts —
+    // vol-1 acts 03/09 already chain off their outros, 13/19 fire here).
+    gameBus.emit('campaign:hub_interlude', { act });
     this.enterHub();
   }
 
@@ -954,6 +1006,8 @@ export class GameEngine {
     // V1-D: stale rush state must never leak into the next run
     this.bossRush = null;
     this.rushClearBonusGems = null;
+    // V2-A: stale hidden-boss fight must never leak into the next run
+    this.hiddenBossFight = null;
     // V1-B: stale equipment/daily bags must never leak into the next run
     // (the fresh bags are re-folded right after by the run starters).
     this.build.setRunModifiers('equipment', []);
@@ -1560,18 +1614,22 @@ export class GameEngine {
   }
 
   /**
-   * 圣所「Boss Rush 门」→ 第一卷连战（Act 01–10 全部 10 位 Boss，通关 Act 10
-   * 解锁）。走 startNewRun 复用全部 run 复位逻辑，随后落位单间竞技场。
+   * 圣所「Boss Rush 门」→ 连战（V1-D 第一卷档 / V2-A 第二卷档）。走 startNewRun
+   * 复用全部 run 复位逻辑，随后落位单间竞技场；通关对应卷收官幕解锁。
    */
-  public startBossRushVol1(): boolean {
-    if (!isBossRushVol1Unlocked(this.meta)) return false;
-    const rushDef = BOSS_RUSH_VOL1;
+  public startBossRush(tier: BossRushTierId = BOSS_RUSH_VOL1_ID): boolean {
+    if (!isBossRushTierUnlocked(tier, this.meta)) return false;
+    const rushDef = bossRushDef(tier);
     if (rushDef.bossKeys.length === 0) return false;
     this.startNewRun(0, 0); // resets run wiring (incl. stale rush state) + oath lock-in
     const headEntry = bossEntry(rushDef.bossKeys[0]);
-    this.floor = buildBossRushArena(headEntry?.name ?? 'BOSS RUSH', headEntry?.subtitle ?? '');
+    this.floor = buildBossRushArena(
+      headEntry?.name ?? 'BOSS RUSH',
+      headEntry?.subtitle ?? '',
+      bossRushStageLabel(tier),
+    );
     this.campaignBossKey = rushDef.bossKeys[0];
-    this.bossRush = { bossKeys: rushDef.bossKeys, index: 0, startMs: performance.now(), supplyDone: false };
+    this.bossRush = { tier, bossKeys: rushDef.bossKeys, index: 0, startMs: performance.now(), supplyDone: false };
     this.player.x = this.floor.spawnX;
     this.player.y = this.floor.spawnY;
     this.player.vx = 0;
@@ -1583,16 +1641,128 @@ export class GameEngine {
     this.camY = this.player.y;
     audio.setMusicTrack('dungeon');
     const zh = getLanguage() === 'zh';
+    const volTag = tier === BOSS_RUSH_VOL1_ID ? (zh ? '卷一' : 'vol-1') : (zh ? '霜窟' : 'frost');
     this.showBanner(
       zh ? rushDef.name.zh : rushDef.name.en,
       zh
-        ? `10 位卷一 Boss 连战 · 每杀喘息回复 · 第 5 位后补给 · 当前誓约 ${this.runOathLevel}`
-        : `10 vol-1 bosses · breath heal per kill · supply after #5 · oath ${this.runOathLevel}`,
+        ? `${rushDef.bossKeys.length} 位${volTag} Boss 连战 · 每杀喘息回复 · 第 5 位后补给 · 当前誓约 ${this.runOathLevel}`
+        : `${rushDef.bossKeys.length} ${volTag} bosses · breath heal per kill · supply after #5 · oath ${this.runOathLevel}`,
       3.4,
     );
     gameBus.emit('bossrush:started', { bossCount: rushDef.bossKeys.length, oathLevel: this.runOathLevel });
     this.emitHud();
     return true;
+  }
+
+  /** V1-D 兼容别名：第一卷档连战入口。 */
+  public startBossRushVol1(): boolean {
+    return this.startBossRush(BOSS_RUSH_VOL1_ID);
+  }
+
+  /** V2-A: 圣所「Boss Rush · VOL.2」门（通关 Act 20 解锁）→ 第二卷连战。 */
+  public startBossRushVol2(): boolean {
+    return this.startBossRush('vol2');
+  }
+
+  /* --------------- V2-A: 可选隐藏 Boss（act14 霜镜裂隙）--------------- */
+
+  /**
+   * [E] at the hidden rift prop: close the rift, lock the host room and spawn
+   * the optional hidden boss. The App plays the act's hiddenIntro cutscene
+   * (boss_entrance card) off 'campaign:hidden_boss_engaged'; the engine pause
+   * from the cutscene keeps the fight frozen until the intro ends.
+   */
+  private engageHiddenBoss(prop: WorldProp): void {
+    const act = this.campaignAct;
+    const bossKey = act !== null ? hiddenBossKey(act) : undefined;
+    if (act === null || !bossKey || this.hiddenBossFight) return;
+    const room = this.floor.rooms.find((r) => r.id === prop.roomId);
+    if (!room) return;
+    // one-way entry: the rift seals behind the player
+    this.floor.props = this.floor.props.filter((p) => p.id !== prop.id);
+    this.hiddenBossFight = { act, bossKey, roomId: room.id };
+    room.active = true;
+    room.cleared = false;
+    audio.bossIntro();
+    audio.setMusicTrack('boss');
+    this.spawnHiddenBoss(room, bossKey);
+    gameBus.emit('campaign:hidden_boss_engaged', { act, bossKey });
+    this.emitHud();
+  }
+
+  /** Catalog-driven hidden boss spawn (same runtime as spawnBoss, own room). */
+  private spawnHiddenBoss(room: RoomDef, bossKey: string): void {
+    const catalog = bossEntry(bossKey);
+    const cx = (room.tx + room.tw / 2) * TILE_SIZE;
+    const cy = (room.ty + room.th / 2) * TILE_SIZE - 40;
+    const boss = this.createEnemy(((catalog?.spriteBase as EnemyType) || 'frost_mage'), cx, cy, room.id, {
+      entityClass: 'boss',
+      catalogKey: bossKey,
+      ...(this.campaignAct !== null ? { campaignAct: this.campaignAct } : {}),
+      ...(catalog
+        ? {
+            name: catalog.name,
+            hpOverride: catalog.base.hp,
+            speedOverride: catalog.base.speed,
+            radiusOverride: catalog.base.radius,
+          }
+        : {}),
+    });
+    boss.stateTimer = 1.65; // dramatic entrance synced with the hidden intro card
+    if (catalog) {
+      this.bossCatalogByKey.set(boss.id, catalog);
+      this.bossPatterns.set(boss.id, initBossPatternRuntime());
+      this.bossIntro = {
+        bossType: 'frost_mage',
+        name: catalog.name,
+        subtitle: catalog.subtitle,
+        accentColor: catalog.accentColor,
+      };
+      this.bossIntroTimer = 2.1;
+    }
+  }
+
+  /**
+   * Optional hidden boss victory (engine-side): actBossesDefeated registry
+   * write (NOT an act clear), extra rewards (random relic + soul gems), then
+   * unlock the arena room — the run continues toward the regular act boss.
+   */
+  private settleHiddenBossKill(e: EnemyEntity): void {
+    const fight = this.hiddenBossFight;
+    if (!fight) return;
+    this.hiddenBossFight = null;
+    const act = fight.act;
+    const bossKey = fight.bossKey;
+
+    if (!this.meta.actBossesDefeated.includes(bossKey)) {
+      const updatedMeta: MetaProgress = {
+        ...this.meta,
+        actBossesDefeated: [...this.meta.actBossesDefeated, bossKey],
+      };
+      this.meta = updatedMeta;
+      this.callbacks.onMetaUpdate(updatedMeta);
+    }
+
+    const zh = getLanguage() === 'zh';
+    const relic = this.build.grantRandomRelic();
+    if (relic) {
+      const loc = zh ? relic.name.zh : relic.name.en;
+      gameBus.emit('relic:acquired', { id: relic.id, name: loc, rarity: relic.rarity });
+      this.showBanner(zh ? '隐藏层通关 · 获得遗物' : 'HIDDEN LAYER CLEAR · RELIC', loc, 3);
+      this.applyBuildStats();
+    }
+    this.runGems += 60;
+    this.addFloatingText(this.player.x, this.player.y - 40, zh ? '+60 魂晶' : '+60 GEMS', '#67e8f9', 1.4);
+
+    const room = this.floor.rooms.find((r) => r.id === fight.roomId);
+    if (room) {
+      room.active = false;
+      room.cleared = true;
+    }
+    audio.setMusicTrack('dungeon');
+    this.spawnBurst(e.x, e.y, '#e2e8f0', 30, 180);
+    gameBus.emit('campaign:hidden_boss_defeated', { act, bossKey });
+    this.emitHud();
   }
 
   /** Boss kill in a rush run → next boss / mid supply / final settle. */
@@ -1606,11 +1776,11 @@ export class GameEngine {
     if (rush.index >= rush.bossKeys.length) {
       // ---- 终盘结算：记录最佳秒数 + 胜利结算 ----
       const secs = Math.max(1, Math.round((performance.now() - rush.startMs) / 1000));
-      const prev = this.meta.bossRushBestSeconds?.[BOSS_RUSH_VOL1.id];
+      const prev = this.meta.bossRushBestSeconds?.[rush.tier];
       const best = settleBossRushRecord(prev, secs);
       const updatedMeta: MetaProgress = {
         ...this.meta,
-        bossRushBestSeconds: { ...(this.meta.bossRushBestSeconds ?? {}), [BOSS_RUSH_VOL1.id]: best },
+        bossRushBestSeconds: { ...(this.meta.bossRushBestSeconds ?? {}), [rush.tier]: best },
       };
       this.meta = updatedMeta;
       this.callbacks.onMetaUpdate(updatedMeta);
@@ -1629,7 +1799,7 @@ export class GameEngine {
     }
 
     // ---- 间歇补给（V1-E 节奏曲线：每杀轻喘息 · 第 5 位后一次性中场补给）----
-    const interlude = bossRushInterlude(rush.index, BOSS_RUSH_VOL1, rush.supplyDone);
+    const interlude = bossRushInterlude(rush.index, bossRushDef(rush.tier), rush.supplyDone);
     if (interlude === 'supply') {
       rush.supplyDone = true;
       this.player.hp = this.player.maxHp;
@@ -2831,7 +3001,7 @@ export class GameEngine {
         }
         return;
       }
-      // V1-D: 圣所誓约碑 — 誓约 0–5 循环调档（通关第一卷解锁）
+      // V1-D/V2-A: 圣所誓约碑 — 誓约 0–5 循环调档（通关第一卷解锁）
       if (prop.interactAction === 'cycle_oath') {
         this.cycleOathAtHub();
         return;
@@ -2850,7 +3020,29 @@ export class GameEngine {
           return;
         }
         audio.roomClear();
-        this.startBossRushVol1();
+        this.startBossRush('vol1');
+        return;
+      }
+      // V2-A: 圣所 Boss Rush 卷二门 — Act 11–20 10 霜窟 Boss 连战（通关 Act 20 解锁）
+      if (prop.interactAction === 'start_boss_rush_vol2') {
+        if (!isBossRushVol2Unlocked(this.meta)) {
+          audio.uiClick();
+          this.addFloatingText(
+            this.player.x,
+            this.player.y - 44,
+            getLanguage() === 'zh' ? '通关第二卷（Act 20）后开启' : 'CLEAR ACT 20 TO OPEN',
+            '#94a3b8',
+            1.5,
+          );
+          return;
+        }
+        audio.roomClear();
+        this.startBossRushVol2();
+        return;
+      }
+      // V2-A: 隐藏门「霜镜裂隙」— 可选隐藏 Boss 战（act14：霜镜女妖白魇）
+      if (prop.interactAction === 'enter_hidden_boss') {
+        this.engageHiddenBoss(prop);
         return;
       }
       if (prop.interactAction === 'open_chest' && !prop.opened) {
@@ -4212,7 +4404,15 @@ export class GameEngine {
     const enemy: EnemyEntity = {
       id: this.nextEntityId++,
       type,
-      isBoss: spawnOpts.entityClass === 'npc' ? false : cfg.isBoss,
+      // V2-A: entityClass 'boss' wins over the base-rig isBoss flag — catalog
+      // bosses with non-boss sprite rigs (vol-2/3 spriteBases like frost_mage)
+      // must die as bosses (act clear / rewards / hidden victory paths).
+      isBoss:
+        spawnOpts.entityClass === 'boss'
+          ? true
+          : spawnOpts.entityClass === 'npc'
+            ? false
+            : cfg.isBoss,
       name: spawnOpts.name ?? cfg.name,
       x,
       y,
@@ -5545,6 +5745,9 @@ export class GameEngine {
 
       // V1-D Boss Rush：连战中不重复写永久解锁（vol-1 已通关才有 rush 入口）。
       const inRush = this.bossRush !== null;
+      // V2-A: only the dead ACT boss settles the boss node — the optional
+      // hidden boss carries its own victory path (settleHiddenBossKill).
+      const deadBossKey = e.catalogKey ?? e.type;
       const bossWeaponUnlockMap: Record<string, string> = {
         boss_warden: 'frost_lance',
         boss_archlich: 'arc_railgun',
@@ -5562,11 +5765,19 @@ export class GameEngine {
       if (!inRush) bossesSet.add(e.name);
       gameBus.emit('boss:defeated', { bossKey: e.type });
       // E2 campaign: act boss node defeated (BuildManager arms the boss perk node;
-      // App plays bossOutro / act outro on this)
-      if (this.campaignAct !== null && this.campaignBossKey) {
+      // App plays bossOutro / act outro on this). V2-A: hidden-boss deaths do
+      // NOT fire this — the act boss is still standing.
+      // E2 campaign: act boss node defeated (BuildManager arms the boss perk node;
+      // App plays bossOutro / act outro on this). V2-A: hidden-boss deaths do
+      // NOT fire this — the act boss is still standing.
+      if (this.campaignAct !== null && this.campaignBossKey !== null && deadBossKey === this.campaignBossKey) {
         gameBus.emit('campaign:boss_defeated', { act: this.campaignAct, bossKey: this.campaignBossKey });
         // V1-B: vol-1 boss guaranteed drops → bag (equipment/consumables/证物).
         this.grantBossLoot(this.campaignAct);
+      }
+      // V2-A: optional hidden boss defeated → registry + extra rewards + continue.
+      if (this.hiddenBossFight && deadBossKey === this.hiddenBossFight.bossKey) {
+        this.settleHiddenBossKill(e);
       }
       const weaponSet = new Set(this.meta.unlockedWeapons);
       const biomeSet = new Set<BiomeId>(this.meta.unlockedBiomes);
@@ -5603,8 +5814,9 @@ export class GameEngine {
         bossesDefeated: Array.from(bossesSet),
         unlockedWeapons: Array.from(weaponSet),
         unlockedBiomes: Array.from(biomeSet),
-        // E2 campaign: act boss registry (meta v4)
-        ...(this.campaignAct !== null && this.campaignBossKey && !this.meta.actBossesDefeated.includes(this.campaignBossKey)
+        // E2 campaign: act boss registry (meta v4) — V2-A: act boss only,
+        // the optional hidden boss writes itself in settleHiddenBossKill.
+        ...(this.campaignAct !== null && this.campaignBossKey !== null && deadBossKey === this.campaignBossKey && !this.meta.actBossesDefeated.includes(this.campaignBossKey)
           ? { actBossesDefeated: [...this.meta.actBossesDefeated, this.campaignBossKey] }
           : {}),
       };
@@ -7277,6 +7489,25 @@ export class GameEngine {
         ctx.fillRect(cx + 12, cy + 19, 6, 7);
         ctx.fillStyle = '#1c1917';
         ctx.fillRect(cx + 14, cy + 21, 2, 3);
+      } else if (p.type === 'portal_hidden') {
+        // V2-A 霜镜裂隙：冷雾椭圆 + 旋转裂隙弧（无精灵依赖，纯 canvas）。
+        const t = this.worldTime;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        const riftGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, 26);
+        riftGrad.addColorStop(0, 'rgba(241,245,249,0.95)');
+        riftGrad.addColorStop(0.55, 'rgba(186,230,253,0.5)');
+        riftGrad.addColorStop(1, 'rgba(56,130,246,0)');
+        ctx.fillStyle = riftGrad;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 20 + Math.sin(t * 2.6) * 2.5, 26 + Math.cos(t * 2.1) * 3, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(226,232,240,0.9)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 13, 20 + Math.sin(t * 3.1) * 2, 0, t * 1.4, t * 1.4 + Math.PI * 1.5);
+        ctx.stroke();
+        ctx.restore();
       } else if (p.type === 'portal_exit') {
         const spin = this.worldTime * 2.2;
         if (hasRichSprite('portal_exit')) {
@@ -7892,6 +8123,8 @@ export class GameEngine {
         stampLight(p.x, p.y - 4, 118 + flicker * 0.7, 'rgba(255, 215, 110, 0.82)', 'rgba(245, 158, 11, 0.32)');
       } else if (p.type === 'portal_hub') {
         stampLight(p.x, p.y + 14, 185 + flicker * 0.9, 'rgba(135, 232, 255, 0.98)', 'rgba(14, 165, 233, 0.44)');
+      } else if (p.type === 'portal_hidden') {
+        stampLight(p.x, p.y, 132 + flicker * 0.7, 'rgba(241, 245, 249, 0.9)', 'rgba(148, 197, 235, 0.4)');
       } else if (p.type === 'portal_exit') {
         stampLight(p.x, p.y, 148 + flicker * 0.8, 'rgba(125, 225, 255, 0.95)', 'rgba(14, 165, 233, 0.38)');
       } else if (p.type === 'pillar' && this.floor.biome.id === 'frost' && !this.floor.isHub) {

@@ -316,6 +316,19 @@ export default function App() {
     const unsubNpcCut = gameBus.on('cutscene:npc_interact', ({ scriptId }) => {
       cutsceneDirector.playById(scriptId);
     });
+    // V2-A: act-clear Sanctuary return → hub interlude (once-gated via
+    // seenScripts: vol-1 acts 03/09 already chain off their outros and dedupe;
+    // acts 13/19 fire here for hub_after_act13 / hub_after_act19).
+    const unsubHubInterlude = gameBus.on('campaign:hub_interlude', ({ act }) => {
+      const script = cutsceneDirector.scriptForAct(act, 'hub_interlude');
+      if (script) cutsceneDirector.play(script);
+    });
+    // V2-A: hidden rift [E] → hiddenIntro (boss_entrance card; the P1 name
+    // rule shows the first non-ash speaker name = 霜镜女妖·白魇 / Pale Mare).
+    const unsubHiddenEngage = gameBus.on('campaign:hidden_boss_engaged', ({ act }) => {
+      const script = cutsceneDirector.scriptForAct(act, 'hidden_intro');
+      if (script) cutsceneDirector.play(script);
+    });
     // V1-A M3: 圣像 [E] → ShrineModal (engine holds the 'shrine' pause; the
     // App pops it on close via engine.closeShrine()).
     const unsubShrine = gameBus.on('shrine:offer', ({ shrineId, used }) => {
@@ -495,6 +508,8 @@ export default function App() {
       unsubBossRoom();
       unsubBossDef();
       unsubNpcCut();
+      unsubHubInterlude();
+      unsubHiddenEngage();
       unsubShrine();
       unsubForge();
       unsubInvOpen();

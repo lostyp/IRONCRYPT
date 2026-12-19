@@ -58,6 +58,13 @@ export interface GameEventMap {
   'campaign:segment_entered': { act: number; segment: 1 | 2 | 3 };
   /** An act boss node was defeated (bossKey = actBossKey(act)). */
   'campaign:boss_defeated': { act: number; bossKey: string };
+  /* ---- V2-A: 圣所幕间 + 可选隐藏 Boss ---- */
+  /** An act was cleared and the party returned to the Sanctuary (hub interlude trigger). */
+  'campaign:hub_interlude': { act: number };
+  /** [E] at a 隐藏门 (act 14 霜镜裂隙): App plays the hiddenIntro cutscene. */
+  'campaign:hidden_boss_engaged': { act: number; bossKey: string };
+  /** The optional hidden boss was defeated (extra rewards already granted engine-side). */
+  'campaign:hidden_boss_defeated': { act: number; bossKey: string };
   /* ---- V1-A M3 wiring: 圣像 / 熔炉 (engine → App overlays) ---- */
   /** [E] at a 圣像: App opens ShrineModal (engine holds the 'shrine' pause). */
   'shrine:offer': { shrineId: string; used: boolean };

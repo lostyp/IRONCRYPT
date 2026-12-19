@@ -223,6 +223,7 @@ export type PropType =
   | 'ice_crystal'
   | 'lava_brazier'
   | 'portal_hub'
+  | 'portal_hidden'
   | 'chest'
   | 'chest_open'
   | 'portal_exit'
@@ -242,7 +243,9 @@ export type PropInteractAction =
   | 'open_shrine'
   | 'open_forge'
   | 'cycle_oath'
-  | 'start_boss_rush';
+  | 'start_boss_rush'
+  | 'start_boss_rush_vol2'
+  | 'enter_hidden_boss';
 
 export interface WorldProp {
   id: number;
@@ -476,7 +479,8 @@ export interface BossHudInfo {
 }
 
 export interface BossIntroInfo {
-  bossType: 'boss_warden' | 'boss_archlich' | 'boss_overlord';
+  /** Visual base for the HUD icon — V2-A: any rig (hidden bosses use frost_mage). */
+  bossType: EnemyType;
   name: string;
   subtitle: string;
   accentColor: string;

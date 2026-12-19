@@ -451,8 +451,10 @@ const VALID_SPRITE_BASES = [
 
 test('vol1 npcs — 7 核心幕（01/03/04/05/06/07/08）各一个可交互 NPC，cutscene 可解析、spriteBase 合法', () => {
   const ids = Object.keys(NPC_REGISTRY);
-  assert.equal(ids.length, 7, 'exactly the 7 vol-1 core-act npcs');
-  assert.equal(new Set(ids).size, ids.length, 'unique ids');
+  // V2-A: 卷二 NPC（act 11/13/14/16/18/19/20）已入册 — 卷一断言只数卷一前缀。
+  const vol1Ids = ids.filter((id) => /^npc_act(0[1-9]|10)_/.test(id));
+  assert.equal(vol1Ids.length, 7, 'exactly the 7 vol-1 core-act npcs');
+  assert.equal(new Set(vol1Ids).size, vol1Ids.length, 'unique ids');
 
   for (const act of [1, 3, 4, 5, 6, 7, 8]) {
     const prefix = `npc_act${String(act).padStart(2, '0')}_`;

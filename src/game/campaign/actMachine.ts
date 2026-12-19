@@ -37,7 +37,9 @@ export const CAMPAIGN_ACTS: ActConfig[] = [
   { act: 11, volume: 'frost', floors: 3, title: { zh: '霜葬之门', en: 'Frostburial Gate' } },
   { act: 12, volume: 'frost', floors: 3, title: { zh: '深坑回廊', en: 'Deep Pit Gallery' } },
   { act: 13, volume: 'frost', floors: 3, title: { zh: '冰封骑士', en: 'Frozen Knights' } },
-  { act: 14, volume: 'frost', floors: 3, hiddenBossType: 'boss_pale_mirror', title: { zh: '镜中的另一人', en: 'The Other in the Mirror' } },
+  // V2-A: act14 = 常规幕 Boss（镜影哨兵）+ 可选隐藏 Boss（霜镜女妖·白魇，
+  // 段 3「霜镜裂隙」门，可跳过）。hiddenBossType 只标隐藏门，不再顶替幕 Boss。
+  { act: 14, volume: 'frost', floors: 3, bossType: 'boss_act14_mirror_sentinel', hiddenBossType: 'boss_pale_mirror', title: { zh: '镜中的另一人', en: 'The Other in the Mirror' } },
   { act: 15, volume: 'frost', floors: 3, title: { zh: '信仰的裂口', en: 'Crack in the Faith' } },
   { act: 16, volume: 'frost', floors: 3, title: { zh: '初代锚定者', en: 'The First Anchor' } },
   { act: 17, volume: 'frost', floors: 3, title: { zh: '王陵铸坊', en: 'Royal Forge' } },
@@ -48,10 +50,10 @@ export const CAMPAIGN_ACTS: ActConfig[] = [
   { act: 21, volume: 'citadel', floors: 3, title: { zh: '黑曜堡外环', en: 'Obsidian Outer Ring' } },
   { act: 22, volume: 'citadel', floors: 3, title: { zh: '净化者的低语', en: 'Purifier Whispers' } },
   { act: 23, volume: 'citadel', floors: 3, title: { zh: '深渊的价码', en: "The Abyss's Price" } },
-  { act: 24, volume: 'citadel', floors: 3, hiddenBossType: 'boss_oathbroken', title: { zh: '囚禁之塔', en: 'The Prison Tower' } },
+  { act: 24, volume: 'citadel', floors: 3, bossType: 'boss_act24_chain_golem', hiddenBossType: 'boss_oathbroken', title: { zh: '囚禁之塔', en: 'The Prison Tower' } },
   { act: 25, volume: 'citadel', floors: 3, title: { zh: '五百个空位', en: 'Five Hundred Empty Seats' } },
   { act: 26, volume: 'citadel', floors: 3, title: { zh: '信标之间', en: 'Between Seals' } },
-  { act: 27, volume: 'citadel', floors: 3, hiddenBossType: 'boss_abyss_echo', title: { zh: '门后的门', en: 'The Door Behind' } },
+  { act: 27, volume: 'citadel', floors: 3, bossType: 'boss_act27_riftwalker', hiddenBossType: 'boss_abyss_echo', title: { zh: '门后的门', en: 'The Door Behind' } },
   { act: 28, volume: 'citadel', floors: 3, title: { zh: '米兰达的福音', en: "Miranda's Gospel" } },
   { act: 29, volume: 'citadel', floors: 3, bossType: 'boss_overlord', title: { zh: '两界交汇点', en: 'Where Worlds Meet' } },
   { act: 30, volume: 'citadel', floors: 3, title: { zh: '铁墓的新晨', en: 'A New Dawn' } },
@@ -69,10 +71,21 @@ export function heritageSlots(act: number): number {
 /** Save-side cap for heritageRelics (volume-3 slot count). */
 export const HERITAGE_SLOTS_MAX = 3;
 
-/** Boss node key for an act (act boss or skippable hidden boss), if any. */
+/**
+ * Boss node key for an act (the act boss), if any.
+ *
+ * V2-A: hidden-boss acts (14/24/27) carry BOTH a regular bossType (the act
+ * node) and a skippable hiddenBossType (the optional 隐藏门 boss) — bossType
+ * always wins here; the hidden fight never counts as the act boss.
+ */
 export function actBossKey(act: number): string | undefined {
   const cfg = actConfig(act);
   return cfg ? cfg.bossType ?? cfg.hiddenBossType : undefined;
+}
+
+/** Optional hidden-boss key for an act (14/24/27), if any — skippable, extra-reward fight. */
+export function hiddenBossKey(act: number): string | undefined {
+  return actConfig(act)?.hiddenBossType;
 }
 
 /**

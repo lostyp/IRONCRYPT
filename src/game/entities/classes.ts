@@ -199,7 +199,8 @@ export interface NpcDef {
 }
 
 /**
- * Story NPC registry — 卷一（Act 01–10）核心幕次全覆盖（V1-C）。
+ * Story NPC registry — 卷一（Act 01–10）核心幕次全覆盖（V1-C）+ 卷二
+ * （Act 11/13/14/16/18/19/20，V2-A）。
  *
  * 引擎在每幕 segment-1 的起始房按 `npc_actNN_` 前缀查找并生成
  * `spawnNpc(id, x, y)`；[E] 靠近时发射 'cutscene:npc_interact'。
@@ -266,6 +267,71 @@ export const NPC_REGISTRY: Record<string, NpcDef> = {
     name: { zh: '达里安残响', en: 'Darian (Echo)' },
     spriteBase: 'boss_warden',
     cutsceneId: 'act08_intro',
+    bubbleFar: '…',
+    bubbleNear: '!',
+    interactRange: 84,
+  },
+
+  /* ---- 卷二·霜窟（V2-A）：Act 11/13/14/16/18/19/20 ---- */
+  npc_act11_lampwright: {
+    id: 'npc_act11_lampwright',
+    name: { zh: '执灯人残影', en: 'Echo of the Lampwright' },
+    spriteBase: 'frost_mage',
+    cutsceneId: 'act11_intro',
+    bubbleFar: '…',
+    bubbleNear: '!',
+    interactRange: 84,
+  },
+  npc_act13_herald: {
+    id: 'npc_act13_herald',
+    name: { zh: '冰封骑士传令官', en: 'Frostknight Herald' },
+    spriteBase: 'bone_knight',
+    cutsceneId: 'act13_intro',
+    bubbleFar: '…',
+    bubbleNear: '!',
+    interactRange: 84,
+  },
+  npc_act14_mirrorguide: {
+    id: 'npc_act14_mirrorguide',
+    name: { zh: '镜廊引路人', en: 'Mirror-Walk Guide' },
+    spriteBase: 'goblin_sniper',
+    cutsceneId: 'act14_intro',
+    bubbleFar: '…',
+    bubbleNear: '!',
+    interactRange: 84,
+  },
+  npc_act16_yurian: {
+    id: 'npc_act16_yurian',
+    name: { zh: '尤里安残响', en: 'Yurian (Echo)' },
+    spriteBase: 'boss_archlich',
+    cutsceneId: 'act16_intro',
+    bubbleFar: '…',
+    bubbleNear: '!',
+    interactRange: 84,
+  },
+  npc_act18_flamekeeper: {
+    id: 'npc_act18_flamekeeper',
+    name: { zh: '守焰人残影', en: 'Flame-Keeper Echo' },
+    spriteBase: 'flame_imp',
+    cutsceneId: 'act18_intro',
+    bubbleFar: '…',
+    bubbleNear: '!',
+    interactRange: 84,
+  },
+  npc_act19_acolyte: {
+    id: 'npc_act19_acolyte',
+    name: { zh: '巫妖的侍僧', en: "Archlich's Acolyte" },
+    spriteBase: 'frost_mage',
+    cutsceneId: 'act19_intro',
+    bubbleFar: '…',
+    bubbleNear: '!',
+    interactRange: 84,
+  },
+  npc_act20_scout: {
+    id: 'npc_act20_scout',
+    name: { zh: '米兰达的探子', en: "Miranda's Scout" },
+    spriteBase: 'goblin_sniper',
+    cutsceneId: 'act20_intro',
     bubbleFar: '…',
     bubbleNear: '!',
     interactRange: 84,

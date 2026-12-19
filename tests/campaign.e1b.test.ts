@@ -15,6 +15,7 @@ import {
   actFloorConfigs,
   campaignPerkSchedule,
   heritageSlots,
+  hiddenBossKey,
   normalizeHeritageRelics,
 } from '../src/game/campaign/actMachine';
 import { loadMetaProgress } from '../src/game/data';
@@ -272,9 +273,14 @@ test('campaignPerkSchedule — derived from ActFloorConfig: segments 2/3 + boss 
   assert.equal(actBossKey(9), 'boss_warden');
   assert.equal(actBossKey(19), 'boss_archlich');
   assert.equal(actBossKey(29), 'boss_overlord');
-  assert.equal(actBossKey(14), 'boss_pale_mirror');
-  assert.equal(actBossKey(24), 'boss_oathbroken');
-  assert.equal(actBossKey(27), 'boss_abyss_echo');
+  // V2-A: hidden-boss acts carry a REGULAR act boss (perk node + act clear);
+  // the hidden fight is optional and never replaces it.
+  assert.equal(actBossKey(14), 'boss_act14_mirror_sentinel');
+  assert.equal(hiddenBossKey(14), 'boss_pale_mirror');
+  assert.equal(actBossKey(24), 'boss_act24_chain_golem');
+  assert.equal(hiddenBossKey(24), 'boss_oathbroken');
+  assert.equal(actBossKey(27), 'boss_act27_riftwalker');
+  assert.equal(hiddenBossKey(27), 'boss_abyss_echo');
   assert.equal(actBossKey(1), undefined);
 });
 
