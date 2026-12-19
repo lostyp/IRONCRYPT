@@ -12,7 +12,7 @@ import { PerkChoiceModal } from './components/PerkChoiceModal';
 import { ShrineModal } from './components/ShrineModal';
 import { StoryOverlay } from './components/StoryOverlay';
 import { TitleScreen } from './components/TitleScreen';
-import { audio } from './game/audio';
+import { audio, clampVolumePct } from './game/audio';
 import { RELICS } from './game/build/relics';
 import { loadMetaProgress, saveMetaProgress } from './game/data';
 import { GameEngine } from './game/engine';
@@ -654,6 +654,71 @@ export default function App() {
     setMusicMuted(audio.toggleMusicMute());
   }, []);
 
+  /* ---- M5-B: user settings (volumes / screen shake / fullscreen) ---- */
+  const handleSetVolume = useCallback(
+    (kind: 'bgmVolume' | 'sfxVolume', value: number) => {
+      const cur = metaRef.current.settings;
+      const next = {
+        bgmVolume: clampVolumePct(kind === 'bgmVolume' ? value : cur?.bgmVolume),
+        sfxVolume: clampVolumePct(kind === 'sfxVolume' ? value : cur?.sfxVolume),
+        screenShake: cur?.screenShake ?? true,
+      };
+      // Live audio gain first (same-tick feedback), then persist via meta.
+      audio.setBgmVolume(next.bgmVolume);
+      audio.setSfxVolume(next.sfxVolume);
+      handleMetaUpdate({ ...metaRef.current, settings: next });
+    },
+    [handleMetaUpdate],
+  );
+
+  const handleToggleScreenShake = useCallback(() => {
+    const cur = metaRef.current.settings;
+    const next = {
+      bgmVolume: clampVolumePct(cur?.bgmVolume),
+      sfxVolume: clampVolumePct(cur?.sfxVolume),
+      screenShake: !(cur?.screenShake ?? true),
+    };
+    handleMetaUpdate({ ...metaRef.current, settings: next });
+  }, [handleMetaUpdate]);
+
+  // Meta-driven settings → live audio engine (boot + importSave path).
+  useEffect(() => {
+    audio.setBgmVolume(meta.settings?.bgmVolume ?? 100);
+    audio.setSfxVolume(meta.settings?.sfxVolume ?? 100);
+  }, [meta.settings?.bgmVolume, meta.settings?.sfxVolume]);
+
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(
+    () => typeof document !== 'undefined' && Boolean(document.fullscreenElement),
+  );
+
+  const toggleFullscreen = useCallback(() => {
+    try {
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      } else {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+    } catch {
+      // unsupported platform — button simply does nothing
+    }
+  }, []);
+
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFsChange);
+    // F11: keep the in-game toggle and the browser shortcut in sync.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'F11') return;
+      e.preventDefault();
+      toggleFullscreen();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, [toggleFullscreen]);
+
   const handleToggleAutoAim = useCallback(() => {
     engineRef.current?.toggleAutoAim();
   }, []);
@@ -693,6 +758,11 @@ export default function App() {
           onUpdateHeritage={handleUpdateHeritage}
           onSelectHero={handleSelectHero}
           onImportSave={handleMetaUpdate}
+          settings={meta.settings ?? { bgmVolume: 100, sfxVolume: 100, screenShake: true }}
+          isFullscreen={isFullscreen}
+          onSetVolume={handleSetVolume}
+          onToggleScreenShake={handleToggleScreenShake}
+          onToggleFullscreen={toggleFullscreen}
           onStartRun={() => handleStartRun(0, 0)}
           onEnterHub={handleEnterHub}
         />
@@ -818,9 +888,14 @@ export default function App() {
           musicMuted={musicMuted}
           sfxMuted={sfxMuted}
           meta={meta}
+          settings={meta.settings ?? { bgmVolume: 100, sfxVolume: 100, screenShake: true }}
+          isFullscreen={isFullscreen}
           onToggleAutoAim={handleToggleAutoAim}
           onToggleMusic={handleToggleMusic}
           onToggleSfx={handleToggleSfx}
+          onSetVolume={handleSetVolume}
+          onToggleScreenShake={handleToggleScreenShake}
+          onToggleFullscreen={toggleFullscreen}
           onImportSave={handleMetaUpdate}
           onResume={handleResume}
           onOpenCodex={() => handleOpenHubModal('chronicle')}

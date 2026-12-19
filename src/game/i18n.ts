@@ -100,6 +100,14 @@ const UI_STRINGS = {
     'save.okImported': 'Save imported and applied',
     'save.errInvalid': 'Import failed: not a valid save JSON',
     'save.errSchema': 'Import failed: incompatible save version',
+    /* M5-B: settings (independent volume sliders / screen shake / fullscreen) */
+    'settings.title': 'SETTINGS',
+    'settings.bgmVolume': 'BGM VOL',
+    'settings.sfxVolume': 'SFX VOL',
+    'settings.shake': 'SHAKE ON',
+    'settings.shakeOff': 'SHAKE OFF',
+    'settings.fullscreen': 'FULLSCREEN',
+    'settings.window': 'WINDOW',
 
     'stat.hp': 'HP',
     'stat.shd': 'SHD',
@@ -291,6 +299,14 @@ const UI_STRINGS = {
     'save.okImported': '存档已导入并生效',
     'save.errInvalid': '导入失败：不是有效的存档 JSON',
     'save.errSchema': '导入失败：存档版本不兼容',
+    /* M5-B: 设置区（独立音量滑条 / 屏幕震动 / 全屏） */
+    'settings.title': '设置',
+    'settings.bgmVolume': '音乐音量',
+    'settings.sfxVolume': '音效音量',
+    'settings.shake': '震动 开',
+    'settings.shakeOff': '震动 关',
+    'settings.fullscreen': '全屏',
+    'settings.window': '窗口',
 
     'stat.hp': '生命',
     'stat.shd': '护盾',
@@ -482,6 +498,14 @@ const UI_STRINGS = {
     'save.okImported': 'セーブを読み込み、反映しました',
     'save.errInvalid': '読み込み失敗：有効なセーブ JSON ではありません',
     'save.errSchema': '読み込み失敗：セーブ互換バージョンではありません',
+    /* M5-B: 設定（独立音量スライダー / 画面振動 / 全画面） */
+    'settings.title': '設定',
+    'settings.bgmVolume': 'BGM 音量',
+    'settings.sfxVolume': 'SE 音量',
+    'settings.shake': '振動 オン',
+    'settings.shakeOff': '振動 オフ',
+    'settings.fullscreen': '全画面',
+    'settings.window': 'ウィンドウ',
 
     'stat.hp': 'HP',
     'stat.shd': '盾',
@@ -673,6 +697,14 @@ const UI_STRINGS = {
     'save.okImported': '세이브를 가져와 적용했습니다',
     'save.errInvalid': '가져오기 실패: 올바른 세이브 JSON이 아닙니다',
     'save.errSchema': '가져오기 실패: 호환되지 않는 세이브 버전입니다',
+    /* M5-B: 설정(독립 볼륨 슬라이더 / 화면 흔들림 / 전체 화면) */
+    'settings.title': '설정',
+    'settings.bgmVolume': 'BGM 볼륨',
+    'settings.sfxVolume': '효과음 볼륨',
+    'settings.shake': '흔들림 켬',
+    'settings.shakeOff': '흔들림 끔',
+    'settings.fullscreen': '전체 화면',
+    'settings.window': '창 모드',
 
     'stat.hp': 'HP',
     'stat.shd': '실드',
@@ -864,6 +896,14 @@ const UI_STRINGS = {
     'save.okImported': 'Partida importada y aplicada',
     'save.errInvalid': 'Error al importar: no es un JSON de partida válido',
     'save.errSchema': 'Error al importar: versión de partida incompatible',
+    /* M5-B: ajustes (sliders de volumen / vibración / pantalla completa) */
+    'settings.title': 'AJUSTES',
+    'settings.bgmVolume': 'VOL. MÚSICA',
+    'settings.sfxVolume': 'VOL. EFECTOS',
+    'settings.shake': 'VIBRACIÓN SÍ',
+    'settings.shakeOff': 'VIBRACIÓN NO',
+    'settings.fullscreen': 'PANTALLA COMPLETA',
+    'settings.window': 'VENTANA',
 
     'stat.hp': 'PV',
     'stat.shd': 'ESC',

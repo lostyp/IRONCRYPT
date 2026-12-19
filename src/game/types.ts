@@ -83,6 +83,25 @@ export interface HeroDef {
   secondaryWeaponId: string;
 }
 
+/**
+ * M5-B: commercial-grade user settings (meta v4 optional extension).
+ * Absent field on old saves → DEFAULT_SETTINGS via normalizeSettingsFields.
+ */
+export interface GameSettings {
+  /** Background music slider 0–100 (mute toggle stays the hard override). */
+  bgmVolume: number;
+  /** Sound-effects slider 0–100 (mute toggle stays the hard override). */
+  sfxVolume: number;
+  /** Accessibility / motion-sickness guard: false zeroes all screen shake. */
+  screenShake: boolean;
+}
+
+export const DEFAULT_SETTINGS: GameSettings = {
+  bgmVolume: 100,
+  sfxVolume: 100,
+  screenShake: true,
+};
+
 export interface MetaProgress {
   schemaVersion: number; // 3 since the story/progression update
   soulGems: number;
@@ -132,6 +151,9 @@ export interface MetaProgress {
   /* ---- M5-A achievements (meta v4 optional extension; absent = none) ---- */
   /** 已解锁成就的 catalog id 列表（经 normalizeAchievementIds 校验去重）。 */
   unlockedAchievements?: string[];
+  /* ---- M5-B user settings (meta v4 optional extension; absent = defaults) ---- */
+  /** 音量滑条 / 屏幕震动开关（读档一律走 normalizeSettingsFields 钳制）。 */
+  settings?: GameSettings;
 }
 
 export interface BiomePalette {
@@ -342,7 +364,7 @@ export interface Projectile {
 
 export interface HazardZone {
   id: number;
-  kind: 'poison' | 'meteor_telegraph' | 'frost_nova' | 'laser_beam';
+  kind: 'poison' | 'meteor_telegraph' | 'frost_nova' | 'laser_beam' | 'ember';
   x: number;
   y: number;
   x2?: number;
@@ -353,6 +375,8 @@ export interface HazardZone {
   damage: number;
   tickTimer: number;
   fromPlayer: boolean;
+  /** M5-B ember floors: per-zone cycle offset (seconds) so zones desync. */
+  phaseOffsetSec?: number;
 }
 
 export type PickupType =

@@ -48,6 +48,14 @@ import { bossEntry, bossPhaseTicks, type BossCatalogEntry } from './boss/bossCat
 import { initBossPatternRuntime, runBossPatterns, type BossPatternRuntime } from './boss/patternRunner';
 import { ACT_BUNDLES_BY_ACT } from './story/acts';
 import { actBossKey, actConfig, actFloorConfigs, advanceAct, normalizeHeritageRelics } from './campaign/actMachine';
+import {
+  emberCycleSec,
+  emberPhaseFromTimer,
+  emberZoneLayout,
+  type EnvModifierDef,
+  frostSurgeAt,
+  resolveEnvModifier,
+} from './world/envModifiers';
 import { applyCutsceneChoiceSet } from './cutscene/director';
 import { filterChoicesByFlag } from './inventory/lootGrant';
 import {
@@ -234,6 +242,15 @@ export class GameEngine {
   private enemies: EnemyEntity[] = [];
   private projectiles: Projectile[] = [];
   private hazards: HazardZone[] = [];
+  /* ---- M5-B: ActFloorConfig.envModifier 真实机制（world/envModifiers）---- */
+  /** 当前段的环境词条（null = 关闭 —— 卷一/段 1 永远为 null）。 */
+  private envModifier: EnvModifierDef | null = null;
+  /** 本段进入后的毫秒时钟（寒潮相位机的输入）。 */
+  private envElapsedMs = 0;
+  /** 本帧寒潮速度乘数（1 = 中性；只在 frost_chill 激活期 <1）。 */
+  private envSurgeMult: number = 1;
+  /** 冰雾粒子生成余数（acc ≥ 1 时吐粒）。 */
+  private envMistAcc = 0;
   private particles: Particle[] = [];
   private floatingTexts: FloatingText[] = [];
   private slashArcs: SlashArc[] = [];
@@ -779,6 +796,14 @@ export class GameEngine {
     this.campaignSegment = segment;
     this.campaignWaveRange = segCfg.enemiesPerWave;
     this.clearDynamicEntities();
+
+    // M5-B: 环境词条按段落地（卷一 flag=false → null，零既有行为改动）。
+    this.envModifier = resolveEnvModifier(actCfg.volume, segment, segCfg.envModifier);
+    this.envElapsedMs = 0;
+    this.envSurgeMult = 1;
+    this.envMistAcc = 0;
+    if (this.envModifier?.kind === 'ember_ground') this.spawnEmberZones();
+
     this.bossIntro = null;
     this.bossIntroTimer = 0;
     audio.setMusicTrack('dungeon');
@@ -1918,6 +1943,74 @@ export class GameEngine {
     this.poisonAmpStacks.clear();
     this.bossPatterns.clear();
     this.bossCatalogByKey.clear();
+    // M5-B: 环境词条跟随楼层重置（非战役层一律关闭；战役层由
+    // loadCampaignSegment 在 clear 之后重新落地）。
+    this.envModifier = null;
+    this.envSurgeMult = 1;
+    this.envElapsedMs = 0;
+    this.envMistAcc = 0;
+  }
+
+  /** M5-B 黑曜堡余烬灼地：每间战斗房确定性布点（seed = act/seg/room）。 */
+  private spawnEmberZones(): void {
+    const def = this.envModifier;
+    if (!def || def.kind !== 'ember_ground') return;
+    for (const room of this.floor.rooms) {
+      if (room.type !== 'combat' || room.hidden) continue;
+      const spots = emberZoneLayout(
+        (this.campaignAct ?? 1) * 1000 + (this.campaignSegment ?? 1) * 100 + room.id,
+        { x: room.tx * TILE_SIZE, y: room.ty * TILE_SIZE, w: room.tw * TILE_SIZE, h: room.th * TILE_SIZE },
+        def,
+      );
+      for (const spot of spots) {
+        this.hazards.push({
+          id: this.nextHazardId++,
+          kind: 'ember',
+          x: spot.x,
+          y: spot.y,
+          radius: spot.radius,
+          timer: emberCycleSec(def) - spot.phaseOffsetSec,
+          maxTimer: emberCycleSec(def),
+          damage: def.emberTickDamage,
+          tickTimer: 0,
+          fromPlayer: false,
+          phaseOffsetSec: spot.phaseOffsetSec,
+        });
+      }
+    }
+  }
+
+  /**
+   * M5-B 霜窟寒潮：推进相位时钟 + 刷新本帧速度乘数；激活期生成冰雾粒子
+   * （围绕相机视口，慢速下沉，视觉提示玩家当前处于减速窗口）。
+   */
+  private updateEnvModifier(dt: number): void {
+    this.envSurgeMult = 1;
+    const def = this.envModifier;
+    if (!def) return;
+    this.envElapsedMs += dt * 1000;
+    if (def.kind !== 'frost_chill') return;
+    const surge = frostSurgeAt(this.envElapsedMs, def);
+    this.envSurgeMult = surge.speedMult;
+    if (!surge.surging) return;
+    this.envMistAcc += dt * def.mistParticlesPerSecond;
+    const zoom = this.getActiveZoom();
+    const halfW = this.canvas.clientWidth / zoom / 2;
+    const halfH = this.canvas.clientHeight / zoom / 2;
+    while (this.envMistAcc >= 1) {
+      this.envMistAcc -= 1;
+      this.particles.push({
+        x: this.camX + (Math.random() - 0.5) * halfW * 1.8,
+        y: this.camY + (Math.random() - 0.5) * halfH * 1.8,
+        vx: (Math.random() - 0.5) * 14,
+        vy: 6 + Math.random() * 14,
+        size: 2 + Math.random() * 2.5,
+        color: Math.random() < 0.5 ? '#e0f2fe' : '#bae6fd',
+        life: 1.4,
+        maxLife: 1.4,
+        fade: true,
+      });
+    }
   }
 
   private showBanner(title: string, subtitle: string, duration: number = 2.4) {
@@ -2941,7 +3034,10 @@ export class GameEngine {
    * white-flash / hitstop parameters. Pure presentation: no game state.
    */
   public cutsceneFx(fx: { shake?: number; flash?: boolean; hitstopMs?: number }): void {
-    if (fx.shake !== undefined && fx.shake > 0) this.shakeMag = Math.max(this.shakeMag, fx.shake);
+    // M5-B accessibility: shake channel zeroes when settings.screenShake is off
+    // (flash/hitstop stay — only camera shake is the motion trigger).
+    if (fx.shake !== undefined && fx.shake > 0 && this.screenShakeEnabled())
+      this.shakeMag = Math.max(this.shakeMag, fx.shake);
     if (fx.flash) this.screenFlashTimer = Math.max(this.screenFlashTimer, 0.26);
     if (fx.hitstopMs !== undefined && fx.hitstopMs > 0) {
       this.hitstopTimer = Math.max(this.hitstopTimer, fx.hitstopMs / 1000);
@@ -3068,6 +3164,7 @@ export class GameEngine {
       if (this.ashOilTimer > 0) this.ashOilTimer = Math.max(0, this.ashOilTimer - dt);
     }
 
+    this.updateEnvModifier(dt);
     this.updatePlayer(dt);
     this.updatePet(dt);
     this.updateRoomTriggers();
@@ -3269,7 +3366,8 @@ export class GameEngine {
     this.player.facing = Math.cos(this.player.aimAngle) >= 0 ? 1 : -1;
 
     const hasteMoveMult = this.player.hasteTimer > 0 ? 1.38 : 1.0;
-    const effectiveMoveSpeed = stats.moveSpeed * hasteMoveMult;
+    // M5-B: frost chill surge rides the same channel (envSurgeMult = 1 when off).
+    const effectiveMoveSpeed = stats.moveSpeed * hasteMoveMult * this.envSurgeMult;
 
     let reqVx = 0;
     let reqVy = 0;
@@ -4348,7 +4446,8 @@ export class GameEngine {
       const angleToPlayer = Math.atan2(dy, dx);
       e.facing = dx >= 0 ? 1 : -1;
 
-      const speedMult = e.slowTimer > 0 ? this.build.chillSpeedFactor() : 1; // M2: deep_chill strength
+      // M2: deep_chill strength × M5-B frost surge (envSurgeMult = 1 when off)
+      const speedMult = (e.slowTimer > 0 ? this.build.chillSpeedFactor() : 1) * this.envSurgeMult;
 
       // E2 catalog boss: data-driven phases/patterns (bossCatalog.ts) — no legacy AI
       if (e.catalogKey) {
@@ -5163,6 +5262,23 @@ export class GameEngine {
           }
         }
         if (h.timer > 0) alive.push(h);
+      } else if (h.kind === 'ember') {
+        // M5-B 余烬灼地：满周期循环（telegraph → burn → 复位）。
+        if (h.timer <= 0) {
+          h.timer = h.maxTimer; // restart cycle
+          h.tickTimer = 0;
+        }
+        const phase = emberPhaseFromTimer(h.timer, this.envModifier ?? undefined);
+        if (phase.damaging) {
+          h.tickTimer -= dt;
+          if (h.tickTimer <= 0) {
+            h.tickTimer = (this.envModifier?.emberTickIntervalMs ?? 450) / 1000;
+            if (Math.hypot(this.player.x - h.x, this.player.y - h.y) <= h.radius) {
+              this.damagePlayer(h.damage + oathDamageBonus(this.runOathLevel, 'boss'));
+            }
+          }
+        }
+        alive.push(h);
       } else if (h.kind === 'meteor_telegraph' || h.kind === 'frost_nova') {
         if (h.timer <= 0) {
           const color = h.kind === 'frost_nova' ? '#38bdf8' : '#f97316';
@@ -6360,6 +6476,11 @@ export class GameEngine {
     ctx.restore();
   }
 
+  /** M5-B 无障碍/防晕动：settings.screenShake === false 时全震屏归零。 */
+  private screenShakeEnabled(): boolean {
+    return this.meta.settings?.screenShake !== false;
+  }
+
   private render() {
     const ctx = this.ctx;
     const cw = this.canvas.clientWidth;
@@ -6370,8 +6491,10 @@ export class GameEngine {
     ctx.fillStyle = '#090a0f';
     ctx.fillRect(0, 0, cw, ch);
 
-    const shakeX = this.shakeMag > 0 ? (Math.random() - 0.5) * this.shakeMag * 2 : 0;
-    const shakeY = this.shakeMag > 0 ? (Math.random() - 0.5) * this.shakeMag * 2 : 0;
+    // M5-B accessibility: screenShake off → zero camera offset (all channels).
+    const shakeAllowed = this.shakeMag > 0 && this.screenShakeEnabled();
+    const shakeX = shakeAllowed ? (Math.random() - 0.5) * this.shakeMag * 2 : 0;
+    const shakeY = shakeAllowed ? (Math.random() - 0.5) * this.shakeMag * 2 : 0;
 
     const activeZoom = this.getActiveZoom();
 
@@ -7396,6 +7519,35 @@ export class GameEngine {
         ctx.beginPath();
         ctx.arc(h.x, h.y, Math.max(2, h.radius * prog), 0, Math.PI * 2);
         ctx.stroke();
+      } else if (h.kind === 'ember') {
+        // M5-B 余烬灼地：预警圈（脉动外环 + 填充）→ 灼烧（火焰渐变 + 火星）。
+        const phase = emberPhaseFromTimer(h.timer, this.envModifier ?? undefined);
+        if (phase.phase === 'telegraph') {
+          const pulse = 0.55 + 0.45 * Math.sin(phase.progress * Math.PI * 6);
+          ctx.fillStyle = `rgba(249, 115, 22, ${0.10 + phase.progress * 0.22})`;
+          ctx.beginPath();
+          ctx.arc(h.x, h.y, h.radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = `rgba(239, 68, 68, ${0.55 + 0.4 * pulse})`;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 4]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          ctx.arc(h.x, h.y, Math.max(3, h.radius * phase.progress), 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(254, 240, 138, ${0.4 + 0.5 * pulse})`;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        } else {
+          const g = ctx.createRadialGradient(h.x, h.y, 3, h.x, h.y, h.radius);
+          g.addColorStop(0, 'rgba(254, 240, 138, 0.75)');
+          g.addColorStop(0.45, 'rgba(249, 115, 22, 0.5)');
+          g.addColorStop(1, 'rgba(153, 27, 27, 0.18)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(h.x, h.y, h.radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
   }

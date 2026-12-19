@@ -40,10 +40,50 @@ function midiToFreq(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
+/* M5-B: independent BGM / SFX volume channels (0–100, persisted per
+   channel). Mute toggles stay the hard 0-gain override on top; sliders are
+   the fine-grained live gain under them (Steam 商业级独立音量). */
+export const VOLUME_MIN = 0;
+export const VOLUME_MAX = 100;
+export const BGM_VOLUME_KEY = 'ironcrypt_bgm_volume';
+export const SFX_VOLUME_KEY = 'ironcrypt_sfx_volume';
+
+/** Clamp an arbitrary input to an integer percentage 0..100 (NaN → fallback). */
+export function clampVolumePct(raw: unknown, fallback: number = VOLUME_MAX): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(VOLUME_MAX, Math.max(VOLUME_MIN, Math.round(n)));
+}
+
+/** Effective 0..1 linear gain for a channel: mute wins, then slider. */
+export function channelGain(muted: boolean, volumePct: number): number {
+  return muted ? 0 : clampVolumePct(volumePct) / VOLUME_MAX;
+}
+
+function readStoredVolume(key: string): number {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
+    if (raw === null) return VOLUME_MAX;
+    return clampVolumePct(raw);
+  } catch {
+    return VOLUME_MAX;
+  }
+}
+
+function writeStoredVolume(key: string, value: number): void {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(key, String(value));
+  } catch {
+    // ignore
+  }
+}
+
 class RetroAudioEngine {
   private ctx: AudioContext | null = null;
   private sfxMuted: boolean = false;
   private musicMuted: boolean = false;
+  private bgmVolume: number = VOLUME_MAX;
+  private sfxVolume: number = VOLUME_MAX;
   private currentTrack: MusicTrack = 'none';
   private stepIndex: number = 0;
   private musicTimer: number | null = null;
@@ -56,9 +96,44 @@ class RetroAudioEngine {
       const savedMusic = localStorage.getItem('ironcrypt_music_muted');
       this.sfxMuted = savedSfx !== null ? savedSfx === '1' : legacyMute === '1';
       this.musicMuted = savedMusic !== null ? savedMusic === '1' : legacyMute === '1';
+      // M5-B: per-channel volume sliders (absent → 100, garbage → clamped).
+      this.bgmVolume = readStoredVolume(BGM_VOLUME_KEY);
+      this.sfxVolume = readStoredVolume(SFX_VOLUME_KEY);
     } catch {
       // ignore
     }
+  }
+
+  public getBgmVolume(): number {
+    return this.bgmVolume;
+  }
+
+  public getSfxVolume(): number {
+    return this.sfxVolume;
+  }
+
+  /** Set BGM slider 0–100 (clamped + persisted); returns the clamped value. */
+  public setBgmVolume(pct: unknown): number {
+    this.bgmVolume = clampVolumePct(pct);
+    writeStoredVolume(BGM_VOLUME_KEY, this.bgmVolume);
+    return this.bgmVolume;
+  }
+
+  /** Set SFX slider 0–100 (clamped + persisted); returns the clamped value. */
+  public setSfxVolume(pct: unknown): number {
+    this.sfxVolume = clampVolumePct(pct);
+    writeStoredVolume(SFX_VOLUME_KEY, this.sfxVolume);
+    return this.sfxVolume;
+  }
+
+  /** Live effective music gain (mute hard-wins over the slider). */
+  private musicGain(): number {
+    return channelGain(this.musicMuted, this.bgmVolume);
+  }
+
+  /** Live effective sfx gain (mute hard-wins over the slider). */
+  private sfxGain(): number {
+    return channelGain(this.sfxMuted, this.sfxVolume);
   }
 
   public unlock() {
@@ -168,28 +243,31 @@ class RetroAudioEngine {
     const stepSec = 60 / pattern.tempo / 2;
     const now = ctx.currentTime;
 
+    const musicGain = this.musicGain();
+    if (musicGain <= 0) return;
+
     const mel = pattern.melody[step];
     if (mel > 0) {
-      this.playMusicNote(ctx, midiToFreq(mel), stepSec * 0.82, 'square', 0.03, now);
+      this.playMusicNote(ctx, midiToFreq(mel), stepSec * 0.82, 'square', 0.03 * musicGain, now);
     }
 
     const bass = pattern.bass[step];
     if (bass > 0) {
-      this.playMusicNote(ctx, midiToFreq(bass), stepSec * 0.9, 'triangle', 0.055, now);
+      this.playMusicNote(ctx, midiToFreq(bass), stepSec * 0.9, 'triangle', 0.055 * musicGain, now);
     }
 
     const arp = pattern.arp[step];
     if (arp > 0) {
-      this.playMusicNote(ctx, midiToFreq(arp), stepSec * 0.45, 'square', 0.014, now);
+      this.playMusicNote(ctx, midiToFreq(arp), stepSec * 0.45, 'square', 0.014 * musicGain, now);
     }
 
     const drum = pattern.drums[step];
     if (drum === 1) {
-      this.playMusicKick(ctx, now);
+      this.playMusicKick(ctx, now, musicGain);
     } else if (drum === 2) {
-      this.playMusicSnare(ctx, now, 0.032);
+      this.playMusicSnare(ctx, now, 0.032 * musicGain);
     } else if (drum === 3) {
-      this.playMusicSnare(ctx, now, 0.012, 4200, 0.035);
+      this.playMusicSnare(ctx, now, 0.012 * musicGain, 4200, 0.035);
     }
   }
 
@@ -216,13 +294,13 @@ class RetroAudioEngine {
     osc.stop(startTime + duration + 0.01);
   }
 
-  private playMusicKick(ctx: AudioContext, startTime: number) {
+  private playMusicKick(ctx: AudioContext, startTime: number, gainMult: number = 1) {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(140, startTime);
     osc.frequency.exponentialRampToValueAtTime(42, startTime + 0.09);
-    gain.gain.setValueAtTime(0.075, startTime);
+    gain.gain.setValueAtTime(0.075 * gainMult, startTime);
     gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.09);
     osc.connect(gain);
     gain.connect(ctx.destination);
@@ -273,7 +351,7 @@ class RetroAudioEngine {
     osc.frequency.setValueAtTime(Math.max(30, freqStart), now);
     osc.frequency.exponentialRampToValueAtTime(Math.max(30, freqEnd), now + duration);
 
-    gain.gain.setValueAtTime(volume, now);
+    gain.gain.setValueAtTime(this.sfxVol(volume), now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
     osc.connect(gain);
@@ -301,7 +379,7 @@ class RetroAudioEngine {
     filter.frequency.setValueAtTime(highpass, now);
 
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(volume, now);
+    gain.gain.setValueAtTime(this.sfxVol(volume), now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
     noise.connect(filter);
@@ -309,6 +387,11 @@ class RetroAudioEngine {
     gain.connect(ctx.destination);
     noise.start(now);
     noise.stop(now + duration + 0.01);
+  }
+
+  /** M5-B: SFX paths funnel through the live channel gain (mute hard-wins). */
+  private sfxVol(volume: number): number {
+    return volume * this.sfxGain();
   }
 
   public shoot(kind: string) {

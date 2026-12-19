@@ -1,10 +1,11 @@
 import React, { useEffect, useRef } from 'react';
 import { audio } from '../game/audio';
 import { LANGUAGES, useI18n } from '../game/i18n';
-import { HudSnapshot, MetaProgress, RunSummary } from '../game/types';
+import { GameSettings, HudSnapshot, MetaProgress, RunSummary } from '../game/types';
 import { MinimapGrid } from './GameHud';
 import { SaveTransferSection } from './SaveTransferSection';
 import { useInputMode } from './useInputMode';
+import { VolumeSlider } from './VolumeSlider';
 import { activateFocusedIn, moveNavFocus, useGamepadNav } from './useGamepadNav';
 
 interface PauseModalProps {
@@ -14,9 +15,19 @@ interface PauseModalProps {
   sfxMuted: boolean;
   /** M5-A: current meta — save export snapshot. */
   meta: MetaProgress;
+  /** M5-B: clamped user settings (volumes / screen shake). */
+  settings: GameSettings;
+  /** M5-B: live fullscreen state (button label follows). */
+  isFullscreen: boolean;
   onToggleAutoAim: () => void;
   onToggleMusic: () => void;
   onToggleSfx: () => void;
+  /** M5-B: volume slider commit (already clamped 0–100). */
+  onSetVolume: (kind: 'bgmVolume' | 'sfxVolume', value: number) => void;
+  /** M5-B: accessibility / motion-sickness screen shake toggle. */
+  onToggleScreenShake: () => void;
+  /** M5-B: F11-equivalent fullscreen toggle. */
+  onToggleFullscreen: () => void;
   /** M5-A: imported save applied through the App commit path (即时生效). */
   onImportSave: (next: MetaProgress) => void;
   onResume: () => void;
@@ -32,9 +43,14 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   musicMuted,
   sfxMuted,
   meta,
+  settings,
+  isFullscreen,
   onToggleAutoAim,
   onToggleMusic,
   onToggleSfx,
+  onSetVolume,
+  onToggleScreenShake,
+  onToggleFullscreen,
   onImportSave,
   onResume,
   onRestart,
@@ -45,6 +61,24 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   const { lang, setLang, t } = useI18n();
   const inputMode = useInputMode(); // M5-A: controls line follows last-used device
   const panelRef = useRef<HTMLDivElement>(null);
+
+  /* M5-B: pad left/right (and keyboard arrows) nudge the focused volume
+     slider ±10 instead of walking focus when a slider owns the focus. */
+  const adjustFocusedSlider = (dir: -1 | 1): boolean => {
+    const el = document.activeElement as HTMLElement | null;
+    const key = el?.getAttribute?.('data-slider-key');
+    if (key === 'bgm') {
+      audio.uiClick();
+      onSetVolume('bgmVolume', Math.max(0, Math.min(100, settings.bgmVolume + dir * 10)));
+      return true;
+    }
+    if (key === 'sfx') {
+      audio.uiClick();
+      onSetVolume('sfxVolume', Math.max(0, Math.min(100, settings.sfxVolume + dir * 10)));
+      return true;
+    }
+    return false;
+  };
 
   /* --------------- V1-E: gamepad + keyboard navigation (pad-only loop) ---
      d-pad/stick/arrows walk the buttons, A/Enter activates, B/Start resumes.
@@ -61,8 +95,12 @@ export const PauseModal: React.FC<PauseModalProps> = ({
     },
     onUp: () => moveNavFocus(panelRef.current, -1),
     onDown: () => moveNavFocus(panelRef.current, 1),
-    onLeft: () => moveNavFocus(panelRef.current, -1),
-    onRight: () => moveNavFocus(panelRef.current, 1),
+    onLeft: () => {
+      if (!adjustFocusedSlider(-1)) moveNavFocus(panelRef.current, -1);
+    },
+    onRight: () => {
+      if (!adjustFocusedSlider(1)) moveNavFocus(panelRef.current, 1);
+    },
   });
 
   useEffect(() => {
@@ -72,8 +110,11 @@ export const PauseModal: React.FC<PauseModalProps> = ({
         ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)
       ) {
         e.preventDefault();
-        const up = e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'ArrowLeft' || e.code === 'KeyA';
-        moveNavFocus(panelRef.current, up ? -1 : 1);
+        const dir = ['ArrowUp', 'KeyW', 'ArrowLeft', 'KeyA'].includes(e.code) ? -1 : 1;
+        // M5-B: a focused volume slider consumes left/right as ±10 nudges.
+        if (dir === 1 && adjustFocusedSlider(1)) return;
+        if (dir === -1 && adjustFocusedSlider(-1)) return;
+        moveNavFocus(panelRef.current, dir);
       }
     };
     window.addEventListener('keydown', onKey, true);
@@ -119,6 +160,45 @@ export const PauseModal: React.FC<PauseModalProps> = ({
           >
             {sfxMuted ? t('pause.sfxOff') : t('pause.sfxOn')}
           </button>
+        </div>
+
+        {/* M5-B: Settings — volume sliders + screen shake + fullscreen */}
+        <div className="w-full flex flex-col gap-1.5">
+          <span className="text-[9px] font-pixel-display text-[#fde047] text-center tracking-wider">
+            {t('settings.title')}
+          </span>
+          <VolumeSlider
+            sliderKey="bgm"
+            label={t('settings.bgmVolume')}
+            value={settings.bgmVolume}
+            accent="#fde047"
+            onChange={(v) => onSetVolume('bgmVolume', v)}
+          />
+          <VolumeSlider
+            sliderKey="sfx"
+            label={t('settings.sfxVolume')}
+            value={settings.sfxVolume}
+            accent="#38bdf8"
+            onChange={(v) => onSetVolume('sfxVolume', v)}
+          />
+          <div className="w-full grid grid-cols-2 gap-2">
+            <button
+              onClick={onToggleScreenShake}
+              aria-pressed={settings.screenShake}
+              title={t('settings.shakeOff')}
+              className={`pixel-btn py-2 text-[9px] font-pixel-display cursor-pointer ${
+                settings.screenShake ? 'bg-[#3c342c] text-[#fde047]' : 'bg-[#0369a1] text-white'
+              }`}
+            >
+              {settings.screenShake ? t('settings.shake') : t('settings.shakeOff')}
+            </button>
+            <button
+              onClick={onToggleFullscreen}
+              className="pixel-btn py-2 text-[9px] font-pixel-display cursor-pointer bg-[#2b303c] hover:bg-[#3a4152] text-[#f8fafc]"
+            >
+              {isFullscreen ? t('settings.window') : t('settings.fullscreen')}
+            </button>
+          </div>
         </div>
 
         {/* Language Selector Row */}

@@ -3,9 +3,10 @@ import { audio } from '../game/audio';
 import { getHeroDef, HEROES, WEAPONS } from '../game/data';
 import { LANGUAGES, useI18n } from '../game/i18n';
 import { getHeroPortraitDataUrl } from '../game/sprites';
-import { HeroId, MetaProgress } from '../game/types';
+import { GameSettings, HeroId, MetaProgress } from '../game/types';
 import { CampaignSelectModal } from './CampaignSelectModal';
 import { SaveTransferSection } from './SaveTransferSection';
+import { VolumeSlider } from './VolumeSlider';
 import { useInputMode } from './useInputMode';
 import type { CampaignState } from '../game/campaign/actMachine';
 import { useGamepadNav } from './useGamepadNav';
@@ -23,6 +24,16 @@ interface TitleScreenProps {
   onSelectHero: (heroId: HeroId) => void;
   /** M5-A: imported save applied through the App commit path (即时生效). */
   onImportSave: (next: MetaProgress) => void;
+  /** M5-B: clamped user settings (volumes / screen shake). */
+  settings: GameSettings;
+  /** M5-B: live fullscreen state (button label follows). */
+  isFullscreen: boolean;
+  /** M5-B: volume slider commit (already clamped 0–100). */
+  onSetVolume: (kind: 'bgmVolume' | 'sfxVolume', value: number) => void;
+  /** M5-B: accessibility / motion-sickness screen shake toggle. */
+  onToggleScreenShake: () => void;
+  /** M5-B: F11-equivalent fullscreen toggle. */
+  onToggleFullscreen: () => void;
   onStartRun: () => void;
   onEnterHub: () => void;
 }
@@ -38,6 +49,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onUpdateHeritage,
   onSelectHero,
   onImportSave,
+  settings,
+  isFullscreen,
+  onSetVolume,
+  onToggleScreenShake,
+  onToggleFullscreen,
   onStartRun,
   onEnterHub,
 }) => {
@@ -46,23 +62,53 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const activeHero = getHeroDef(meta.selectedHero);
   const activeHeroLoc = tHero(activeHero);
 
-  /* V1-E: title screen pad loop — A/Start launches, stick/d-pad cycles heroes.
-     Campaign select owns the pad while open (its own polling handler). */
+  /* M5-B: a focused settings control consumes A / arrows before the global
+     title actions fire (otherwise pad A on a slider would launch the run). */
+  const activateFocusedSettingsControl = (): boolean => {
+    const el = document.activeElement as HTMLElement | null;
+    if (el && el.matches?.('button[data-settings-control]')) {
+      el.click();
+      return true;
+    }
+    return false;
+  };
+  const adjustFocusedSlider = (dir: -1 | 1): boolean => {
+    const el = document.activeElement as HTMLElement | null;
+    const key = el?.getAttribute?.('data-slider-key');
+    if (key === 'bgm') {
+      audio.uiClick();
+      onSetVolume('bgmVolume', Math.max(0, Math.min(100, settings.bgmVolume + dir * 10)));
+      return true;
+    }
+    if (key === 'sfx') {
+      audio.uiClick();
+      onSetVolume('sfxVolume', Math.max(0, Math.min(100, settings.sfxVolume + dir * 10)));
+      return true;
+    }
+    return false;
+  };
+
+  /* V1-E: title screen pad loop — A/Start launches (unless a settings
+     control owns the focus), stick/d-pad cycles heroes / walks settings. */
   useGamepadNav({
     onA: () => {
-      if (!campaignSelectOpen) onStartRun();
+      if (campaignSelectOpen) return;
+      if (!activateFocusedSettingsControl()) onStartRun();
     },
     onStart: () => {
-      if (!campaignSelectOpen) onStartRun();
+      if (campaignSelectOpen) return;
+      if (!activateFocusedSettingsControl()) onStartRun();
     },
     onLeft: () => {
       if (campaignSelectOpen) return;
+      if (adjustFocusedSlider(-1)) return;
       const idx = HEROES.findIndex((h) => h.id === activeHero.id);
       audio.uiClick();
       onSelectHero(HEROES[(idx - 1 + HEROES.length) % HEROES.length].id);
     },
     onRight: () => {
       if (campaignSelectOpen) return;
+      if (adjustFocusedSlider(1)) return;
       const idx = HEROES.findIndex((h) => h.id === activeHero.id);
       audio.uiClick();
       onSelectHero(HEROES[(idx + 1) % HEROES.length].id);
@@ -76,11 +122,13 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       if (campaignSelectOpen) return;
       if (e.code === 'Enter') {
         e.preventDefault();
-        onStartRun();
+        if (!activateFocusedSettingsControl()) onStartRun();
       } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
         e.preventDefault();
-        const idx = HEROES.findIndex((h) => h.id === activeHero.id);
         const dir = e.code === 'ArrowRight' ? 1 : -1;
+        // M5-B: a focused volume slider consumes left/right as ±10 nudges.
+        if (adjustFocusedSlider(dir as -1 | 1)) return;
+        const idx = HEROES.findIndex((h) => h.id === activeHero.id);
         const next = HEROES[(idx + dir + HEROES.length) % HEROES.length];
         audio.uiClick();
         onSelectHero(next.id);
@@ -88,7 +136,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activeHero.id, onSelectHero, onStartRun, campaignSelectOpen]);
+  }, [activeHero.id, onSelectHero, onStartRun, campaignSelectOpen, settings.bgmVolume, settings.sfxVolume]);
 
   return (
     <div className="fixed inset-0 z-20 flex flex-col items-center justify-between px-4 sm:px-6 py-5 sm:py-7 pointer-events-none overflow-y-auto">
@@ -314,8 +362,48 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </div>
       </div>
 
-      {/* M5-A: 存档导出 / 导入 + 设备感知按键提示（手柄接入后自动切手柄文案） */}
+      {/* M5-A: 存档导出 / 导入 + M5-B 设置区（音量 / 震动 / 全屏）+ 设备感知按键提示 */}
       <div className="flex flex-col items-center gap-2 pointer-events-auto">
+        <div className="pixel-frame px-3 py-2.5 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-4 w-full max-w-3xl">
+          <div className="flex flex-col sm:flex-row gap-1.5 sm:gap-3 sm:flex-1">
+            <VolumeSlider
+              sliderKey="bgm"
+              label={t('settings.bgmVolume')}
+              value={settings.bgmVolume}
+              accent="#fde047"
+              onChange={(v) => onSetVolume('bgmVolume', v)}
+            />
+            <VolumeSlider
+              sliderKey="sfx"
+              label={t('settings.sfxVolume')}
+              value={settings.sfxVolume}
+              accent="#38bdf8"
+              onChange={(v) => onSetVolume('sfxVolume', v)}
+            />
+          </div>
+          <div className="flex gap-2 justify-center">
+            <button
+              type="button"
+              data-settings-control
+              onClick={onToggleScreenShake}
+              aria-pressed={settings.screenShake}
+              title={t('settings.shakeOff')}
+              className={`pixel-btn px-2.5 py-1.5 text-[9px] font-pixel-display whitespace-nowrap cursor-pointer ${
+                settings.screenShake ? 'bg-[#3c342c] text-[#fde047]' : 'bg-[#0369a1] text-white'
+              }`}
+            >
+              {settings.screenShake ? t('settings.shake') : t('settings.shakeOff')}
+            </button>
+            <button
+              type="button"
+              data-settings-control
+              onClick={onToggleFullscreen}
+              className="pixel-btn px-2.5 py-1.5 text-[9px] font-pixel-display whitespace-nowrap cursor-pointer bg-[#2b303c] hover:bg-[#3a4152] text-[#f8fafc]"
+            >
+              {isFullscreen ? t('settings.window') : t('settings.fullscreen')}
+            </button>
+          </div>
+        </div>
         <SaveTransferSection meta={meta} onImportSave={onImportSave} />
         <div className="text-[11px] text-[#94a3b8] tracking-wide text-center font-pixel-ui">
           {inputMode === 'gamepad' ? t('title.controlsPad') : t('title.controls')}

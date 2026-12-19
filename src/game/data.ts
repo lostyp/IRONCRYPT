@@ -1,7 +1,9 @@
 import {
   BiomeId,
   BiomePalette,
+  DEFAULT_SETTINGS,
   EndingId,
+  GameSettings,
   HeroDef,
   HeroId,
   MetaProgress,
@@ -17,6 +19,7 @@ import { createInventoryState, normalizeInventoryState } from './inventory/equip
 import { normalizeHeroSkillChoice, resolveHeroSkill } from './heroes/skillBranches';
 import { normalizeBossRushRecords } from './modes/oathAndRush';
 import { normalizeAchievementIds } from './achievements/catalog';
+import { clampVolumePct } from './audio';
 
 export const TILE_SIZE = 32;
 
@@ -818,6 +821,7 @@ export const DEFAULT_META: MetaProgress = {
   actBestSeconds: {},
   eliteKills: 0,
   inventory: createInventoryState(),
+  settings: { ...DEFAULT_SETTINGS },
 };
 
 const HERO_IDS: HeroId[] = [
@@ -950,6 +954,20 @@ export function normalizeCampaignFields(parsed: Partial<MetaProgress>): Pick<
   };
 }
 
+/**
+ * M5-B: normalize user settings from a v4 save (old saves without the field
+ * → 100/100/shake-on defaults; partial settings → per-field defaults;
+ * volumes clamped 0..100, screenShake strictly boolean).
+ */
+export function normalizeSettingsFields(parsed: Partial<MetaProgress>): GameSettings {
+  const raw = parsed.settings && typeof parsed.settings === 'object' ? parsed.settings : ({} as Partial<GameSettings>);
+  return {
+    bgmVolume: raw.bgmVolume === undefined ? DEFAULT_SETTINGS.bgmVolume : clampVolumePct(raw.bgmVolume),
+    sfxVolume: raw.sfxVolume === undefined ? DEFAULT_SETTINGS.sfxVolume : clampVolumePct(raw.sfxVolume),
+    screenShake: raw.screenShake === undefined ? DEFAULT_SETTINGS.screenShake : Boolean(raw.screenShake),
+  };
+}
+
 export function loadMetaProgress(): MetaProgress {
   try {
     // V1-E: 主档走 `.bak` 镜像通道 — 主档 JSON 损坏时自动回退镜像并自愈；
@@ -1020,6 +1038,9 @@ export function normalizeMetaProgress(parsed: Partial<MetaProgress>): MetaProgre
     // M5-A: achievement ids validated against the catalog (old v4 saves
     // without the field → none; hand-edited garbage ids dropped, deduped).
     unlockedAchievements: normalizeAchievementIds(parsed.unlockedAchievements),
+    // M5-B: user settings clamped (old v4 saves without the field →
+    // 100/100/shake-on; garbage volumes clamped, shake strictly boolean).
+    settings: normalizeSettingsFields(parsed),
   };
 }
 
