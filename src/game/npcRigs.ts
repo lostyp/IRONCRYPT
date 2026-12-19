@@ -1,5 +1,6 @@
 import { EnemyEntity } from './types';
 import { getAssetsVersion, getEntitySprite, SpriteEntry } from './sprites';
+import { VOL1_MOB_BY_ID, type Vol1RigTemplate } from './entities/vol1Mobs';
 
 // ============================================================================
 // MULTI-FRAME ARTICULATED PIXEL-SPRITE ANIMATION ENGINE
@@ -1099,7 +1100,297 @@ const SPRITE_RIG_SPECS: Record<string, SpriteRigSpec> = {
   },
 };
 
-function getOrBuildAnimAtlas(spriteKey: string): SpriteAnimAtlas {
+/** Vol 1 Bestiary: 10 articulated multi-frame rig templates shared across 90 mobs. */
+const VOL1_RIG_TEMPLATES: Record<Vol1RigTemplate, SpriteRigSpec> = {
+  humanoid_melee: {
+    naturalFacing: 1,
+    padRatio: 0.28,
+    parts: [
+      { id: 'legs', rect: { x: 0.22, y: 0.64, w: 0.48, h: 0.36, px: 0.46, py: 0.66 } },
+      { id: 'torso', rect: { x: 0.20, y: 0.36, w: 0.48, h: 0.36, px: 0.44, py: 0.54 } },
+      { id: 'head', rect: { x: 0.20, y: 0.0, w: 0.50, h: 0.44, px: 0.45, py: 0.36 } },
+      { id: 'weapon_arm', rect: { x: 0.56, y: 0.18, w: 0.44, h: 0.64, px: 0.62, py: 0.50 } },
+    ],
+    rootPose: (clip, i, n) => {
+      const p = (i / n) * Math.PI * 2;
+      if (clip === 'walk') return { dy: -Math.abs(Math.sin(p)) * 0.055, rot: Math.sin(p) * 0.04 };
+      if (clip === 'attack') {
+        const l = Math.sin((i / Math.max(1, n - 1)) * Math.PI);
+        return { dx: l * 0.13, rot: l * 0.08 };
+      }
+      return {};
+    },
+    pose: (clip, i, n) => {
+      const p = (i / n) * Math.PI * 2;
+      if (clip === 'idle') {
+        const br = Math.sin(p) * 0.025;
+        return { torso: { dy: br }, head: { dy: br * 1.4, rot: Math.sin(p) * 0.04 }, weapon_arm: { dy: br, rot: Math.sin(p) * 0.07 } };
+      }
+      if (clip === 'walk') {
+        const s = Math.sin(p);
+        return {
+          legs: { rot: s * 0.16, dx: s * 0.03 },
+          head: { rot: s * 0.05 },
+          weapon_arm: { rot: -s * 0.22 },
+        };
+      }
+      if (clip === 'windup') {
+        const k = (i + 1) / n;
+        return { torso: { rot: -0.1 * k }, head: { rot: -0.06 * k }, weapon_arm: { rot: -0.78 * k, dy: -0.08 * k } };
+      }
+      const sw = [0.75, 0.92, 0.36, 0.06][i % 4];
+      return { torso: { rot: sw * 0.14 }, weapon_arm: { rot: sw, dx: sw * 0.08 } };
+    },
+  },
+
+  humanoid_ranged: {
+    naturalFacing: 1,
+    padRatio: 0.26,
+    parts: [
+      { id: 'legs', rect: { x: 0.22, y: 0.64, w: 0.46, h: 0.36, px: 0.45, py: 0.66 } },
+      { id: 'torso', rect: { x: 0.20, y: 0.36, w: 0.46, h: 0.36, px: 0.44, py: 0.54 } },
+      { id: 'head', rect: { x: 0.20, y: 0.0, w: 0.48, h: 0.44, px: 0.44, py: 0.36 } },
+      { id: 'weapon_arm', rect: { x: 0.54, y: 0.26, w: 0.46, h: 0.50, px: 0.60, py: 0.48 } },
+    ],
+    rootPose: (clip, i, n) => {
+      const p = (i / n) * Math.PI * 2;
+      if (clip === 'walk') return { dy: -Math.abs(Math.sin(p)) * 0.045 };
+      if (clip === 'attack') return { dx: -[0.09, 0.05, 0.02, 0][i % 4] };
+      return {};
+    },
+    pose: (clip, i, n) => {
+      const p = (i / n) * Math.PI * 2;
+      if (clip === 'idle') return { head: { dy: Math.sin(p) * 0.02 }, weapon_arm: { dy: Math.sin(p) * 0.02 } };
+      if (clip === 'walk') return { legs: { rot: Math.sin(p) * 0.14 }, weapon_arm: { rot: -Math.sin(p) * 0.1 } };
+      if (clip === 'windup') {
+        const k = (i + 1) / n;
+        return { torso: { dy: 0.03 * k }, weapon_arm: { dy: -0.05 * k, rot: -0.08 * k } };
+      }
+      const rec = [-0.24, -0.14, -0.05, 0][i % 4];
+      return { weapon_arm: { rot: rec, dx: rec * 0.12 } };
+    },
+  },
+
+  heavy_shield: {
+    naturalFacing: 1,
+    padRatio: 0.28,
+    parts: [
+      { id: 'legs', rect: { x: 0.24, y: 0.64, w: 0.50, h: 0.36, px: 0.48, py: 0.66 } },
+      { id: 'shield_arm', rect: { x: 0.0, y: 0.30, w: 0.40, h: 0.54, px: 0.28, py: 0.52 } },
+      { id: 'torso', rect: { x: 0.26, y: 0.36, w: 0.44, h: 0.36, px: 0.48, py: 0.54 } },
+      { id: 'head', rect: { x: 0.26, y: 0.0, w: 0.46, h: 0.44, px: 0.48, py: 0.36 } },
+      { id: 'weapon_arm', rect: { x: 0.58, y: 0.18, w: 0.42, h: 0.60, px: 0.62, py: 0.48 } },
+    ],
+    rootPose: (clip, i, n) => {
+      const p = (i / n) * Math.PI * 2;
+      if (clip === 'walk') return { dy: -Math.abs(Math.sin(p)) * 0.04, rot: Math.sin(p) * 0.04 };
+      if (clip === 'attack') {
+        const l = Math.sin((i / Math.max(1, n - 1)) * Math.PI);
+        return { dx: l * 0.14 };
+      }
+      return {};
+    },
+    pose: (clip, i, n) => {
+      const p = (i / n) * Math.PI * 2;
+      const s = Math.sin(p);
+      if (clip === 'idle') return { torso: { dy: s * 0.02 }, shield_arm: { dy: s * 0.025 }, weapon_arm: { rot: s * 0.06 } };
+      if (clip === 'walk') return { legs: { rot: s * 0.14 }, shield_arm: { dx: s * 0.03 }, weapon_arm: { rot: -s * 0.18 } };
+      if (clip === 'windup') {
+        const k = (i + 1) / n;
+        return { shield_arm: { dx: 0.08 * k, rot: -0.14 * k }, weapon_arm: { rot: -0.6 * k, dy: -0.06 * k } };
+      }
+      const sw = [0.68, 0.8, 0.3, 0][i % 4];
+      return { shield_arm: { dx: 0.1, rot: 0.1 }, weapon_arm: { rot: sw } };
+    },
+  },
+
+  floating_mage: {
+    naturalFacing: 1,
+    padRatio: 0.28,
+    parts: [
+      { id: 'cloak', rect: { x: 0.14, y: 0.50, w: 0.62, h: 0.50, px: 0.45, py: 0.56 } },
+      { id: 'torso', rect: { x: 0.20, y: 0.30, w: 0.48, h: 0.34, px: 0.44, py: 0.46 } },
+      { id: 'head', rect: { x: 0.20, y: 0.0, w: 0.48, h: 0.38, px: 0.44, py: 0.30 } },
+      { id: 'staff_arm', rect: { x: 0.56, y: 0.10, w: 0.44, h: 0.72, px: 0.62, py: 0.48 } },
+    ],
+    rootPose: (clip, i, n) => {
+      const p = (i / n) * Math.PI * 2;
+      if (clip === 'windup') return { dy: -0.07 - (i / n) * 0.04 };
+      if (clip === 'attack') return { dy: -0.06, dx: [0.06, 0.03, 0, 0][i % 4] };
+      return { dy: Math.sin(p) * 0.065 - 0.03 };
+    },
+    pose: (clip, i, n) => {
+      const p = (i / n) * Math.PI * 2;
+      const s = Math.sin(p);
+      if (clip === 'windup') {
+        const k = (i + 1) / n;
+        return { staff_arm: { dy: -0.08 * k, rot: -0.35 * k }, cloak: { sx: 1 + 0.06 * k } };
+      }
+      if (clip === 'attack') {
+        const snap = [0.4, 0.2, -0.05, 0][i % 4];
+        return { staff_arm: { rot: snap, dx: snap * 0.08 }, cloak: { rot: -snap * 0.15 } };
+      }
+      return { cloak: { rot: s * 0.08, sx: 1 + s * 0.04 }, head: { dy: s * 0.02 }, staff_arm: { rot: s * 0.08 } };
+    },
+  },
+
+  winged_flyer: {
+    naturalFacing: 1,
+    padRatio: 0.30,
+    parts: [
+      { id: 'left_wing', rect: { x: 0.0, y: 0.10, w: 0.40, h: 0.70, px: 0.38, py: 0.44 } },
+      { id: 'right_wing', rect: { x: 0.60, y: 0.10, w: 0.40, h: 0.70, px: 0.62, py: 0.44 } },
+      { id: 'body', rect: { x: 0.24, y: 0.12, w: 0.52, h: 0.84, px: 0.50, py: 0.50 } },
+    ],
+    rootPose: (clip, i, n) => {
+      const p = (i / n) * Math.PI * 2;
+      if (clip === 'attack') return { dx: Math.sin((i / Math.max(1, n - 1)) * Math.PI) * 0.12, dy: -0.04 };
+      return { dy: Math.sin(p) * 0.08 - 0.04 };
+    },
+    pose: (clip, i, n) => {
+      const p = (i / n) * Math.PI * 2;
+      const amp = clip === 'walk' ? 0.44 : 0.30;
+      if (clip === 'windup') {
+        const k = (i + 1) / n;
+        return { left_wing: { rot: -0.45 * k }, right_wing: { rot: 0.45 * k } };
+      }
+      if (clip === 'attack') {
+        const snap = [0.45, 0.18, -0.1, 0][i % 4];
+        return { left_wing: { rot: snap }, right_wing: { rot: -snap }, body: { rot: 0.14 } };
+      }
+      return { left_wing: { rot: Math.sin(p) * amp }, right_wing: { rot: -Math.sin(p) * amp } };
+    },
+  },
+
+  quadruped_beast: {
+    naturalFacing: 1,
+    padRatio: 0.28,
+    parts: [
+      { id: 'tail', rect: { x: 0.0, y: 0.34, w: 0.32, h: 0.48, px: 0.28, py: 0.58 } },
+      { id: 'legs', rect: { x: 0.16, y: 0.62, w: 0.64, h: 0.38, px: 0.48, py: 0.66 } },
+      { id: 'body', rect: { x: 0.16, y: 0.30, w: 0.56, h: 0.44, px: 0.44, py: 0.52 } },
+      { id: 'head', rect: { x: 0.50, y: 0.10, w: 0.48, h: 0.58, px: 0.58, py: 0.44 } },
+    ],
+    rootPose: (clip, i, n) => {
+      const p = (i / n) * Math.PI * 2;
+      if (clip === 'walk') return { dy: -Math.abs(Math.sin(p)) * 0.075, rot: Math.cos(p) * 0.06 };
+      if (clip === 'attack') return { dx: Math.sin((i / Math.max(1, n - 1)) * Math.PI) * 0.16, dy: -0.04 };
+      return {};
+    },
+    pose: (clip, i, n) => {
+      const p = (i / n) * Math.PI * 2;
+      const s = Math.sin(p);
+      if (clip === 'idle') return { tail: { rot: s * 0.24 }, head: { dy: s * 0.025, rot: s * 0.05 } };
+      if (clip === 'walk') return { legs: { rot: s * 0.25 }, tail: { rot: -s * 0.2 }, head: { rot: s * 0.06 } };
+      if (clip === 'windup') {
+        const k = (i + 1) / n;
+        return { body: { sy: 1 - 0.12 * k, dy: 0.05 * k }, head: { dy: 0.05 * k, rot: -0.14 * k } };
+      }
+      return { head: { dx: 0.08, rot: 0.22 }, tail: { rot: -0.3 } };
+    },
+  },
+
+  slime_blob: {
+    naturalFacing: 0,
+    padRatio: 0.26,
+    parts: [{ id: 'blob', rect: { x: 0.0, y: 0.0, w: 1.0, h: 1.0, px: 0.50, py: 0.85 } }],
+    pose: (clip, i, n) => {
+      const p = (i / n) * Math.PI * 2;
+      if (clip === 'idle') return { blob: { sx: 1 + Math.sin(p) * 0.07, sy: 1 - Math.sin(p) * 0.06 } };
+      if (clip === 'walk') {
+        const hop = Math.max(0, Math.sin(p));
+        return { blob: { dy: -hop * 0.14, sx: 1 - hop * 0.10, sy: 1 + hop * 0.12 } };
+      }
+      if (clip === 'windup') {
+        const k = (i + 1) / n;
+        return { blob: { sx: 1 + 0.24 * k, sy: 1 - 0.20 * k, dy: 0.06 * k } };
+      }
+      const b = [1.22, 0.90, 1.06, 1.0][i % 4];
+      return { blob: { sx: b, sy: 2 - b } };
+    },
+  },
+
+  colossus_golem: {
+    naturalFacing: 1,
+    padRatio: 0.28,
+    parts: [
+      { id: 'legs', rect: { x: 0.20, y: 0.68, w: 0.60, h: 0.32, px: 0.50, py: 0.70 } },
+      { id: 'left_arm', rect: { x: 0.0, y: 0.28, w: 0.32, h: 0.56, px: 0.26, py: 0.44 } },
+      { id: 'torso', rect: { x: 0.22, y: 0.28, w: 0.56, h: 0.46, px: 0.50, py: 0.52 } },
+      { id: 'head', rect: { x: 0.26, y: 0.0, w: 0.48, h: 0.36, px: 0.50, py: 0.28 } },
+      { id: 'right_arm', rect: { x: 0.68, y: 0.28, w: 0.32, h: 0.56, px: 0.74, py: 0.44 } },
+    ],
+    rootPose: (clip, i, n) => {
+      const p = (i / n) * Math.PI * 2;
+      if (clip === 'walk') return { dy: -Math.abs(Math.sin(p)) * 0.035, rot: Math.sin(p) * 0.05 };
+      if (clip === 'attack') return { dy: [0.06, 0.03, 0, 0][i % 4] };
+      return {};
+    },
+    pose: (clip, i, n) => {
+      const p = (i / n) * Math.PI * 2;
+      const s = Math.sin(p);
+      if (clip === 'idle') return { torso: { dy: s * 0.02 }, left_arm: { dy: s * 0.03 }, right_arm: { dy: s * 0.03 } };
+      if (clip === 'walk') return { legs: { rot: s * 0.12 }, left_arm: { rot: s * 0.2 }, right_arm: { rot: -s * 0.2 } };
+      if (clip === 'windup') {
+        const k = (i + 1) / n;
+        return { left_arm: { dy: -0.1 * k, rot: -0.5 * k }, right_arm: { dy: -0.1 * k, rot: 0.5 * k } };
+      }
+      return { left_arm: { dy: 0.08, rot: 0.3 }, right_arm: { dy: 0.08, rot: -0.3 } };
+    },
+  },
+
+  turret_pillar: {
+    naturalFacing: 0,
+    padRatio: 0.26,
+    parts: [
+      { id: 'base', rect: { x: 0.10, y: 0.52, w: 0.80, h: 0.48, px: 0.50, py: 0.76 } },
+      { id: 'crystal', rect: { x: 0.16, y: 0.0, w: 0.68, h: 0.58, px: 0.50, py: 0.36 } },
+    ],
+    pose: (clip, i, n) => {
+      const p = (i / n) * Math.PI * 2;
+      if (clip === 'windup') {
+        const k = (i + 1) / n;
+        return { crystal: { dy: -0.09 * k, sx: 1 + 0.08 * k, sy: 1 + 0.08 * k } };
+      }
+      if (clip === 'attack') {
+        const rec = [0.06, -0.03, 0.02, 0][i % 4];
+        return { crystal: { dy: rec, sx: 1.12, sy: 0.92 } };
+      }
+      return { crystal: { dy: Math.sin(p) * 0.06 - 0.02 } };
+    },
+  },
+
+  shadow_assassin: {
+    naturalFacing: 1,
+    padRatio: 0.30,
+    parts: [
+      { id: 'cape', rect: { x: 0.0, y: 0.28, w: 0.44, h: 0.64, px: 0.34, py: 0.46 } },
+      { id: 'legs', rect: { x: 0.24, y: 0.62, w: 0.44, h: 0.38, px: 0.46, py: 0.64 } },
+      { id: 'torso', rect: { x: 0.22, y: 0.34, w: 0.46, h: 0.34, px: 0.45, py: 0.52 } },
+      { id: 'head', rect: { x: 0.22, y: 0.0, w: 0.46, h: 0.42, px: 0.45, py: 0.34 } },
+      { id: 'blades', rect: { x: 0.54, y: 0.26, w: 0.46, h: 0.56, px: 0.60, py: 0.52 } },
+    ],
+    rootPose: (clip, i, n) => {
+      const p = (i / n) * Math.PI * 2;
+      if (clip === 'walk') return { dy: -Math.abs(Math.sin(p)) * 0.05, rot: 0.1 };
+      if (clip === 'attack') return { dx: Math.sin((i / Math.max(1, n - 1)) * Math.PI) * 0.18, rot: 0.14 };
+      return {};
+    },
+    pose: (clip, i, n) => {
+      const p = (i / n) * Math.PI * 2;
+      const s = Math.sin(p);
+      if (clip === 'idle') return { cape: { rot: s * 0.14 }, blades: { dy: s * 0.025 } };
+      if (clip === 'walk') return { cape: { rot: 0.2 + s * 0.12 }, legs: { rot: s * 0.22 }, blades: { rot: -s * 0.2 } };
+      if (clip === 'windup') {
+        const k = (i + 1) / n;
+        return { torso: { dy: 0.04 * k }, blades: { rot: -0.7 * k, dx: -0.06 * k }, cape: { rot: 0.28 * k } };
+      }
+      return { blades: { rot: 0.85, dx: 0.1 }, cape: { rot: -0.25 } };
+    },
+  },
+};
+
+function getOrBuildAnimAtlas(spriteKey: string, templateKey?: Vol1RigTemplate): SpriteAnimAtlas {
   const version = getAssetsVersion();
   const existing = atlasCache.get(spriteKey);
   if (existing && existing.version === version) {
@@ -1107,11 +1398,13 @@ function getOrBuildAnimAtlas(spriteKey: string): SpriteAnimAtlas {
   }
 
   const sprite = getEntitySprite(spriteKey);
-  const spec: SpriteRigSpec = SPRITE_RIG_SPECS[spriteKey] || {
-    naturalFacing: 1,
-    parts: [{ id: 'body', rect: { x: 0, y: 0, w: 1, h: 1, px: 0.5, py: 0.5 } }],
-    pose: () => ({}),
-  };
+  const spec: SpriteRigSpec =
+    SPRITE_RIG_SPECS[spriteKey] ||
+    (templateKey ? VOL1_RIG_TEMPLATES[templateKey] : undefined) || {
+      naturalFacing: 1,
+      parts: [{ id: 'body', rect: { x: 0, y: 0, w: 1, h: 1, px: 0.5, py: 0.5 } }],
+      pose: () => ({}),
+    };
 
   const extractedParts = spec.parts.map((p) => ({
     id: p.id,
@@ -1301,15 +1594,20 @@ export function renderArticulatedDummy(
   );
 }
 
-/** Main unified multi-frame sprite renderer for all 8 standard enemies and all 3 bosses */
+/** Main unified multi-frame sprite renderer for all standard, Vol 1 90-mob, and boss sprites */
 export function renderArticulatedEnemy(ctx: CanvasRenderingContext2D, e: EnemyEntity, worldTime: number): void {
-  const atlas = getOrBuildAnimAtlas(e.type);
+  const vol1Def = e.mobId ? VOL1_MOB_BY_ID[e.mobId] : undefined;
+  const atlasKey = e.mobId && vol1Def ? e.mobId : e.type;
+  const atlas = getOrBuildAnimAtlas(atlasKey, vol1Def?.rigTemplate);
   const move = e.moveBlend ?? 0;
   const attackAnim = e.attackAnim ?? 0;
 
   // Choose active multi-frame animation clip & frame index
   let clip: AnimClipName = 'idle';
   let frameIdx = 0;
+
+  const isTurret = e.type === 'cursed_turret' || vol1Def?.rigTemplate === 'turret_pillar';
+  const isBlob = e.type === 'slime_bomber' || vol1Def?.rigTemplate === 'slime_blob';
 
   if (attackAnim > 0.02) {
     clip = 'attack';
@@ -1323,7 +1621,7 @@ export function renderArticulatedEnemy(ctx: CanvasRenderingContext2D, e: EnemyEn
       const windupProgress = 1 - Math.max(0, Math.min(1, e.stateTimer / 0.72));
       frameIdx = Math.min(atlas.clips.windup.length - 1, Math.floor(windupProgress * atlas.clips.windup.length));
     }
-  } else if (move > 0.12 && e.type !== 'cursed_turret') {
+  } else if (move > 0.12 && !isTurret) {
     clip = 'walk';
     const wp = e.walkPhase ?? worldTime * 7;
     const norm = ((wp / (Math.PI * 2)) % 1 + 1) % 1;
@@ -1342,7 +1640,7 @@ export function renderArticulatedEnemy(ctx: CanvasRenderingContext2D, e: EnemyEn
     flipX = e.facing < 0 ? -1 : 1;
   } else if (atlas.naturalFacing === -1) {
     flipX = e.facing > 0 ? -1 : 1;
-  } else if (e.type !== 'cursed_turret' && e.type !== 'slime_bomber') {
+  } else if (!isTurret && !isBlob) {
     flipX = e.facing < 0 ? -1 : 1;
   }
 

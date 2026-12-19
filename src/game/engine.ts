@@ -50,7 +50,29 @@ import {
   rollEliteAffixes,
   type NpcDef,
 } from './entities/classes';
-import { drawEliteHpBar, drawEliteNameplate, drawEliteRuneRing, drawNpcBubble, drawBossRuneCircle, drawBossGlowOutline, drawBossChargeTrail, drawBossCrownPlate, drawBossTelegraph, type BossTelegraphFx } from './entities/render';
+import {
+  drawEliteHpBar,
+  drawEliteNameplate,
+  drawEliteRuneRing,
+  drawEliteBackCape,
+  drawEliteTraitsAndVfx,
+  drawNpcBubble,
+  drawBossRuneCircle,
+  drawBossGlowOutline,
+  drawBossChargeTrail,
+  drawBossCrownPlate,
+  drawBossTelegraph,
+  renderVol1Projectile,
+  type BossTelegraphFx,
+} from './entities/render';
+import {
+  pickVol1MobForAct,
+  VOL1_MOB_BY_ID,
+  type Vol1BehaviorId,
+  type Vol1MobDef,
+  type Vol1ProjectileStyle,
+} from './entities/vol1Mobs';
+import { getVol1DungeonTheme } from './world/vol1DungeonThemes';
 // V3-A: localized boss display names (HP bar / intro card, zh 不再恒显英文)
 import { bossDisplayText } from './boss/bossDisplay';
 // V3-A: Act 27 hidden rift story gate (crimsonPact + ≥4 fragments)
@@ -124,6 +146,7 @@ import {
   hasRichSprite,
   preloadGameAssets,
   TILE_ATLAS_CELL,
+  type TileAtlasBiome,
 } from './sprites';
 import {
   BiomeId,
@@ -3655,22 +3678,32 @@ export class GameEngine {
           fade: true,
         });
       }
-    } else if (!this.floor.isHub && Math.random() < dt * 9) {
-      const dustCol =
-        this.floor.biome.id === 'frost'
-          ? '#bae6fd'
-          : this.floor.biome.id === 'citadel'
-            ? '#fb923c'
-            : '#fde68a';
+    } else if (!this.floor.isHub && Math.random() < dt * 13) {
+      const amb = this.floor.ambientParticle;
+      const ambColor =
+        amb === 'rain' ? '#93c5fd'
+        : amb === 'spores' ? '#4ade80'
+        : amb === 'embers' ? '#f97316'
+        : amb === 'holy_motes' ? '#fef08a'
+        : amb === 'ash' ? '#9ca3af'
+        : amb === 'blood_sparks' ? '#f43f5e'
+        : amb === 'steam_sparks' ? '#38bdf8'
+        : amb === 'gold_leaf' ? '#facc15'
+        : amb === 'frost_flakes' ? '#e0f2fe'
+        : this.floor.biome.id === 'frost' ? '#bae6fd'
+        : this.floor.biome.id === 'citadel' ? '#fb923c'
+        : '#fde68a';
+      const vx = amb === 'rain' ? -24 : (Math.random() - 0.5) * 14;
+      const vy = amb === 'rain' ? 115 : amb === 'frost_flakes' ? 24 + Math.random() * 16 : -12 - Math.random() * 16;
       this.particles.push({
         x: this.camX + (Math.random() - 0.5) * 420,
         y: this.camY + (Math.random() - 0.5) * 260,
-        vx: (Math.random() - 0.5) * 10,
-        vy: -10 - Math.random() * 14,
-        size: Math.random() < 0.5 ? 2 : 1.5,
-        color: dustCol,
-        life: 1.4,
-        maxLife: 1.4,
+        vx,
+        vy,
+        size: amb === 'rain' ? 1.5 : Math.random() < 0.5 ? 2.2 : 1.5,
+        color: ambColor,
+        life: amb === 'rain' ? 0.65 : 1.35,
+        maxLife: amb === 'rain' ? 0.65 : 1.35,
         fade: true,
       });
     }
@@ -4638,11 +4671,19 @@ export class GameEngine {
     const pool = biomePools[this.floor.biome.id] || biomePools.catacombs;
 
     for (let i = 0; i < count; i++) {
-      const type = pool[Math.floor(Math.random() * pool.length)];
       const pos = this.findSafeSpawnInRoom(room);
-      if (eliteWave && i >= count - 1 - extraElites) this.spawnElite(type, pos.x, pos.y, room.id);
-      else if (oathEliteRoll && i === count - 1) this.spawnElite(type, pos.x, pos.y, room.id);
-      else this.createEnemy(type, pos.x, pos.y, room.id);
+      const makeElite =
+        (eliteWave && i >= count - 1 - extraElites) ||
+        (oathEliteRoll && i === count - 1);
+
+      if (campaign && this.campaignAct !== null && this.campaignAct >= 1 && this.campaignAct <= 10) {
+        const mobDef = pickVol1MobForAct(this.campaignAct);
+        this.spawnVol1Mob(mobDef, pos.x, pos.y, room.id, makeElite);
+      } else {
+        const type = pool[Math.floor(Math.random() * pool.length)];
+        if (makeElite) this.spawnElite(type, pos.x, pos.y, room.id);
+        else this.createEnemy(type, pos.x, pos.y, room.id);
+      }
     }
 
     // V1-B daily 'mod:poisonPools' (瘴气): toxic pools seep in at wave start.
@@ -4744,6 +4785,10 @@ export class GameEngine {
       hpOverride?: number;
       speedOverride?: number;
       radiusOverride?: number;
+      mobId?: string;
+      behaviorId?: Vol1BehaviorId;
+      projectileStyle?: Vol1ProjectileStyle;
+      mobColor?: string;
     } = {},
   ): EnemyEntity {
     const scale = 1 + this.floorIndex * 0.14;
@@ -4821,6 +4866,10 @@ export class GameEngine {
       ...(spawnOpts.catalogKey ? { catalogKey: spawnOpts.catalogKey } : {}),
       ...(spawnOpts.campaignAct !== undefined ? { campaignAct: spawnOpts.campaignAct } : {}),
       ...(spawnOpts.npcId ? { npcId: spawnOpts.npcId } : {}),
+      ...(spawnOpts.mobId ? { mobId: spawnOpts.mobId } : {}),
+      ...(spawnOpts.behaviorId ? { behaviorId: spawnOpts.behaviorId } : {}),
+      ...(spawnOpts.projectileStyle ? { projectileStyle: spawnOpts.projectileStyle } : {}),
+      ...(spawnOpts.mobColor ? { mobColor: spawnOpts.mobColor } : {}),
     };
 
     // V1-B daily 'mod:enemySpeed': factor-tinted move speed (whole spawn set).
@@ -4831,6 +4880,47 @@ export class GameEngine {
   }
 
   /* ----------------- E2 entity classes: elite / npc mounts ----------------- */
+
+  /** Vol 1 Bestiary spawner: instantiates 1 of 90 story-bound mobs (normal or elite). */
+  private spawnVol1Mob(def: Vol1MobDef, x: number, y: number, roomId: number, isElite: boolean): EnemyEntity {
+    const segBonus = this.campaignSegment ? 1 + (this.campaignSegment - 1) * 0.12 : 1;
+    const baseHp = Math.round(def.hp * segBonus);
+    const locName = getLanguage() === 'zh' ? def.name.zh : def.name.en;
+    if (!isElite) {
+      return this.createEnemy(def.fallbackType, x, y, roomId, {
+        entityClass: 'enemy',
+        campaignAct: def.act,
+        name: locName,
+        hpOverride: baseHp,
+        speedOverride: def.speed,
+        radiusOverride: def.radius,
+        mobId: def.id,
+        behaviorId: def.behavior,
+        projectileStyle: def.projectileStyle,
+        mobColor: def.accentColor,
+      });
+    }
+    const { min, max } = eliteAffixRangeForVolume('catacombs');
+    const affixes = rollEliteAffixes(Math.random, min, max);
+    const scaleMult = eliteScaleMult();
+    const e = this.createEnemy(def.fallbackType, x, y, roomId, {
+      entityClass: 'elite',
+      campaignAct: def.act,
+      affixes,
+      scaleMult,
+      hpOverride: Math.round(baseHp * 1.45 * eliteHpMult(affixes)),
+      speedOverride: Math.round(def.speed * eliteSpeedMult(affixes)),
+      radiusOverride: Math.round(def.radius * scaleMult),
+      name: locName,
+      mobId: def.id,
+      behaviorId: def.behavior,
+      projectileStyle: def.projectileStyle,
+      mobColor: def.accentColor,
+    });
+    e.name = eliteNameplate(e.name, affixes, getLanguage() === 'zh' ? 'zh' : 'en');
+    this.spawnShockwave(e.x, e.y, 44, '#fbbf24', 0.36, 3);
+    return e;
+  }
 
   /** Elite variant: 1.25–1.35× scale, volume-based 1–2 strong affixes (E2-b), gold visuals. */
   private spawnElite(type: EnemyType, x: number, y: number, roomId: number): EnemyEntity {
@@ -5195,11 +5285,15 @@ export class GameEngine {
 
         if (e.state === 'windup') {
           e.stateTimer -= dt;
-          if (e.type === 'goblin_sniper' && e.stateTimer > 0.25) {
+          if ((e.type === 'goblin_sniper' || e.behaviorId === 'sniper_line') && e.stateTimer > 0.25) {
             e.aimAngle = angleToPlayer;
           }
           if (e.stateTimer <= 0) {
-            this.executeEnemyAttack(e, angleToPlayer);
+            if (e.behaviorId) {
+              this.executeVol1MobAttack(e, angleToPlayer);
+            } else {
+              this.executeEnemyAttack(e, angleToPlayer);
+            }
             if (e.state === 'windup') {
               e.state = 'chase';
             }
@@ -5218,7 +5312,7 @@ export class GameEngine {
               vx: -Math.cos(e.aimAngle) * 30 + (Math.random() - 0.5) * 14,
               vy: -Math.sin(e.aimAngle) * 30 - 6,
               size: 2.2,
-              color: '#cbd5e1',
+              color: e.mobColor ?? '#cbd5e1',
               life: 0.24,
               maxLife: 0.24,
               fade: true,
@@ -5231,22 +5325,36 @@ export class GameEngine {
             e.state = 'chase';
           }
         } else {
+          const isVol1Ranged =
+            e.behaviorId === 'sniper_line' ||
+            e.behaviorId === 'lob_pool' ||
+            e.behaviorId === 'homing_arc' ||
+            e.behaviorId === 'support_buff' ||
+            e.behaviorId === 'summon_adds' ||
+            e.behaviorId === 'spiral_volley' ||
+            e.behaviorId === 'boomerang_axe';
+          const isSuicide = e.type === 'slime_bomber' || e.behaviorId === 'suicide_burst';
+          const isMeleeContact =
+            e.behaviorId === 'slash_rush' ||
+            e.behaviorId === 'shield_bash' ||
+            e.behaviorId === 'wall_charge' ||
+            e.behaviorId === 'blink_backstab' ||
+            e.type === 'goblin_grunt' ||
+            e.type === 'bone_knight';
+
           if (e.speed > 0) {
             let moveDirX = dx / dist;
             let moveDirY = dy / dist;
-            if ((e.type === 'goblin_sniper' || e.type === 'frost_mage' || e.type === 'flame_imp') && dist < 130) {
+            if ((e.type === 'goblin_sniper' || e.type === 'frost_mage' || e.type === 'flame_imp' || isVol1Ranged) && dist < 135) {
               moveDirX = -dy / dist;
               moveDirY = dx / dist;
             }
             this.moveWithCollision(e, moveDirX * e.speed * speedMult * dt, moveDirY * e.speed * speedMult * dt);
           }
 
-          if (
-            (e.type === 'goblin_grunt' || e.type === 'bone_knight' || e.type === 'slime_bomber') &&
-            dist < e.radius + this.player.radius + 2
-          ) {
-            if (e.type === 'slime_bomber') {
-              this.triggerExplosion(e.x, e.y, 62, 2, false);
+          if ((isMeleeContact || isSuicide) && dist < e.radius + this.player.radius + 2) {
+            if (isSuicide) {
+              this.triggerExplosion(e.x, e.y, 64, 2, false);
               e.hp = 0;
               this.killEnemy(e);
               continue;
@@ -5257,7 +5365,26 @@ export class GameEngine {
 
           if (e.attackCooldown <= 0) {
             e.aimAngle = angleToPlayer;
-            if (e.type === 'goblin_sniper') {
+            if (e.behaviorId) {
+              const mobDef = e.mobId ? VOL1_MOB_BY_ID[e.mobId] : undefined;
+              const baseCd = mobDef?.cooldown ?? 1.8;
+              if (e.behaviorId === 'sniper_line') {
+                e.state = 'windup';
+                e.stateTimer = 0.72;
+                e.attackCooldown = baseCd;
+              } else if (
+                (e.behaviorId === 'slash_rush' || e.behaviorId === 'shield_bash' || e.behaviorId === 'wall_charge') &&
+                dist < 210
+              ) {
+                e.state = 'windup';
+                e.stateTimer = 0.34;
+                e.attackCooldown = baseCd;
+              } else if (!isSuicide) {
+                e.state = 'windup';
+                e.stateTimer = 0.34;
+                e.attackCooldown = baseCd + Math.random() * 0.45;
+              }
+            } else if (e.type === 'goblin_sniper') {
               e.state = 'windup';
               e.stateTimer = 0.72;
               e.attackCooldown = 2.3;
@@ -5299,6 +5426,159 @@ export class GameEngine {
             }
           }
         }
+      }
+    }
+  }
+
+  /** Vol 1 Bestiary: 16 distinct attack behaviors + 14 projectile visual styles. */
+  private executeVol1MobAttack(e: EnemyEntity, angleToPlayer: number) {
+    e.attackAnim = 1.0;
+    const style = e.projectileStyle ?? 'iron_bolt';
+    const col = e.mobColor ?? '#f97316';
+    const beh = e.behaviorId ?? 'slash_rush';
+    const ang = beh === 'sniper_line' ? e.aimAngle : angleToPlayer;
+
+    switch (beh) {
+      case 'slash_rush': {
+        e.state = 'charge';
+        e.stateTimer = 0.28;
+        e.aimAngle = ang;
+        this.spawnBurst(e.x, e.y + 6, col, 6, 85);
+        this.spawnEnemyBullet(e.x, e.y, ang, 220, 1, col, 5, 'enemy_orb', 0, e.entityClass, style, { maxLife: 0.9 });
+        break;
+      }
+      case 'shield_bash': {
+        e.state = 'charge';
+        e.stateTimer = 0.34;
+        e.aimAngle = ang;
+        this.spawnShockwave(e.x, e.y, 30, col, 0.22, 2.5);
+        for (let i = -1; i <= 1; i++) {
+          this.spawnEnemyBullet(e.x, e.y, ang + i * 0.26, 200, 1, col, 5, 'enemy_orb', 0, e.entityClass, style, { maxLife: 1.4 });
+        }
+        break;
+      }
+      case 'wall_charge': {
+        e.state = 'charge';
+        e.stateTimer = 0.42;
+        e.aimAngle = ang;
+        this.spawnBurst(e.x, e.y + 8, col, 9, 105);
+        break;
+      }
+      case 'spread_3': {
+        for (let i = -1; i <= 1; i++) {
+          this.spawnEnemyBullet(e.x, e.y, ang + i * 0.24, 215, 1, col, 5, 'enemy_orb', 0, e.entityClass, style);
+        }
+        break;
+      }
+      case 'sniper_line': {
+        const mx = e.x + Math.cos(ang) * 14;
+        const my = e.y + Math.sin(ang) * 14;
+        this.muzzleFlashes.push({ x: mx, y: my, angle: ang, color: col, life: 0.09, maxLife: 0.09, size: 8 });
+        this.spawnEnemyBullet(mx, my, ang, 395, 2, col, 5, 'enemy_needle', 0, e.entityClass, style);
+        break;
+      }
+      case 'lob_pool': {
+        const isFire = style === 'oil_bomb' || style === 'ember_flame';
+        this.spawnEnemyBullet(e.x, e.y, ang, 175, 1, col, 6, isFire ? 'enemy_fire' : 'enemy_orb', 0, e.entityClass, style, {
+          spawnPool: isFire ? 'fire' : 'poison',
+          maxLife: 1.05,
+        });
+        break;
+      }
+      case 'boomerang_axe': {
+        this.spawnEnemyBullet(e.x, e.y, ang, 255, 1, col, 7, 'enemy_orb', 0, e.entityClass, style, {
+          boomerang: true,
+          originX: e.x,
+          originY: e.y,
+          returnTimer: 0.48,
+          maxLife: 2.2,
+        });
+        break;
+      }
+      case 'ring_8': {
+        this.spawnShockwave(e.x, e.y, 38, col, 0.26, 2.5);
+        const off = (e.patternIndex++ % 2) * (Math.PI / 8);
+        for (let i = 0; i < 8; i++) {
+          this.spawnEnemyBullet(e.x, e.y, off + (i * Math.PI * 2) / 8, 185, 1, col, 5, 'enemy_orb', 0, e.entityClass, style);
+        }
+        break;
+      }
+      case 'spiral_volley': {
+        const base = (e.patternIndex++ * 0.55) + ang;
+        for (let i = 0; i < 6; i++) {
+          this.spawnEnemyBullet(e.x, e.y, base + (i * Math.PI * 2) / 6, 175, 1, col, 5, 'enemy_ice_scythe', 0.55, e.entityClass, style);
+        }
+        break;
+      }
+      case 'blink_backstab': {
+        this.spawnBurst(e.x, e.y, col, 8, 90);
+        const behindAng = angleToPlayer;
+        const tx = this.player.x + Math.cos(behindAng) * 58;
+        const ty = this.player.y + Math.sin(behindAng) * 58;
+        if (!this.isSolidTileAt(tx, ty)) {
+          e.x = tx;
+          e.y = ty;
+        }
+        this.spawnShockwave(e.x, e.y, 30, col, 0.22, 2);
+        const atkAng = Math.atan2(this.player.y - e.y, this.player.x - e.x);
+        this.spawnEnemyBullet(e.x, e.y, atkAng - 0.18, 235, 1, col, 5, 'enemy_needle', 0, e.entityClass, style);
+        this.spawnEnemyBullet(e.x, e.y, atkAng + 0.18, 235, 1, col, 5, 'enemy_needle', 0, e.entityClass, style);
+        break;
+      }
+      case 'suicide_burst': {
+        this.triggerExplosion(e.x, e.y, 64, 2, false);
+        e.hp = 0;
+        this.killEnemy(e);
+        break;
+      }
+      case 'cross_turret': {
+        this.spawnShockwave(e.x, e.y - 4, 28, col, 0.22, 2);
+        const off = (e.patternIndex++ * 0.42);
+        for (let i = 0; i < 4; i++) {
+          this.spawnEnemyBullet(e.x, e.y, off + (i * Math.PI) / 2, 185, 1, col, 5, 'enemy_orb', 0, e.entityClass, style);
+        }
+        break;
+      }
+      case 'summon_adds': {
+        const roomEnemies = this.enemies.filter((m) => m.roomId === e.roomId && m.entityClass !== 'npc');
+        if (roomEnemies.length < 11 && e.campaignAct) {
+          const addDef = pickVol1MobForAct(e.campaignAct);
+          const sx = e.x + (Math.random() - 0.5) * 44;
+          const sy = e.y + (Math.random() - 0.5) * 44;
+          if (!this.isSolidTileAt(sx, sy)) {
+            this.spawnVol1Mob(addDef, sx, sy, e.roomId, false);
+            this.spawnShockwave(sx, sy, 26, col, 0.24, 2);
+          }
+        }
+        this.spawnEnemyBullet(e.x, e.y, ang, 185, 1, col, 5, 'enemy_orb', 0, e.entityClass, style);
+        break;
+      }
+      case 'support_buff': {
+        this.spawnShockwave(e.x, e.y, 88, '#fde047', 0.35, 3);
+        let buffed = 0;
+        for (const ally of this.enemies) {
+          if (ally.id === e.id || ally.roomId !== e.roomId || ally.entityClass === 'npc') continue;
+          if (Math.hypot(ally.x - e.x, ally.y - e.y) <= 180) {
+            ally.hp = Math.min(ally.maxHp, ally.hp + Math.max(4, Math.round(ally.maxHp * 0.15)));
+            this.spawnBurst(ally.x, ally.y - 6, '#fde047', 4, 40);
+            buffed++;
+          }
+        }
+        if (buffed === 0) {
+          this.spawnEnemyBullet(e.x, e.y, ang, 195, 1, col, 5, 'enemy_orb', 0, e.entityClass, style);
+        }
+        break;
+      }
+      case 'cone_spray': {
+        for (let i = -2; i <= 2; i++) {
+          this.spawnEnemyBullet(e.x, e.y, ang + i * 0.14, 230, 1, col, 5, 'enemy_fire', 0, e.entityClass, style, { maxLife: 1.15 });
+        }
+        break;
+      }
+      case 'homing_arc': {
+        this.spawnEnemyBullet(e.x, e.y, ang - 0.28, 170, 1, col, 5, 'enemy_orb', 0, e.entityClass, style, { homing: true, maxLife: 2.5 });
+        this.spawnEnemyBullet(e.x, e.y, ang + 0.28, 170, 1, col, 5, 'enemy_orb', 0, e.entityClass, style, { homing: true, maxLife: 2.5 });
+        break;
       }
     }
   }
@@ -5616,12 +5896,23 @@ export class GameEngine {
     kind: Projectile['kind'] = 'enemy_orb',
     curveRate = 0,
     srcClass?: EntityClass,
+    visualStyle?: Vol1ProjectileStyle,
+    extra: {
+      homing?: boolean;
+      boomerang?: boolean;
+      originX?: number;
+      originY?: number;
+      returnTimer?: number;
+      spawnPool?: 'poison' | 'fire';
+      maxLife?: number;
+    } = {},
   ) {
     // V1-D 誓约阶梯：弹速 ×projSpeedMult；Boss/精英弹（L3+）与常规弹（L5）
     // 对玩家伤害 +1（oathDamageBonus）。srcClass 缺省 = 常规敌人。
     const oath = oathLevelDef(this.runOathLevel);
     const spd = speed * oath.projSpeedMult;
     const dmg = damage + oathDamageBonus(this.runOathLevel, srcClass);
+    const life = extra.maxLife ?? 3.2;
     this.projectiles.push({
       id: this.nextProjId++,
       fromPlayer: false,
@@ -5635,8 +5926,8 @@ export class GameEngine {
       crit: false,
       color,
       coreColor: '#ffffff',
-      life: 3.2,
-      maxLife: 3.2,
+      life,
+      maxLife: life,
       pierceLeft: 0,
       blastRadius: 0,
       spin: 0,
@@ -5644,6 +5935,10 @@ export class GameEngine {
       curveDecay: curveRate !== 0 ? 0.65 : 0,
       trail: kind === 'enemy_ice_scythe' ? [{ x, y }] : undefined,
       srcClass,
+      ...(visualStyle ? { visualStyle } : {}),
+      ...(extra.homing ? { homing: true } : {}),
+      ...(extra.boomerang ? { boomerang: true, originX: extra.originX ?? x, originY: extra.originY ?? y, returnTimer: extra.returnTimer ?? 0.45 } : {}),
+      ...(extra.spawnPool ? { spawnPool: extra.spawnPool } : {}),
       hitIds: new Set<number>(),
     });
   }
@@ -5653,9 +5948,50 @@ export class GameEngine {
 
     for (const p of this.projectiles) {
       p.life -= dt;
-      if (p.life <= 0) continue;
+      if (p.life <= 0) {
+        if (!p.fromPlayer && p.spawnPool) {
+          this.hazards.push({
+            id: this.nextHazardId++,
+            kind: p.spawnPool === 'fire' ? 'meteor_telegraph' : 'poison',
+            x: p.x,
+            y: p.y,
+            radius: 32,
+            timer: p.spawnPool === 'fire' ? 0.45 : 4.2,
+            maxTimer: p.spawnPool === 'fire' ? 0.45 : 4.2,
+            damage: 1,
+            tickTimer: 0.25,
+            fromPlayer: false,
+          });
+        }
+        continue;
+      }
 
       if (p.spin !== undefined) p.spin += dt * 12;
+
+      if (!p.fromPlayer && p.boomerang && p.originX !== undefined && p.originY !== undefined) {
+        p.returnTimer = (p.returnTimer ?? 0) - dt;
+        if ((p.returnTimer ?? 0) <= 0) {
+          const rAng = Math.atan2(p.originY - p.y, p.originX - p.x);
+          const spd = Math.max(160, Math.hypot(p.vx, p.vy));
+          p.vx += Math.cos(rAng) * spd * dt * 4.5;
+          p.vy += Math.sin(rAng) * spd * dt * 4.5;
+          const curSpd = Math.hypot(p.vx, p.vy);
+          if (curSpd > spd) {
+            p.vx = (p.vx / curSpd) * spd;
+            p.vy = (p.vy / curSpd) * spd;
+          }
+        }
+      }
+
+      if (!p.fromPlayer && p.homing) {
+        const desired = Math.atan2(this.player.y - p.y, this.player.x - p.x);
+        const current = Math.atan2(p.vy, p.vx);
+        const diff = this.angleDiff(desired, current);
+        const speed = Math.hypot(p.vx, p.vy);
+        const newAng = current + Math.max(-dt * 1.9, Math.min(dt * 1.9, diff));
+        p.vx = Math.cos(newAng) * speed;
+        p.vy = Math.sin(newAng) * speed;
+      }
 
       // Spiraling curvature for emitted Cryo Archlich ice blades (radiates smoothly outward!)
       if (p.curveRate && Math.abs(p.curveRate) > 0.01) {
@@ -6418,7 +6754,11 @@ export class GameEngine {
   public devSpawnEliteAtPlayer(type: EnemyType = 'bone_knight', dx: number = -150, dy: number = -24): boolean {
     const room = this.getRoomContaining(this.player.x, this.player.y);
     if (!room) return false;
-    this.spawnElite(type, this.player.x + dx, this.player.y + dy, room.id);
+    if (this.campaignAct !== null && this.campaignAct >= 1 && this.campaignAct <= 10) {
+      this.spawnVol1Mob(pickVol1MobForAct(this.campaignAct), this.player.x + dx, this.player.y + dy, room.id, true);
+    } else {
+      this.spawnElite(type, this.player.x + dx, this.player.y + dy, room.id);
+    }
     this.emitHud();
     return true;
   }
@@ -7210,9 +7550,11 @@ export class GameEngine {
     const maxTy = Math.min(this.floor.height - 1, Math.ceil((this.camY + viewH / 2) / TILE_SIZE) + 1);
 
     const b = this.floor.biome;
-    const stoneFloorAtlas = getBiomeFloorAtlas(b.id);
+    const floorKey = (this.floor.themeKey || b.id) as TileAtlasBiome;
+    const wallKey = (this.floor.isHub ? 'hub' : (this.floor.themeKey || b.id)) as TileAtlasBiome;
+    const stoneFloorAtlas = getBiomeFloorAtlas(floorKey) || getBiomeFloorAtlas(b.id);
     const hubFloorAtlas = getBiomeFloorAtlas('hub');
-    const wallAtlas = getBiomeWallAtlas(this.floor.isHub ? 'hub' : b.id);
+    const wallAtlas = getBiomeWallAtlas(wallKey) || getBiomeWallAtlas(this.floor.isHub ? 'hub' : b.id);
 
     for (let ty = minTy; ty <= maxTy; ty++) {
       for (let tx = minTx; tx <= maxTx; tx++) {
@@ -8376,7 +8718,7 @@ export class GameEngine {
         continue;
       }
 
-      if (e.type === 'goblin_sniper' && e.state === 'windup') {
+      if ((e.type === 'goblin_sniper' || e.behaviorId === 'sniper_line') && e.state === 'windup') {
         ctx.save();
         ctx.strokeStyle = e.stateTimer < 0.25 ? '#fef08a' : 'rgba(239, 68, 68, 0.8)';
         ctx.lineWidth = e.stateTimer < 0.25 ? 2.2 : 1.5;
@@ -8440,7 +8782,8 @@ export class GameEngine {
         drawBossChargeTrail(ctx, fxGround?.trail ?? [], accentGround);
       }
 
-      // Render Multi-Joint Articulated Enemy or Boss Rig! (E2 elites draw scaled)
+      // Render Multi-Joint Articulated Enemy or Boss Rig! (E2 elites draw scaled + back cape)
+      if (e.entityClass === 'elite') drawEliteBackCape(ctx, e, this.worldTime);
       // V1-Playtest-Fix: entityClass 'boss' 强制走 Boss 缩放专属渲染分支。
       if (
         (e.entityClass === 'elite' || e.entityClass === 'boss') &&
@@ -8457,8 +8800,11 @@ export class GameEngine {
         renderArticulatedEnemy(ctx, e, this.worldTime);
       }
 
-      // E2 entity classes: elite rune ring + npc bubble
-      if (e.entityClass === 'elite') drawEliteRuneRing(ctx, e, this.worldTime);
+      // E2 entity classes: elite rune ring + sprite part overlays + affix VFX + npc bubble
+      if (e.entityClass === 'elite') {
+        drawEliteRuneRing(ctx, e, this.worldTime);
+        drawEliteTraitsAndVfx(ctx, e, this.worldTime);
+      }
       if (e.entityClass === 'npc') drawNpcBubble(ctx, e, this.worldTime);
 
       // V1-Playtest-Fix: Boss 专属视觉层 — 发光轮廓 + 王冠名牌 + 台词气泡
@@ -8544,14 +8890,28 @@ export class GameEngine {
     const scaleX = lw / Math.max(1, cw);
     const scaleY = lh / Math.max(1, ch);
 
-    // Biome-specific ambient dungeon shadow tint (keeps rooms moody, rich, and readable)
+    // Biome-specific ambient dungeon shadow tint (Act 01-10 distinct atmospheres!)
+    const vol1AmbientByAct: Record<number, string> = {
+      1: 'rgb(88, 102, 128)',
+      2: 'rgb(112, 102, 92)',
+      3: 'rgb(98, 118, 106)',
+      4: 'rgb(122, 86, 72)',
+      5: 'rgb(138, 138, 148)',
+      6: 'rgb(116, 92, 82)',
+      7: 'rgb(118, 72, 84)',
+      8: 'rgb(92, 112, 132)',
+      9: 'rgb(86, 82, 98)',
+      10: 'rgb(92, 122, 152)',
+    };
     const ambientColor = this.floor.isHub
       ? 'rgb(142, 128, 114)'
-      : this.floor.biome.id === 'frost'
-        ? 'rgb(96, 122, 152)'
-        : this.floor.biome.id === 'citadel'
-          ? 'rgb(112, 88, 94)'
-          : 'rgb(102, 110, 128)';
+      : this.campaignAct && this.campaignAct >= 1 && this.campaignAct <= 10
+        ? (vol1AmbientByAct[this.campaignAct] ?? 'rgb(102, 110, 128)')
+        : this.floor.biome.id === 'frost'
+          ? 'rgb(96, 122, 152)'
+          : this.floor.biome.id === 'citadel'
+            ? 'rgb(112, 88, 94)'
+            : 'rgb(102, 110, 128)';
 
     lctx.save();
     lctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -8954,6 +9314,11 @@ export class GameEngine {
   private renderProjectiles(ctx: CanvasRenderingContext2D) {
     for (const p of this.projectiles) {
       const ang = Math.atan2(p.vy, p.vx);
+
+      if (!p.fromPlayer && p.visualStyle) {
+        renderVol1Projectile(ctx, p, p.visualStyle, ang, this.worldTime);
+        continue;
+      }
 
       if (p.kind === 'enemy_ice_scythe') {
         // Real Curved Spiral Motion Ribbon Trail along projectile flight history (README Screenshot 2!)

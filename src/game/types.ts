@@ -2,6 +2,7 @@ export type GameScreen = 'TITLE_MENU' | 'HUB' | 'PLAYING' | 'PAUSED' | 'VICTORY'
 
 import type { EndingId, StoryFlags } from './story/types';
 import type { InventoryState } from './inventory/types';
+import type { Vol1BehaviorId, Vol1ProjectileStyle } from './entities/vol1Mobs';
 
 // Re-export for downstream modules (data.ts, engine, UI) so story types stay
 // single-sourced in story/types.ts (bigger's M1 contract).
@@ -333,6 +334,11 @@ export interface EnemyEntity {
   /** Head bubble: '!' near player (press [E]), '…' idle, null hidden. */
   bubble?: '!' | '…' | null;
   bubbleTimer?: number;
+  /* ---- Vol 1 Bestiary (90 unique story mobs) ---- */
+  mobId?: string;
+  behaviorId?: Vol1BehaviorId;
+  projectileStyle?: Vol1ProjectileStyle;
+  mobColor?: string;
 }
 
 export interface Projectile {
@@ -363,6 +369,13 @@ export interface Projectile {
   bounced?: boolean;
   /** V1-D oath ladder: firing enemy class (boss/elite bullets gain the oath damage bonus). */
   srcClass?: EntityClass;
+  /** Vol 1 14-style projectile visual + boomerang/hazard metadata. */
+  visualStyle?: Vol1ProjectileStyle;
+  boomerang?: boolean;
+  originX?: number;
+  originY?: number;
+  returnTimer?: number;
+  spawnPool?: 'poison' | 'fire';
   hitIds: Set<number>;
 }
 

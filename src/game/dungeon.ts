@@ -2,6 +2,7 @@ import type { FragmentId } from './story/fragments';
 import { BIOMES, STAGES, TILE_SIZE, WEAPONS } from './data';
 import { BiomeId, BiomePalette, PickupItem, RoomDef, RoomType, TileType, WorldProp } from './types';
 import { SHRINES, type ShrineId } from './world/shrines';
+import { getVol1DungeonTheme } from './world/vol1DungeonThemes';
 
 export interface FragmentPoint {
   id: 'F1' | 'F2' | 'F3' | 'F4' | 'F5' | 'F6';
@@ -23,6 +24,9 @@ export interface GeneratedFloor {
   spawnX: number;
   spawnY: number;
   biome: BiomePalette;
+  themeKey?: string;
+  ambientParticle?: string;
+  fogTint?: string;
   stageLabel: string;
   isBossStage: boolean;
   bossType?: 'boss_warden' | 'boss_archlich' | 'boss_overlord';
@@ -446,6 +450,10 @@ export function buildBossRushArena(
 export interface FloorGenOverrides {
   roomCount?: number;
   biomeId?: BiomeId;
+  paletteOverride?: BiomePalette;
+  themeKey?: string;
+  ambientParticle?: string;
+  fogTint?: string;
   stageLabel?: string;
   isBossStage?: boolean;
   bossType?: GeneratedFloor['bossType'];
@@ -486,7 +494,7 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
     ...(opts.bossName !== undefined ? { bossName: opts.bossName } : {}),
     ...(opts.bossSubtitle !== undefined ? { bossSubtitle: opts.bossSubtitle } : {}),
   };
-  const biome = BIOMES[stage.biome];
+  const biome = opts.paletteOverride ?? BIOMES[stage.biome];
 
   const cellSpan = 20;
   const gridCells = new Map<string, { gx: number; gy: number; id: number; dist: number; connections: number[] }>();
@@ -1300,6 +1308,9 @@ export function generateDungeonFloor(floorIndex: number, unlockedWeapons: string
     spawnX: (startRoom.tx + startRoom.tw / 2) * TILE_SIZE,
     spawnY: (startRoom.ty + startRoom.th / 2) * TILE_SIZE,
     biome,
+    ...(opts.themeKey ? { themeKey: opts.themeKey } : {}),
+    ...(opts.ambientParticle ? { ambientParticle: opts.ambientParticle } : {}),
+    ...(opts.fogTint ? { fogTint: opts.fogTint } : {}),
     stageLabel: stage.label,
     isBossStage: stage.isBossStage,
     bossType: stage.bossType,
@@ -1350,9 +1361,18 @@ export function generateCampaignFloor(
     ...(cfg.shrineId ? { shrineId: cfg.shrineId } : {}),
     ...(eventIds.length ? { eventIds } : {}),
   };
+  const vol1Theme = act >= 1 && act <= 10 ? getVol1DungeonTheme(act) : undefined;
   return generateDungeonFloor((actIndex - 1) * 3 + (segment - 1), [], {
     roomCount: cfg.rooms,
     biomeId: volumeBiomeId(cfg.volume),
+    ...(vol1Theme
+      ? {
+          paletteOverride: vol1Theme.palette,
+          themeKey: vol1Theme.themeKey,
+          ambientParticle: vol1Theme.ambientParticle,
+          fogTint: vol1Theme.fogTint,
+        }
+      : {}),
     stageLabel: `ACT${String(act).padStart(2, '0')} · ${segment}/3`,
     isBossStage,
     ...(isBossStage && cfg.bossKey

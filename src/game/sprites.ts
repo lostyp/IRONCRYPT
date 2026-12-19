@@ -1,3 +1,6 @@
+import { VOL1_MOBS_BY_ACT } from './entities/vol1Mobs';
+import { VOL1_DUNGEON_THEMES } from './world/vol1DungeonThemes';
+
 export interface SpriteEntry {
   canvas: HTMLCanvasElement;
   w: number;
@@ -929,7 +932,7 @@ const WEAPON_GRIDS: Record<string, { grid: string[]; pal: Record<string, string>
   },
 };
 
-export type TileAtlasBiome = 'catacombs' | 'frost' | 'citadel' | 'hub';
+export type TileAtlasBiome = 'catacombs' | 'frost' | 'citadel' | 'hub' | `vol1_act${string}`;
 export const TILE_ATLAS_CELL = 128; // 512x512 atlas = 4x4 grid of 128x128 high-density 32-bit tiles
 
 const SPRITE_DENSITY = 3; // 3x supersampled 32-bit RGBA pixel density
@@ -1308,6 +1311,59 @@ function slicePortraitGridCell(
   richIconCache.set(iconKey, out.toDataURL('image/png'));
 }
 
+function sliceTransparentMobCell(
+  img: HTMLImageElement,
+  col: number,
+  row: number,
+  cols: number,
+  rows: number,
+  key: string,
+  maxW: number,
+  maxH: number,
+) {
+  const cw = Math.floor(img.naturalWidth / cols);
+  const ch = Math.floor(img.naturalHeight / rows);
+  const sx = col * cw;
+  const sy = row * ch;
+  const work = document.createElement('canvas');
+  work.width = cw;
+  work.height = ch;
+  const wctx = work.getContext('2d', { willReadFrequently: true });
+  if (!wctx) return;
+  wctx.imageSmoothingEnabled = false;
+  wctx.drawImage(img, sx, sy, cw, ch, 0, 0, cw, ch);
+
+  const data = wctx.getImageData(0, 0, cw, ch).data;
+  let minX = cw;
+  let minY = ch;
+  let maxX = -1;
+  let maxY = -1;
+  for (let y = 0; y < ch; y++) {
+    for (let x = 0; x < cw; x++) {
+      if (data[(y * cw + x) * 4 + 3] > 24) {
+        if (x < minX) minX = x;
+        if (y < minY) minY = y;
+        if (x > maxX) maxX = x;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX < minX || maxY < minY) return;
+  const trimW = maxX - minX + 1;
+  const trimH = maxY - minY + 1;
+  const scale = Math.min(maxW / trimW, maxH / trimH);
+  const logicalW = Math.max(12, Math.round(trimW * scale));
+  const logicalH = Math.max(12, Math.round(trimH * scale));
+
+  const out = document.createElement('canvas');
+  out.width = logicalW * SPRITE_DENSITY;
+  out.height = logicalH * SPRITE_DENSITY;
+  const octx = out.getContext('2d')!;
+  octx.imageSmoothingEnabled = false;
+  octx.drawImage(work, minX, minY, trimW, trimH, 0, 0, out.width, out.height);
+  richSpriteCache.set(key, { canvas: out, w: logicalW, h: logicalH });
+}
+
 export function preloadGameAssets(): void {
   if (preloadStarted || typeof window === 'undefined') return;
   preloadStarted = true;
@@ -1480,6 +1536,57 @@ export function preloadGameAssets(): void {
       notifyAssetsUpdated();
     })
     .catch(() => {});
+
+  // 9. Vol 1 90 Story-Bound Mobs (10 Acts × 3x3 transparent pixel sprite sheets)
+  for (let act = 1; act <= 10; act++) {
+    const mobs = VOL1_MOBS_BY_ACT[act] ?? [];
+    if (!mobs.length) continue;
+    const sheetUrl = mobs[0].spriteSheet;
+    loadImage(sheetUrl)
+      .then((img) => {
+        for (const m of mobs) {
+          const isHeavy = m.rigTemplate === 'colossus_golem' || m.rigTemplate === 'heavy_shield';
+          const isFlyer = m.rigTemplate === 'winged_flyer' || m.rigTemplate === 'quadruped_beast';
+          sliceTransparentMobCell(
+            img,
+            m.cellCol,
+            m.cellRow,
+            3,
+            3,
+            m.id,
+            isHeavy ? 44 : isFlyer ? 42 : 38,
+            isHeavy ? 46 : isFlyer ? 38 : 40,
+          );
+        }
+        notifyAssetsUpdated();
+      })
+      .catch(() => {});
+  }
+
+  // 10. Vol 1 Per-Act Seamless Dungeon Tilesets (Act 01–10: top 512x512 floor, bottom 512x512 wall)
+  for (let act = 1; act <= 10; act++) {
+    const theme = VOL1_DUNGEON_THEMES[act];
+    if (!theme) continue;
+    loadImage(theme.tilesetPath)
+      .then((img) => {
+        const w = img.naturalWidth;
+        const h = Math.floor(img.naturalHeight / 2);
+        const atlasSize = TILE_ATLAS_CELL * 4;
+        const makeHalf = (sy: number) => {
+          const c = document.createElement('canvas');
+          c.width = atlasSize;
+          c.height = atlasSize;
+          const ctx = c.getContext('2d')!;
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(img, 0, sy, w, h, 0, 0, atlasSize, atlasSize);
+          return c;
+        };
+        biomeFloorAtlases.set(theme.themeKey as TileAtlasBiome, makeHalf(0));
+        biomeWallAtlases.set(theme.themeKey as TileAtlasBiome, makeHalf(h));
+        notifyAssetsUpdated();
+      })
+      .catch(() => {});
+  }
 }
 
 export function getEntitySprite(key: string): SpriteEntry {
