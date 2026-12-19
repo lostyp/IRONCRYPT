@@ -45,6 +45,13 @@ export interface GameEventMap {
   /* BuildManager → UI: a perk 3-choice is due (engine paused via hook). */
   'perk:offer': import('../build/buildManager').PerkOffer;
   'relic:acquired': { id: string; name: string; rarity: string };
+  /* ---- E1-b campaign (act machine → BuildManager) ---- */
+  /** An act was entered from the Sanctuary (fresh attempt — resets act nodes). */
+  'campaign:act_entered': { act: number };
+  /** An act segment (ActFloorConfig 1|2|3) was entered. */
+  'campaign:segment_entered': { act: number; segment: 1 | 2 | 3 };
+  /** An act boss node was defeated (bossKey = actBossKey(act)). */
+  'campaign:boss_defeated': { act: number; bossKey: string };
 }
 
 type Handler<K extends keyof GameEventMap> = (payload: GameEventMap[K]) => void;

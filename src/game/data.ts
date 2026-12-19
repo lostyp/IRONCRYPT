@@ -11,6 +11,8 @@ import {
 import { DEFAULT_STORY_FLAGS, type StoryFlags } from './story/types';
 import { storage } from './storage/saveStore';
 import type { ResolvedBuildStats } from './build/types';
+import { RELIC_BY_ID } from './build/relics';
+import { CAMPAIGN_ACTS, HERITAGE_SLOTS_MAX } from './campaign/actMachine';
 
 export const TILE_SIZE = 32;
 
@@ -862,6 +864,86 @@ export function normalizeStoryFields(parsed: Partial<MetaProgress>): Pick<
   };
 }
 
+/**
+ * E1-b: normalize the campaign (meta v4) fields coming from a v4 save or a
+ * v3/v2/v1 migration. Old saves carry none of these — every field gets its
+ * neutral default; corrupt/partial values are clamped (acts 1..30, relic ids
+ * validated, heritage slots capped, eliteKills ≥ 0).
+ */
+export function normalizeCampaignFields(parsed: Partial<MetaProgress>): Pick<
+  MetaProgress,
+  | 'currentAct'
+  | 'maxUnlockedAct'
+  | 'clearedActs'
+  | 'heritageRelics'
+  | 'actBossesDefeated'
+  | 'ariaSaved'
+  | 'throneOffer'
+  | 'actBestSeconds'
+  | 'eliteKills'
+> {
+  const TOTAL_ACTS = CAMPAIGN_ACTS.length;
+  const intOf = (v: unknown): number => {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.round(n) : NaN;
+  };
+  const clampInt = (v: unknown, lo: number, hi: number): number => {
+    const n = intOf(v);
+    return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : NaN;
+  };
+  /** Garbage protection: keep only genuinely in-range ints (out-of-range drops, not clamps). */
+  const inRangeInt = (v: unknown, lo: number, hi: number): number => {
+    const n = intOf(v);
+    return Number.isFinite(n) && n >= lo && n <= hi ? n : NaN;
+  };
+
+  const currentAct = clampInt(parsed.currentAct, 1, TOTAL_ACTS) || 1;
+  const maxUnlockedAct = Math.max(currentAct, clampInt(parsed.maxUnlockedAct, 1, TOTAL_ACTS) || 1);
+  const clearedActs = Array.isArray(parsed.clearedActs)
+    ? Array.from(
+        new Set(
+          parsed.clearedActs
+            .map((v) => inRangeInt(v, 1, TOTAL_ACTS))
+            .filter((n) => Number.isFinite(n)),
+        ),
+      ).sort((a, b) => a - b)
+    : [];
+  const heritageRelics = Array.isArray(parsed.heritageRelics)
+    ? Array.from(
+        new Set(parsed.heritageRelics.filter((x): x is string => typeof x === 'string' && x in RELIC_BY_ID)),
+      ).slice(0, HERITAGE_SLOTS_MAX)
+    : [];
+  const actBossesDefeated = Array.isArray(parsed.actBossesDefeated)
+    ? Array.from(new Set(parsed.actBossesDefeated.filter((x) => typeof x === 'string' && x.length > 0)))
+    : [];
+  const ariaSaved = Boolean(parsed.ariaSaved);
+  const throneOffer =
+    parsed.throneOffer === 'accepted' || parsed.throneOffer === 'refused' || parsed.throneOffer === 'stalled'
+      ? parsed.throneOffer
+      : ('none' as const);
+  const actBestSeconds: Record<number, number> = {};
+  if (parsed.actBestSeconds && typeof parsed.actBestSeconds === 'object') {
+    for (const [k, v] of Object.entries(parsed.actBestSeconds as Record<string, unknown>)) {
+      const act = inRangeInt(k, 1, TOTAL_ACTS);
+      const secs = Number(v);
+      if (Number.isFinite(act) && Number.isFinite(secs) && secs > 0) actBestSeconds[act] = secs;
+    }
+  }
+  const eliteKills = Math.max(0, clampInt(parsed.eliteKills, 0, Number.MAX_SAFE_INTEGER) || 0);
+
+  return {
+    currentAct,
+    maxUnlockedAct,
+    clearedActs,
+    heritageRelics,
+    actBossesDefeated,
+    ariaSaved,
+    throneOffer,
+    actBestSeconds,
+    eliteKills,
+  };
+}
+
 export function loadMetaProgress(): MetaProgress {
   try {
     const raw = storage.getItem(STORAGE_KEY) || PRE_V4_KEYS.map((k) => storage.getItem(k)).find(Boolean);
@@ -902,6 +984,7 @@ export function loadMetaProgress(): MetaProgress {
       autoAim: Boolean(parsed.autoAim),
       totalPlaySeconds: Math.max(0, Number(parsed.totalPlaySeconds) || 0),
       ...normalizeStoryFields(parsed),
+      ...normalizeCampaignFields(parsed),
     };
   } catch {
     return structuredClone(DEFAULT_META);

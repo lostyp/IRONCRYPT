@@ -66,6 +66,46 @@ export function heritageSlots(act: number): number {
   return act >= 11 ? 3 : 2;
 }
 
+/** Save-side cap for heritageRelics (volume-3 slot count). */
+export const HERITAGE_SLOTS_MAX = 3;
+
+/** Boss node key for an act (act boss or skippable hidden boss), if any. */
+export function actBossKey(act: number): string | undefined {
+  const cfg = actConfig(act);
+  return cfg ? cfg.bossType ?? cfg.hiddenBossType : undefined;
+}
+
+/**
+ * Clamp a heritage loadout to the act's slot cap: strings only, deduped,
+ * first-come-first-kept (id validity is filtered by the caller — actMachine
+ * stays dependency-free).
+ */
+export function normalizeHeritageRelics(ids: unknown, act: number): string[] {
+  const list = Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string') : [];
+  const out: string[] = [];
+  const cap = heritageSlots(act);
+  for (const id of list) {
+    if (out.includes(id)) continue;
+    out.push(id);
+    if (out.length >= cap) break;
+  }
+  return out;
+}
+
+/**
+ * E1-b: perk 3-choice nodes for an act, DERIVED from ActFloorConfig —
+ * one offer on entering each non-first segment (2/3) plus the act's boss
+ * node. Replaces the arena's hardcoded 9-floor schedule for campaign mode.
+ */
+export function campaignPerkSchedule(act: number): { floorKeys: string[]; bossKeys: string[] } {
+  const segments = actFloorConfigs(act);
+  const floorKeys = segments
+    .filter((s) => s.segment >= 2)
+    .map((s) => `${act}-${s.segment}`);
+  const boss = actBossKey(act);
+  return { floorKeys, bossKeys: boss ? [`${act}:${boss}`] : [] };
+}
+
 /** Campaign state (persisted in meta v4). */
 export interface CampaignState {
   currentAct: number;

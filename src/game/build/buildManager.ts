@@ -28,6 +28,7 @@ import {
   type ResolvedBuildStats,
 } from './types';
 import type { LanguageCode } from '../story/types';
+import { actBossKey, campaignPerkSchedule, normalizeHeritageRelics } from '../campaign/actMachine';
 
 /* ------------------------------------------------------------------ */
 /* Effect descriptors — engine executes these                          */
@@ -83,6 +84,23 @@ export interface RelicBarEntry {
   stacks: number;
 }
 
+/**
+ * E1-b: lossless build state for segment-level retries. Captured before each
+ * act segment (ActFloorConfig 1/2/3); an in-act death restores it so the
+ * retry replays the segment with exactly the build it started with.
+ */
+export interface BuildSnapshot {
+  relicStacks: Array<[string, number]>;
+  perkStacks: Array<[string, number]>;
+  emergencyBarrierUsed: boolean;
+  phoenixEmberUsed: boolean;
+  gateArmed: boolean;
+  fieldRepairRooms: number;
+  critKillHealsThisRoom: number;
+  phantomCount: number;
+  stats: ResolvedBuildStats;
+}
+
 /** Floors whose ENTER triggers a perk offer (6 floor transitions). */
 const FLOOR_PERK_OFFERS: ReadonlySet<string> = new Set(['1-2', '1-3', '2-2', '2-3', '3-2', '3-3']);
 /** Boss kills that trigger a perk offer (1-3 & 2-3 bosses; 3-3 final does NOT). */
@@ -118,6 +136,12 @@ export class BuildManager {
   private busBindings: Array<() => void> = [];
   private pauseHooks: { requirePause(pause: boolean): void } | null = null;
 
+  /* E1-b campaign perk-offer machinery (ActFloorConfig-driven, per act) */
+  private campaignAct = 0;
+  private usedCampaignFloorOffers = new Set<string>(); // `${act}-seg`
+  private usedCampaignBossOffers = new Set<string>(); // `${act}:${bossKey}`
+  private segmentSnapshots = new Map<string, BuildSnapshot>(); // `${act}:${seg}`
+
   /* ------------------------------ lifecycle ------------------------------ */
 
   newRun(): void {
@@ -135,6 +159,10 @@ export class BuildManager {
     this.storyActive = false;
     this.deferredOffer = null;
     this.stats = this.emptyStats();
+    this.campaignAct = 0;
+    this.usedCampaignFloorOffers.clear();
+    this.usedCampaignBossOffers.clear();
+    this.segmentSnapshots.clear();
   }
 
   private emptyStats(): ResolvedBuildStats {
@@ -543,6 +571,83 @@ export class BuildManager {
     return 0;
   }
 
+  /* ------------------- E1-b campaign act lifecycle ----------------------- */
+
+  /**
+   * Enter an act from the Sanctuary: fresh run, then apply the player-checked
+   * heritage relics clamped to heritageSlots(act) (volume 1: 2, volume 2+: 3).
+   * Returns the applied ids (clamped/deduped — persist THIS list to meta).
+   */
+  startCampaignAct(act: number, heritageIds: string[] = []): string[] {
+    this.newRun();
+    this.enterCampaignAct(act);
+    const valid = new Set(Object.keys(RELIC_BY_ID));
+    const applied = normalizeHeritageRelics(
+      heritageIds.filter((id) => valid.has(id)),
+      act,
+    );
+    for (const id of applied) this.addRelic(id);
+    return applied;
+  }
+
+  /** Arm campaign context for an act; resets that act's perk nodes + snapshots (fresh attempt). */
+  enterCampaignAct(act: number): void {
+    this.campaignAct = act;
+    const floorPrefix = `${act}-`;
+    for (const key of [...this.usedCampaignFloorOffers]) if (key.startsWith(floorPrefix)) this.usedCampaignFloorOffers.delete(key);
+    const bossPrefix = `${act}:`;
+    for (const key of [...this.usedCampaignBossOffers]) if (key.startsWith(bossPrefix)) this.usedCampaignBossOffers.delete(key);
+    for (const key of [...this.segmentSnapshots.keys()]) if (key.startsWith(bossPrefix)) this.segmentSnapshots.delete(key);
+  }
+
+  /** Lossless copy of the whole build state (stacks, consumable flags, stats). */
+  snapshotBuild(): BuildSnapshot {
+    return {
+      relicStacks: [...this.relicStacks],
+      perkStacks: [...this.perkStacks],
+      emergencyBarrierUsed: this.emergencyBarrierUsed,
+      phoenixEmberUsed: this.phoenixEmberUsed,
+      gateArmed: this.gateArmed,
+      fieldRepairRooms: this.fieldRepairRooms,
+      critKillHealsThisRoom: this.critKillHealsThisRoom,
+      phantomCount: this.phantomCount,
+      stats: structuredClone(this.stats),
+    };
+  }
+
+  /** Restore a snapshot verbatim; stats are rebuilt from the restored stacks. */
+  restoreBuild(snap: BuildSnapshot): void {
+    this.relicStacks = new Map(snap.relicStacks);
+    this.perkStacks = new Map(snap.perkStacks);
+    this.emergencyBarrierUsed = snap.emergencyBarrierUsed;
+    this.phoenixEmberUsed = snap.phoenixEmberUsed;
+    this.gateArmed = snap.gateArmed;
+    this.fieldRepairRooms = snap.fieldRepairRooms;
+    this.critKillHealsThisRoom = snap.critKillHealsThisRoom;
+    this.phantomCount = snap.phantomCount;
+    this.stats = structuredClone(snap.stats);
+    this.rebuild();
+  }
+
+  /** Segment start: remember the build for this act's segment retry. */
+  markSegmentSnapshot(act: number, segment: 1 | 2 | 3): void {
+    if (act !== this.campaignAct) return;
+    this.segmentSnapshots.set(`${act}:${segment}`, this.snapshotBuild());
+  }
+
+  /**
+   * In-act death → retry the segment: restore the build captured at segment
+   * start and re-arm that segment's perk node (the rolled-back pick must
+   * re-offer on re-entry). True when a snapshot existed.
+   */
+  restoreSegmentSnapshot(act: number, segment: 1 | 2 | 3): boolean {
+    const snap = this.segmentSnapshots.get(`${act}:${segment}`);
+    if (!snap || act !== this.campaignAct) return false;
+    this.restoreBuild(snap);
+    this.usedCampaignFloorOffers.delete(`${act}-${segment}`);
+    return true;
+  }
+
   /* --------------------------- perk offers ------------------------------- */
 
   /**
@@ -648,6 +753,18 @@ export class BuildManager {
       }
     };
 
+    /* E1-b: campaign nodes are DERIVED from ActFloorConfig via
+     * campaignPerkSchedule(act) — segments 2/3 entries + the act's boss node
+     * (act boss or hidden boss). One offer per node per attempt; re-entering
+     * the act (campaign:act_entered) re-arms them. */
+    const campaignOffer = (source: 'floor' | 'boss', key: string, used: Set<string>): void => {
+      if (this.campaignAct === 0) return; // not in a campaign act
+      const schedule = campaignPerkSchedule(this.campaignAct);
+      const allowed = source === 'floor' ? schedule.floorKeys : schedule.bossKeys;
+      if (!allowed.includes(key)) return;
+      maybeOffer(source, key, used);
+    };
+
     offs.push(
       bus.on('floor:entered', (p) => {
         if (FLOOR_PERK_OFFERS.has(p.floorId)) maybeOffer('floor', p.floorId, this.usedFloorOffers);
@@ -656,6 +773,18 @@ export class BuildManager {
     offs.push(
       bus.on('boss:defeated', (p) => {
         if (BOSS_PERK_OFFERS.has(p.bossKey)) maybeOffer('boss', p.bossKey, this.usedBossOffers);
+      }),
+    );
+    offs.push(bus.on('campaign:act_entered', (p) => this.enterCampaignAct(p.act)));
+    offs.push(
+      bus.on('campaign:segment_entered', (p) => {
+        if (p.segment >= 2) campaignOffer('floor', `${p.act}-${p.segment}`, this.usedCampaignFloorOffers);
+      }),
+    );
+    offs.push(
+      bus.on('campaign:boss_defeated', (p) => {
+        if (p.act === this.campaignAct && p.bossKey === actBossKey(p.act))
+          campaignOffer('boss', `${p.act}:${p.bossKey}`, this.usedCampaignBossOffers);
       }),
     );
     offs.push(bus.on('story:started', () => (this.storyActive = true)));
